@@ -39,7 +39,7 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
     "registrations": [
       {
         "agentRegistry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
-        "agentId": 0
+        "agentId": 18032
       }
     ],
     "supportedTrust": ["reputation"]
