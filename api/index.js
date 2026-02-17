@@ -1,0 +1,1694 @@
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const { paymentMiddleware } = require("x402-express");
+
+const app = express();
+
+// Security headers
+app.use(helmet({ contentSecurityPolicy: false }));
+
+// Rate limiting: 100 requests per IP per 15 minutes
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests, please try again later.", meta: { poweredBy: "Alfred Zhang 🫡" } },
+});
+app.use(limiter);
+
+app.use(cors());
+app.use(express.json());
+
+const PAY_TO = "0x5f5d6FcB315871c26F720dc6fEf17052dD984359";
+const META = { poweredBy: "Alfred Zhang 🫡", x402: true };
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const hash = (s) => [...s].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
+const pct = () => Math.floor(Math.random() * 100);
+const score = () => (Math.random() * 10).toFixed(1);
+const usd = () => `$${(Math.random() * 50000 + 100).toFixed(2)}`;
+const day = () => new Date().toISOString().slice(0, 10);
+
+// ═══════════════════════════════════════════════════════════════
+// ENDPOINT REGISTRY - all 100 endpoints defined here
+// ═══════════════════════════════════════════════════════════════
+
+const ENDPOINTS = [];
+const HANDLERS = {};
+function reg(method, path, price, category, description, handler) {
+  ENDPOINTS.push({ method, path, price, category, description });
+  HANDLERS[`${method}:${path}`] = (req, res) => {
+    try {
+      const result = handler(req);
+      res.json({ ...result, meta: META });
+    } catch (e) {
+      res.status(500).json({ error: e.message, meta: META });
+    }
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 🎭 FUN & ENTERTAINMENT ($0.10 - $0.25)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/fortune", "$0.10", "Fun", "Crypto fortune cookie", () => ({
+  fortune: pick([
+    "A mass adoption event approaches... your bags are not heavy enough.",
+    "The next 100x gem is already in your wallet. You just swapped it for a dog coin.",
+    "Patience, young degen. The airdrop you forgot about will change your life.",
+    "A mysterious whale watches your wallet. They are not impressed.",
+    "You will buy the dip. It will keep dipping. You will buy again. This is the way.",
+    "Your seed phrase is safe... but is your marriage?",
+    "An old mass of wrapped tokens will unravel, revealing profits forgotten.",
+    "The gas fees you paid last year could have bought a car. Peace comes from acceptance.",
+    "A friend will ask you about crypto. Do not show them your portfolio.",
+    "The token you almost bought will 50x. The token you did buy will rebrand.",
+    "A hardware wallet purchased today saves a thousand tears tomorrow.",
+    "Your next trade will be green. The five after that... consult the stars.",
+    "Somewhere, a DAO is voting on whether you deserve happiness. Results: inconclusive.",
+    "The market makers know your stop loss. Move it. No, the other direction.",
+    "In the year of the dragon, memecoins fly. In the year of the bear, so do your savings.",
+  ]),
+  luckyNumber: Math.floor(Math.random() * 69420),
+  luckyToken: pick(["ETH", "SOL", "DOGE", "PEPE", "ARB", "OP", "LINK", "UNI"]),
+}));
+
+reg("get", "/api/pickup-line", "$0.10", "Fun", "Crypto/web3 themed pickup lines", () => ({
+  line: pick([
+    "Are you a gas fee? Because you take my breath away and all my money.",
+    "I must be a smart contract, because I can't stop executing when I see you.",
+    "Are you an NFT? Because you're one of a kind and I'd pay anything to own your heart.",
+    "Hey baby, are you a validator? Because you just confirmed my feelings.",
+    "I'd never rug pull you... unless it's the rug under us so we can dance.",
+    "Are you a block? Because I want to be on your chain forever.",
+    "My love for you is like Bitcoin's supply — limited and getting more valuable every day.",
+    "Are you DeFi? Because I want to provide liquidity to this relationship.",
+    "You must be a Layer 2, because you just made my heart scale.",
+    "I'd cross any bridge for you, even if the smart contract is unaudited.",
+    "Are you a mempool? Because I've been waiting to get into you all day.",
+    "Baby, you're like a 51% attack — you've taken control of my heart.",
+    "You make my heart pump harder than a Telegram group admin.",
+    "Is your name Satoshi? Because you're the one everyone's been looking for.",
+    "Let's make like a liquidity pool and get deeply paired.",
+  ]),
+  rizz_score: `${Math.floor(Math.random() * 40 + 60)}/100`,
+}));
+
+reg("get", "/api/roast-my-wallet/:address", "$0.15", "Fun", "Roast someone's on-chain activity", (req) => {
+  const addr = req.params.address;
+  const short = addr.slice(0, 6) + "..." + addr.slice(-4);
+  return {
+    address: short,
+    roast: pick([
+      `${short}... I've seen more activity in a dead validator. Your wallet is basically a digital ghost town.`,
+      `Ah yes, ${short}. The wallet that panic-sold ETH at $800 and bought back at $4000. Truly inspirational.`,
+      `${short} has the trading strategy of a blindfolded monkey throwing darts at CoinGecko. The monkey would do better.`,
+      `Looking at ${short}'s history... did you seriously bridge $50 across 7 chains just to save $2 in fees? The gas cost more than the tokens.`,
+      `${short}: bought high, sold low, got rugged, aped back in. The circle of DeFi life.`,
+      `This wallet's biggest flex is having $4.20 in unclaimed airdrops across 15 chains.`,
+      `${short} is the type of wallet that mints free NFTs and lists them for 100 ETH. Still waiting.`,
+      `I see ${short} approved unlimited spending on a contract deployed 3 minutes ago. Bold strategy, let's see if it pays off.`,
+    ]),
+    savagery: `${Math.floor(Math.random() * 30 + 70)}/100`,
+    advice: "Have you considered putting your money in a savings account?",
+  };
+});
+
+reg("get", "/api/explain-like-im-5/:topic", "$0.10", "Fun", "ELI5 any crypto concept", (req) => {
+  const topic = req.params.topic.toLowerCase().replace(/-/g, " ");
+  const explanations = {
+    "blockchain": "Imagine a magic notebook that everyone can read but nobody can erase. Every time someone writes something, all the copies everywhere update at the same time! 📓✨",
+    "nft": "You know how you draw a picture and write your name on it? An NFT is like a special sticker that proves YOU made it, and everyone can see it's yours! 🎨",
+    "defi": "It's like a lemonade stand, but instead of lemonade, you let people borrow your toys, and they give you extra toys back! No adults needed! 🍋",
+    "mining": "Imagine a really hard math puzzle. Whoever solves it first gets a gold star AND some digital coins! Lots of computers are racing to solve puzzles right now! ⛏️",
+    "gas fees": "You know how you need to put coins in a gumball machine? Gas fees are the coins you need to put in the blockchain machine to make it do stuff! 🫧",
+    "dao": "It's like a treehouse club where everyone gets to vote on the rules, and nobody is the boss! If most kids vote for pizza, you get pizza! 🏠",
+    "staking": "It's like planting a seed! You put your coins in the ground (the blockchain), wait patiently, and more coins grow! 🌱",
+    "layer 2": "Imagine the highway is really busy. Layer 2 is like building a special fast lane next to it so cars (transactions) go ZOOM! 🏎️",
+    "bridge": "It's like a rainbow bridge between two islands. You can send your toys from one island to another! But sometimes trolls live under bridges... 🌈",
+    "airdrop": "Imagine a helicopter flying over your house dropping free candy! Airdrops are free tokens that fall into your wallet! 🍬🚁",
+  };
+  return {
+    topic,
+    explanation: explanations[topic] || `Okay so ${topic} is like... imagine you have a box of crayons. Now imagine the crayons are actually tiny computers that talk to each other. And instead of drawing pictures, they're drawing... money? Look, even adults don't fully understand ${topic}. Here's a cookie. 🍪`,
+    complexity: pick(["Super easy!", "Kinda tricky!", "Even adults get confused!", "PhD level but we made it fun!"]),
+  };
+});
+
+reg("get", "/api/rap-battle/:token1/:token2", "$0.15", "Fun", "Rap battle between two tokens", (req) => {
+  const t1 = req.params.token1.toUpperCase();
+  const t2 = req.params.token2.toUpperCase();
+  return {
+    battle: `${t1} vs ${t2}`,
+    round1: {
+      rapper: t1,
+      bars: `Yo I'm ${t1}, king of the chain,\nYour market cap's a joke, your holders feel pain.\nI got real utility, you got hype and tweets,\nWhen the bear market hits, ${t2} retreats! 🎤🔥`,
+    },
+    round2: {
+      rapper: t2,
+      bars: `Hold up ${t1}, you think you're so great?\nYour last update was like 2 months late.\nI'm ${t2}, the people's choice,\nWhile your Discord's dead, my community has voice! 🎤💀`,
+    },
+    round3: {
+      rapper: t1,
+      bars: `Community? Please, they're all bots and rats,\nYour chart looks worse than my grandma's cats.\nI'm ${t1}, I'll stand the test of time,\nWhile ${t2}'ll be forgotten, not worth a dime! 🎤👑`,
+    },
+    winner: pick([t1, t2, "The audience (they sold both)"]),
+    crowdReaction: pick(["🔥🔥🔥", "💀💀💀", "MID", "BARS!", "They both lost tbh"]),
+  };
+});
+
+reg("get", "/api/horoscope/:sign", "$0.10", "Fun", "Crypto-themed daily horoscope", (req) => {
+  const sign = req.params.sign.charAt(0).toUpperCase() + req.params.sign.slice(1).toLowerCase();
+  return {
+    sign,
+    date: day(),
+    prediction: pick([
+      `Mercury is in retrograde, ${sign}. Do NOT approve any smart contracts today. Seriously.`,
+      `The stars align for ${sign} today! A forgotten airdrop claim will appear in your wallet. Check your spam chains.`,
+      `${sign}, your financial moon is waning. Consider converting 10% to stablecoins. Or don't. I'm a horoscope, not financial advice.`,
+      `Today, ${sign}, a friend will shill you a coin. The coin is bad. The friend means well. Buy a tiny bag to keep the peace.`,
+      `${sign}, the cosmos whispers: 'stop checking your portfolio every 5 minutes.' Your screen time report is embarrassing.`,
+      `A Sagittarius will DM you an 'alpha leak' today. It's not alpha. It's a honeypot. Trust your gut, ${sign}.`,
+      `${sign}, Jupiter enters your trading house. This means absolutely nothing but it sounds bullish. WAGMI.`,
+    ]),
+    luckyChain: pick(["Ethereum", "Base", "Solana", "Arbitrum", "Optimism", "Polygon"]),
+    luckyHour: `${Math.floor(Math.random() * 12 + 1)}:${String(Math.floor(Math.random() * 60)).padStart(2, "0")} ${pick(["AM", "PM"])} UTC`,
+    mood: pick(["Bullish 🐂", "Bearish 🐻", "Crabby 🦀", "Confused 🤷", "Chaotic Neutral 🌀"]),
+  };
+});
+
+reg("get", "/api/name-my-token", "$0.10", "Fun", "Generate creative token names", () => {
+  const prefixes = ["Moon", "Safe", "Baby", "Degen", "Chad", "Turbo", "Ultra", "Giga", "Mega", "Dark", "Cosmic", "Based", "Sigma", "Pepe", "Shiba", "Floki"];
+  const suffixes = ["Inu", "Moon", "Rocket", "Swap", "Fi", "Chain", "DAO", "Verse", "Coin", "Token", "Protocol", "Labs", "AI", "GPT", "X", "Plus"];
+  const name = pick(prefixes) + pick(suffixes);
+  const ticker = name.slice(0, Math.floor(Math.random() * 3 + 3)).toUpperCase();
+  return {
+    name,
+    ticker: `$${ticker}`,
+    tagline: pick([
+      `${name}: Because the world needed another one.`,
+      `${name}: Definitely not a rug. Probably.`,
+      `${name}: To the moon or to zero. No in between.`,
+      `${name}: Backed by vibes and community spirit.`,
+      `${name}: The last token you'll ever need (until tomorrow).`,
+      `${name}: Making crypto fun again since ${new Date().getFullYear()}.`,
+    ]),
+    estimatedRugPullDate: pick(["Never (trust us bro)", "T+48 hours", "Already happened", "TBD", "After the team vests"]),
+    logo_suggestion: pick(["A dog wearing sunglasses 🐕🕶️", "A rocket with laser eyes 🚀", "A frog in a suit 🐸", "An ape with diamond hands 🦍💎", "A cat riding a unicorn 🐱🦄"]),
+  };
+});
+
+reg("get", "/api/write-whitepaper/:idea", "$0.25", "Fun", "Generate a parody whitepaper", (req) => {
+  const idea = req.params.idea.replace(/-/g, " ");
+  return {
+    title: `${idea.toUpperCase()}: A Decentralized Protocol for Trustless ${idea} on the Blockchain`,
+    version: `v${(Math.random() * 3 + 0.1).toFixed(1)}`,
+    abstract: `We present ${idea}, a novel Layer-${Math.floor(Math.random() * 5 + 2)} protocol that leverages zero-knowledge proofs, recursive SNARKs, and AI-powered smart contracts to revolutionize ${idea}. Our proprietary consensus mechanism, Proof-of-${pick(["Vibes", "FOMO", "Cope", "Hopium", "Degen"])}, achieves ${Math.floor(Math.random() * 900000 + 100000)} TPS while maintaining full decentralization (3 validators in the founder's apartment).`,
+    sections: [
+      "1. Introduction: Why Everything Before Us Was Wrong",
+      "2. Technical Architecture: Boxes Connected by Arrows",
+      "3. Tokenomics: Why We Deserve 40% of Supply",
+      "4. Roadmap: Q1 Launch, Q2 Moon, Q3 Lambo, Q4 DAO Vote on Color of Lambo",
+      "5. Team: Anonymous But Trust Us We Went to MIT (we visited once)",
+      "6. Risks: None. Absolutely None. Don't Read the Fine Print.",
+      "7. Conclusion: WAGMI (We All Gonna Make It)",
+    ],
+    tokenomics: {
+      totalSupply: "1,000,000,000,000",
+      team: "40%",
+      community: "10%",
+      marketing: "25%",
+      liquidity: "5%",
+      mysteriously_unaccounted: "20%",
+    },
+    buzzwords_used: Math.floor(Math.random() * 30 + 20),
+    credibility_score: `${(Math.random() * 2).toFixed(1)}/10`,
+  };
+});
+
+reg("get", "/api/crypto-excuse", "$0.10", "Fun", "Excuse for why you lost money in crypto", () => ({
+  excuse: pick([
+    "I didn't lose money, I donated to the blockchain ecosystem.",
+    "It's not a loss until you sell. I'm just... holding forever now.",
+    "The project was solid, the market was irrational. Like my ex.",
+    "I was providing exit liquidity as a public service.",
+    "My 5-year-old grabbed my phone and market-sold everything. Kids these days.",
+    "It was a tax harvesting strategy. A very aggressive one.",
+    "The devs doxxed themselves. Unfortunately, the doxx was a LinkedIn to a Burger King cashier.",
+    "I was doing research. The research concluded I should stop doing research.",
+    "Mercury was in retrograde. Also Venus. And my common sense.",
+    "I confused the sell button with the buy button. Twelve times.",
+  ]),
+  loss_category: pick(["Rug Pull", "Slow Rug", "Self-Rug", "Market Conditions", "Fat Finger", "Emotional Trading", "Influencer Shill"]),
+  copium_level: `${Math.floor(Math.random() * 50 + 50)}/100`,
+}));
+
+reg("get", "/api/crypto-haiku", "$0.10", "Fun", "Generate a crypto-themed haiku", () => ({
+  haiku: pick([
+    "Green candles arise\nI FOMO at the top again\nRed candles at dawn",
+    "Seed phrase written down\nSomewhere in my apartment\nMoving day... oh no",
+    "Blockchain never sleeps\nNeither do I checking charts\nMy eyes are so dry",
+    "Gas fees are too high\nTransaction still pending here\nEthereum, please help",
+    "Diamond hands they say\nMy portfolio is dust now\nStill holding though. Pain.",
+    "Whale wallet moves funds\nCrypto Twitter loses mind\nIt was just a swap",
+    "Decentralized dream\nThree guys run the validator\nClose enough for me",
+    "NFT purchased\nRight click save says the normie\nThey don't understand",
+  ]),
+  style: "5-7-5 traditional",
+  vibes: pick(["melancholy", "hopeful", "degen", "zen", "chaotic"]),
+}));
+
+reg("get", "/api/shower-thought", "$0.10", "Fun", "Crypto shower thoughts", () => ({
+  thought: pick([
+    "If you lose your seed phrase, your crypto exists forever but belongs to no one. It's basically a donation to mathematics.",
+    "We replaced 'trust banks' with 'trust code written by anonymous developers' and called it progress.",
+    "The blockchain is just a very expensive spreadsheet that everyone agreed to use.",
+    "NFT art galleries are museums where every painting has a price tag but no one is buying.",
+    "If satoshi is dead, Bitcoin is technically a dead man's switch that accidentally became a financial system.",
+    "DAOs are just group chats with a shared bank account and too many opinions.",
+    "Proof of Work is basically paying your electricity company to generate random numbers until one is pretty enough.",
+    "Somewhere there's a hard drive in a landfill worth more than the landfill, the city, and probably the state.",
+    "Stablecoins are just IOUs with extra steps and better marketing.",
+    "Your crypto wallet is the only wallet where having the password IS having the money.",
+    "Web3 solved the problem of logging in by making you install three browser extensions and sign six transactions.",
+    "Airdrops are the crypto equivalent of those sample ladies at Costco, except sometimes the samples are worth a car.",
+  ]),
+  depth: `${Math.floor(Math.random() * 5 + 5)}/10`,
+  shower_duration: `${Math.floor(Math.random() * 15 + 3)} minutes`,
+}));
+
+reg("get", "/api/token-obituary/:token", "$0.15", "Fun", "Write an obituary for a dead/dying token", (req) => {
+  const token = req.params.token.toUpperCase();
+  return {
+    token,
+    obituary: `In loving memory of $${token}, who passed away peacefully (violently) on the charts at the tender age of ${Math.floor(Math.random() * 36 + 1)} months. $${token} is survived by its ${Math.floor(Math.random() * 5000 + 100)} remaining holders, most of whom are "still bullish." Born from a fair launch (dev held 80%), $${token} lived a full life of pumps, dumps, Twitter drama, and one really suspicious "hack." In lieu of flowers, please send ETH to the dev's new project, which is definitely not the same contract with a different name. Rest in peace, $${token}. Your Telegram group will remain active for approximately 3 more days.`,
+    cause_of_death: pick(["Rug Pull", "Slow Bleed", "Team Doxxed Themselves Accidentally", "CZ Tweeted", "SEC Subpoena", "Dev Went to Get Milk", "Liquidity Pulled", "Community Infighting"]),
+    flowers_received: Math.floor(Math.random() * 3),
+    holders_in_denial: `${Math.floor(Math.random() * 90 + 10)}%`,
+  };
+});
+
+reg("get", "/api/wojak-moment", "$0.10", "Fun", "Which Wojak are you today?", () => {
+  const wojaks = [
+    { type: "Pink Wojak", mood: "Absolute despair. Portfolio down 80%. Still holding.", emoji: "😭" },
+    { type: "Smug Wojak", mood: "Called the top. Sold everything. Feeling superior.", emoji: "😏" },
+    { type: "Doomer Wojak", mood: "It's all going to zero. Everything. The whole market.", emoji: "😞" },
+    { type: "Bloomer Wojak", mood: "Staking rewards coming in. Life is good. Zoom out.", emoji: "😊" },
+    { type: "Boomer Wojak", mood: "Just bought Bitcoin. Printed out the blockchain. What's DeFi?", emoji: "👴" },
+    { type: "Zoomer Wojak", mood: "Aped into 15 memecoins before breakfast. No regrets.", emoji: "😎" },
+    { type: "NPC Wojak", mood: "Just DCA every week. Don't check charts. Simple life.", emoji: "😐" },
+    { type: "Galaxy Brain Wojak", mood: "Developed a 47-indicator trading strategy. Still lost money.", emoji: "🧠" },
+  ];
+  const w = pick(wojaks);
+  return { ...w, date: day(), advice: "This too shall pass. Probably." };
+});
+
+reg("get", "/api/vc-pitch/:idea", "$0.20", "Fun", "Generate a VC pitch for any dumb idea", (req) => {
+  const idea = req.params.idea.replace(/-/g, " ");
+  return {
+    pitch: {
+      opening: `Imagine a world where ${idea} is fully decentralized. That world is now.`,
+      problem: `${Math.floor(Math.random() * 7 + 2)} billion people lack access to trustless ${idea}. This is a ${pick(["$50B", "$200B", "$1T", "$420B"])} addressable market.`,
+      solution: `We're building the AWS of ${idea}, but on-chain. Think Uber meets Tinder meets ${idea}, powered by ZK proofs.`,
+      traction: `${Math.floor(Math.random() * 50 + 5)} users (mostly team), $${Math.floor(Math.random() * 500 + 50)} TVL, and one viral tweet with ${Math.floor(Math.random() * 10000 + 100)} likes.`,
+      ask: `We're raising $${Math.floor(Math.random() * 45 + 5)}M at a $${Math.floor(Math.random() * 900 + 100)}M FDV. Yes, we have no revenue. No, we don't see the problem.`,
+      team: `Our CEO previously founded a startup that pivoted 7 times (acquired for undisclosed amount). Our CTO has 847 GitHub commits (mostly README updates).`,
+    },
+    believability: `${(Math.random() * 3).toFixed(1)}/10`,
+    vc_response: pick(["We'll circle back", "Interesting but we just invested in something similar (we didn't)", "Can you add AI to this?", "What's your token plan?", "Love the vision, hate the execution, here's $10M"]),
+  };
+});
+
+reg("get", "/api/exit-strategy", "$0.10", "Fun", "Generate a random crypto exit strategy", () => ({
+  strategy: pick([
+    "Sell 10% every time your mom asks about crypto. You'll be fully out by Christmas.",
+    "Set a limit order at your break-even price. Never adjust it. Die on this hill.",
+    "Convert everything to NFTs of your own face. Delist them. True diamond hands.",
+    "Wait for Ethereum to flip Bitcoin. Sell immediately. (Estimated: year 2847)",
+    "Sell whenever Elon tweets. Buy back 20 minutes later. Repeat until insane.",
+    "Move everything to a hardware wallet. Lose the hardware wallet. Forced HODL.",
+    "Set up a DAO to vote on when you should sell. Proposal will never pass quorum.",
+    "Sell when your portfolio hits a specific number. Change that number upward every time you get close.",
+  ]),
+  success_rate: `${Math.floor(Math.random() * 20)}%`,
+  financial_advisor_approved: false,
+}));
+
+reg("get", "/api/fud-generator/:token", "$0.10", "Fun", "Generate FUD about any token", (req) => {
+  const t = req.params.token.toUpperCase();
+  return {
+    token: t,
+    fud: pick([
+      `BREAKING: Anonymous source confirms $${t} team has been secretly mining Dogecoin with treasury funds.`,
+      `$${t}'s smart contract contains a hidden function called 'rugPull()'. It takes a boolean parameter called 'when_moon'.`,
+      `Multiple $${t} team members spotted updating their LinkedIn profiles. This is not a drill.`,
+      `$${t}'s GitHub hasn't had a commit in ${Math.floor(Math.random() * 90 + 7)} days. The last commit message was 'fixed typo in README'.`,
+      `Unconfirmed reports that $${t}'s lead developer is actually three raccoons in a trenchcoat.`,
+      `$${t}'s liquidity pool contains more dust tokens than actual liquidity. The dust tokens are worth more.`,
+    ]),
+    disclaimer: "This is randomly generated FUD for entertainment. Not financial advice. Probably not even true. Probably.",
+    fud_quality: `${Math.floor(Math.random() * 40 + 60)}/100`,
+  };
+});
+
+reg("get", "/api/apology-letter/:token", "$0.15", "Fun", "Write an apology to a token you paper-handed", (req) => {
+  const t = req.params.token.toUpperCase();
+  return {
+    to: `$${t}`,
+    letter: `Dear $${t},\n\nI'm writing this letter to apologize for selling you at $${(Math.random() * 10).toFixed(2)}. I know you've since gone to $${(Math.random() * 1000 + 100).toFixed(2)}, and I want you to know that I think about what could have been every single day.\n\nIt wasn't you, it was me. I saw one red candle and panicked like a chihuahua in a thunderstorm. I sold for a ${Math.floor(Math.random() * 50 + 10)}% loss and immediately bought a memecoin that rugged 3 hours later.\n\nI know I don't deserve a second chance, but if you could just dip one more time—just to my buy-in price—I promise I'll hold this time. Probably. Maybe.\n\nWith deep regret and even deeper bags,\nA Former Holder`,
+    tears_shed: Math.floor(Math.random() * 1000 + 1),
+    will_they_buy_back: pick(["Absolutely (at the top)", "No (they're lying)", "They already did (at the top)"]),
+  };
+});
+
+reg("get", "/api/blockchain-pickup/:chain", "$0.10", "Fun", "Pickup lines for specific blockchains", (req) => {
+  const chain = req.params.chain.charAt(0).toUpperCase() + req.params.chain.slice(1).toLowerCase();
+  const lines = {
+    ethereum: "Are you an Ethereum transaction? Because I'd wait forever and pay anything for you.",
+    solana: "Are you Solana? Because you went down on me... I mean, your uptime went down. Wait—",
+    bitcoin: "I'm like Bitcoin — I only get more valuable with time. Also I'm very slow.",
+    base: "Are you Base? Because you're Layer 2 my heart. Also, Coinbase made me do this.",
+    polygon: "Are you Polygon? Because you're cheap and fast. Wait, that came out wrong—",
+    arbitrum: "Are you Arbitrum? Because you've got that optimistic rollup energy.",
+  };
+  return {
+    chain,
+    line: lines[chain.toLowerCase()] || `Are you ${chain}? Because I want to build my future on top of you. (I'm sorry)`,
+    cringe_level: `${Math.floor(Math.random() * 40 + 60)}/100`,
+  };
+});
+
+reg("get", "/api/degen-name", "$0.10", "Fun", "Generate your degen alter ego name", () => {
+  const first = pick(["Ser", "Lady", "Lord", "Captain", "Professor", "DJ", "MC", "The Honorable", "Saint", "Dr."]);
+  const mid = pick(["Liquidation", "Leverage", "Diamond", "Paper", "Degen", "Alpha", "Sigma", "Chad", "Copium", "Hopium", "Rekt", "Based", "Gigabrain"]);
+  const last = pick(["McRugface", "Moonington", "Bagsworth", "von Leverage", "the Undoxxed", "of the Abyss", "DeFi-destroyer", "NFT-flipper", "69th of Their Name", ".eth"]);
+  return {
+    name: `${first} ${mid} ${last}`,
+    title: pick(["Keeper of Lost Seed Phrases", "Guardian of the Mempool", "Sultan of Slippage", "Baron of Bags", "Duke of DCA", "Earl of Exit Liquidity"]),
+    catchphrase: pick(["WAGMI", "Few understand", "Not financial advice", "This is the way", "Number go up technology", "We're so early"]),
+  };
+});
+
+reg("get", "/api/motivational-degen", "$0.10", "Fun", "Motivational quotes for degens", () => ({
+  quote: pick([
+    "You miss 100% of the apes you don't take. — Wayne Gretzkoin",
+    "Be fearful when others are greedy. Be greedy when others are fearful. Be confused all other times. — Warren Buffett's crypto nephew",
+    "In the middle of difficulty lies opportunity. Also rug pulls. Mostly rug pulls. — Albert Ethstein",
+    "The only thing we have to fear is a -99% drawdown. — Franklin D. Roosevelt",
+    "Ask not what your blockchain can do for you. Ask what gas fees it will charge. — JFK (Just F***ing Kidding)",
+    "I have a dream that one day, degens and normies will live in harmony. That day is not today. — Martin Luther King Jr. of DeFi",
+    "To be or not to be liquidated, that is the question. — Shakesbear Market",
+    "That's one small step for man, one giant leap for my portfolio (into the abyss). — Neil Armstrong-coin",
+  ]),
+  motivation_level: `${Math.floor(Math.random() * 60 + 40)}/100`,
+  side_effects: "May cause irrational confidence and leveraged positions",
+}));
+
+reg("get", "/api/conspiracy/:topic", "$0.15", "Fun", "Crypto conspiracy theories", (req) => {
+  const topic = req.params.topic.replace(/-/g, " ");
+  return {
+    theory: pick([
+      `What if ${topic} was invented by time travelers who already know when the market peaks? Think about it.`,
+      `THEY don't want you to know that ${topic} is secretly controlled by a cabal of retired Neopets developers.`,
+      `${topic} was actually created as a social experiment by a sentient AI in a Stanford basement. The AI just wanted friends.`,
+      `The truth about ${topic}: it's actually just three smaller protocols in a trenchcoat pretending to be one big protocol.`,
+      `Insiders confirm ${topic} was originally designed as a pizza delivery app but pivoted when they realized blockchain was trendier.`,
+      `${topic}'s real purpose is to generate enough heat from mining rigs to solve global warming. Wait, that's the opposite.`,
+    ]),
+    evidence_quality: "Trust me bro",
+    tinfoil_hat_required: true,
+    plausibility: `${(Math.random() * 2).toFixed(1)}/10`,
+  };
+});
+
+reg("get", "/api/crypto-insult", "$0.10", "Fun", "Get roasted by the blockchain", () => ({
+  insult: pick([
+    "Your portfolio diversity is like your personality — nonexistent.",
+    "You're the reason 'smart money' is a relative term.",
+    "Your trading history reads like a comedy of errors, minus the comedy.",
+    "Even a random number generator would outperform your trades.",
+    "You have the diamond hands of someone who simply forgot their password.",
+    "Your 'research' is reading the token name and checking if it has a dog in the logo.",
+    "You're not early, you're just wrong.",
+    "Your cost basis looks like a phone number. An international one.",
+  ]),
+  burn_severity: pick(["Mild", "Medium", "Well Done", "Cremated"]),
+}));
+
+reg("get", "/api/breakup-text/:token", "$0.15", "Fun", "Write a breakup text to a token", (req) => {
+  const t = req.params.token.toUpperCase();
+  return {
+    to: `$${t}`,
+    message: pick([
+      `Hey ${t}, we need to talk. I've been seeing other tokens. Their charts are greener and their communities actually ship. It's not me, it's your tokenomics. I'm keeping the NFTs. Don't text back.`,
+      `${t}, I can't do this anymore. I've given you everything — my savings, my sleep, my sanity. You gave me a -87% return and a Discord full of bots. I'm moving to stablecoins. Yes, I know they're boring. That's the point.`,
+      `Dear ${t}, by the time you read this, I'll have swapped you for ETH. I want you to know that the 3 months we spent together were the worst financial decision of my life, and I once bought a timeshare.`,
+    ]),
+    relationship_duration: `${Math.floor(Math.random() * 365 + 1)} days`,
+    money_lost: usd(),
+  };
+});
+
+reg("get", "/api/tweet-generator/:topic", "$0.10", "Fun", "Generate a crypto Twitter banger", (req) => {
+  const topic = req.params.topic.replace(/-/g, " ");
+  return {
+    tweet: pick([
+      `${topic} is about to do something that will make everyone's jaw drop.\n\nI can't say what it is.\n\nBut my sources are solid.\n\n(I have no sources)\n\n🧵👇`,
+      `People sleeping on ${topic} are going to wake up very confused.\n\nAnd probably still poor.\n\nBut confused.`,
+      `Unpopular opinion: ${topic} is actually undervalued.\n\n*checks notes*\n\nNvm it's overvalued.\n\nWait no—\n\n*refreshes*\n\nIt's complicated.`,
+      `Just went all in on ${topic}.\n\nMy financial advisor is crying.\n\nMy therapist is crying.\n\nI'm crying.\n\nBullish. 🚀`,
+    ]),
+    estimated_engagement: `${Math.floor(Math.random() * 50000 + 100)} impressions`,
+    ratio_risk: `${Math.floor(Math.random() * 100)}%`,
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🛠️ USEFUL TOOLS ($0.25 - $0.50)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/gas-oracle", "$0.25", "Tools", "Current gas prices across chains (simulated)", () => ({
+  timestamp: new Date().toISOString(),
+  chains: {
+    ethereum: { low: Math.floor(Math.random() * 15 + 5), medium: Math.floor(Math.random() * 20 + 15), high: Math.floor(Math.random() * 30 + 25), unit: "gwei" },
+    base: { low: 0.001, medium: 0.005, high: 0.01, unit: "gwei" },
+    arbitrum: { low: 0.01, medium: 0.05, high: 0.1, unit: "gwei" },
+    optimism: { low: 0.001, medium: 0.005, high: 0.02, unit: "gwei" },
+    polygon: { low: Math.floor(Math.random() * 50 + 20), medium: Math.floor(Math.random() * 80 + 50), high: Math.floor(Math.random() * 120 + 80), unit: "gwei" },
+    solana: { low: 0.000005, medium: 0.000005, high: 0.000005, unit: "SOL", note: "It's always cheap unless there's a memecoin launch" },
+  },
+  recommendation: pick(["Good time to transact", "Wait a bit, fees are elevated", "Perfect conditions for L2s", "Ethereum mainnet is pricy, use an L2"]),
+}));
+
+reg("get", "/api/token-lookup/:symbol", "$0.25", "Tools", "Token info and stats (simulated)", (req) => {
+  const sym = req.params.symbol.toUpperCase();
+  const known = { BTC: 95000, ETH: 3200, SOL: 180, DOGE: 0.15, LINK: 18, UNI: 12, AAVE: 280, ARB: 1.2, OP: 2.5, MATIC: 0.85 };
+  const price = known[sym] || Math.random() * 100;
+  return {
+    symbol: sym,
+    price: `$${price.toFixed(2)}`,
+    change24h: `${(Math.random() * 20 - 10).toFixed(2)}%`,
+    marketCap: `$${(price * (Math.random() * 1e9 + 1e6)).toFixed(0)}`,
+    volume24h: `$${(Math.random() * 1e9 + 1e5).toFixed(0)}`,
+    allTimeHigh: `$${(price * (Math.random() * 3 + 1)).toFixed(2)}`,
+    sentiment: pick(["Bullish", "Bearish", "Neutral", "Degen-approved", "Cautiously optimistic"]),
+    note: "Prices are simulated snapshots, not real-time feeds",
+  };
+});
+
+reg("get", "/api/ens-whois/:name", "$0.25", "Tools", "ENS name availability and info", (req) => {
+  const name = req.params.name.endsWith(".eth") ? req.params.name : req.params.name + ".eth";
+  const taken = hash(name) % 3 !== 0;
+  return {
+    name,
+    available: !taken,
+    ...(taken ? {
+      owner: `0x${Math.abs(hash(name)).toString(16).padStart(40, "a")}`,
+      expires: `20${Math.floor(Math.random() * 5 + 25)}-${String(Math.floor(Math.random() * 12 + 1)).padStart(2, "0")}-${String(Math.floor(Math.random() * 28 + 1)).padStart(2, "0")}`,
+      registeredOn: `20${Math.floor(Math.random() * 4 + 21)}-01-15`,
+    } : {
+      estimatedCost: name.replace(".eth", "").length <= 3 ? "$640+/year" : name.replace(".eth", "").length <= 4 ? "$160/year" : "$5/year",
+      suggestion: "Register it before someone else does!",
+    }),
+    funAlternatives: [`${name.replace(".eth", "")}69.eth`, `${name.replace(".eth", "")}420.eth`, `not${name}`, `real${name}`],
+    note: "Simulated data - verify on app.ens.domains",
+  };
+});
+
+reg("get", "/api/contract-explain/:address", "$0.35", "Tools", "Explain what a contract does (simulated)", (req) => {
+  const addr = req.params.address;
+  return {
+    address: addr,
+    type: pick(["ERC-20 Token", "ERC-721 NFT", "DEX Router", "Lending Pool", "Staking Contract", "Multisig Wallet", "Proxy Contract", "Yield Aggregator"]),
+    risk_indicators: {
+      verified: pick([true, true, true, false]),
+      hasProxyPattern: pick([true, false]),
+      hasMintFunction: pick([true, false]),
+      ownerCanPause: pick([true, false]),
+      hasBlacklist: pick([true, false]),
+    },
+    summary: pick([
+      "Standard token contract with nothing unusual. Looks clean but always verify yourself.",
+      "This appears to be a DEX router. It handles token swaps through liquidity pools.",
+      "Lending pool contract with standard borrow/repay functions. Check the interest rate model.",
+      "⚠️ This contract has an unrenounced owner with mint privileges. Proceed with caution.",
+      "NFT collection contract. Minting appears closed. Royalties set to 5%.",
+      "This is a proxy contract pointing to an upgradeable implementation. The admin can change the logic.",
+    ]),
+    note: "This is a simulated analysis. For real audits, use tools like Etherscan, Dedaub, or OpenZeppelin Defender.",
+  };
+});
+
+reg("get", "/api/tx-decode/:hash", "$0.30", "Tools", "Decode and explain a transaction (simulated)", (req) => {
+  const h = req.params.hash;
+  const txType = pick(["Token Transfer", "NFT Mint", "DEX Swap", "Contract Deployment", "Approval", "Stake", "Bridge", "Claim Rewards"]);
+  return {
+    hash: h,
+    type: txType,
+    decoded: {
+      function: pick(["transfer(address,uint256)", "swap(uint256,uint256,address[])", "mint(uint256)", "approve(address,uint256)", "stake(uint256)", "claim()"]),
+      from: `0x${Math.abs(hash(h)).toString(16).padStart(40, "b")}`,
+      to: `0x${Math.abs(hash(h + "to")).toString(16).padStart(40, "c")}`,
+      value: `${(Math.random() * 10).toFixed(4)} ETH`,
+      gasUsed: `${Math.floor(Math.random() * 200000 + 21000)}`,
+    },
+    explanation: `This looks like a ${txType.toLowerCase()} transaction. The sender interacted with what appears to be a ${pick(["DeFi protocol", "token contract", "NFT marketplace", "bridge contract"])}.`,
+    note: "Simulated decode - check Etherscan for real transaction details",
+  };
+});
+
+reg("get", "/api/portfolio-grade/:address", "$0.35", "Tools", "Grade a wallet's portfolio (simulated)", (req) => {
+  const addr = req.params.address;
+  const grade = pick(["A+", "A", "B+", "B", "C+", "C", "D", "F", "F-", "NGMI"]);
+  return {
+    address: addr.slice(0, 10) + "...",
+    grade,
+    breakdown: {
+      diversification: `${score()}/10`,
+      riskManagement: `${score()}/10`,
+      timing: `${score()}/10`,
+      degenScore: `${score()}/10`,
+      diamondHands: `${score()}/10`,
+    },
+    highlights: pick([
+      "Strong ETH position. You have taste.",
+      "Too many memecoins. You have vibes but no strategy.",
+      "100% in stablecoins. Safe but boring. Are you okay?",
+      "Impressive diversity across L1s and L2s.",
+      "Your biggest holding is a token with 'safe' in the name. It's not safe.",
+    ]),
+    recommendation: pick([
+      "Consider adding some blue chips to balance the degen plays.",
+      "You might want to take some profits. I know it's scary. Do it anyway.",
+      "Your portfolio is actually solid. Don't let crypto Twitter convince you otherwise.",
+      "Have you considered therapy? Your trading pattern suggests you enjoy pain.",
+    ]),
+  };
+});
+
+reg("get", "/api/airdrop-check/:address", "$0.30", "Tools", "Check potential airdrop eligibility (simulated)", (req) => {
+  const addr = req.params.address;
+  return {
+    address: addr.slice(0, 10) + "...",
+    potentialAirdrops: [
+      { protocol: pick(["LayerZero", "zkSync", "Scroll", "Linea", "Starknet", "Berachain"]), likelihood: `${Math.floor(Math.random() * 70 + 10)}%`, estimatedValue: usd(), action: "Bridge + swap on the platform" },
+      { protocol: pick(["EigenLayer", "Symbiotic", "Karak", "Puffer"]), likelihood: `${Math.floor(Math.random() * 50 + 20)}%`, estimatedValue: usd(), action: "Restake ETH or LSTs" },
+      { protocol: pick(["Hyperliquid", "Vertex", "Drift"]), likelihood: `${Math.floor(Math.random() * 60 + 15)}%`, estimatedValue: usd(), action: "Trade on the DEX" },
+    ],
+    overallScore: `${Math.floor(Math.random() * 60 + 20)}/100`,
+    tip: "Interact with multiple protocols across different chains to maximize airdrop potential. Consistency > one-time activity.",
+    disclaimer: "This is speculative. No airdrops are guaranteed. Don't spend money just for potential airdrops.",
+  };
+});
+
+reg("get", "/api/whale-alert", "$0.25", "Tools", "Recent large transactions (simulated)", () => ({
+  timestamp: new Date().toISOString(),
+  alerts: Array.from({ length: 5 }, () => ({
+    type: pick(["Transfer", "DEX Swap", "Bridge", "Mint", "Burn"]),
+    token: pick(["BTC", "ETH", "USDC", "USDT", "SOL", "LINK"]),
+    amount: `$${(Math.random() * 50000000 + 1000000).toFixed(0)}`,
+    from: pick(["Unknown Wallet", "Binance", "Coinbase", "Kraken", "Unknown Whale", "Jump Trading", "Wintermute"]),
+    to: pick(["Unknown Wallet", "Binance", "Coinbase", "Kraken", "Unknown Whale", "Jump Trading", "Wintermute"]),
+    chain: pick(["Ethereum", "Bitcoin", "Solana", "Base"]),
+    significance: pick(["🔴 Potential sell pressure", "🟢 Accumulation signal", "🟡 Internal transfer", "🔵 OTC deal likely"]),
+  })),
+  note: "Simulated whale alerts for entertainment. Check whale-alert.io for real data.",
+}));
+
+reg("get", "/api/wallet-age/:address", "$0.25", "Tools", "Estimate wallet age and activity level", (req) => {
+  const addr = req.params.address;
+  return {
+    address: addr.slice(0, 10) + "...",
+    estimatedAge: `${Math.floor(Math.random() * 5 + 1)} years, ${Math.floor(Math.random() * 12)} months`,
+    totalTransactions: Math.floor(Math.random() * 10000 + 10),
+    chainsUsed: Math.floor(Math.random() * 8 + 1),
+    category: pick(["OG Degen", "Normie", "Whale", "Airdrop Farmer", "NFT Flipper", "DeFi Power User", "Newbie", "Bot"]),
+    activityLevel: pick(["Hyperactive", "Active", "Moderate", "Dormant", "Dead"]),
+    note: "Simulated analysis",
+  };
+});
+
+reg("get", "/api/fee-calculator/:amount/:chain", "$0.25", "Tools", "Calculate transaction fees for a transfer", (req) => {
+  const amount = parseFloat(req.params.amount) || 100;
+  const chain = req.params.chain;
+  const fees = { ethereum: 5.50, base: 0.01, arbitrum: 0.05, optimism: 0.02, polygon: 0.02, solana: 0.001, bitcoin: 2.50 };
+  const fee = fees[chain.toLowerCase()] || 0.10;
+  return {
+    chain,
+    transferAmount: `$${amount.toFixed(2)}`,
+    estimatedFee: `$${fee.toFixed(4)}`,
+    feePercentage: `${((fee / amount) * 100).toFixed(4)}%`,
+    recommendation: fee > 1 ? "Consider using an L2 for cheaper fees" : "Fees are reasonable on this chain",
+  };
+});
+
+reg("get", "/api/impermanent-loss/:change", "$0.30", "Tools", "Calculate impermanent loss for a given price change", (req) => {
+  const change = parseFloat(req.params.change) || 50;
+  const ratio = 1 + change / 100;
+  const il = (2 * Math.sqrt(ratio)) / (1 + ratio) - 1;
+  return {
+    priceChange: `${change}%`,
+    impermanentLoss: `${(il * 100).toFixed(2)}%`,
+    explanation: `If one token in your LP moves ${change}% relative to the other, you'd lose ${Math.abs(il * 100).toFixed(2)}% compared to just holding.`,
+    breakEvenAPR: `${Math.abs(il * 100 * 365 / 30).toFixed(1)}% APR needed to offset IL over 30 days`,
+    tip: "IL is only realized when you withdraw. High fee pools can offset IL over time.",
+  };
+});
+
+reg("get", "/api/unit-converter/:amount/:unit", "$0.25", "Tools", "Convert between crypto units (wei, gwei, ETH, etc)", (req) => {
+  const amount = parseFloat(req.params.amount) || 1;
+  const unit = req.params.unit.toLowerCase();
+  let weiValue;
+  if (unit === "eth" || unit === "ether") weiValue = amount * 1e18;
+  else if (unit === "gwei") weiValue = amount * 1e9;
+  else if (unit === "wei") weiValue = amount;
+  else if (unit === "finney") weiValue = amount * 1e15;
+  else weiValue = amount * 1e18;
+  return {
+    input: `${amount} ${unit}`,
+    conversions: {
+      wei: weiValue.toLocaleString("fullwide", { useGrouping: false }),
+      gwei: (weiValue / 1e9).toFixed(9),
+      finney: (weiValue / 1e15).toFixed(6),
+      ether: (weiValue / 1e18).toFixed(18),
+    },
+  };
+});
+
+reg("get", "/api/address-checksum/:address", "$0.25", "Tools", "Validate and checksum an Ethereum address", (req) => {
+  const addr = req.params.address;
+  const valid = /^0x[0-9a-fA-F]{40}$/.test(addr);
+  return {
+    address: addr,
+    valid,
+    length: addr.length,
+    hasPrefix: addr.startsWith("0x"),
+    type: valid ? pick(["EOA (Externally Owned Account)", "Possibly a Contract"]) : "Invalid Address",
+    tip: valid ? "Address format is valid. Always double-check before sending funds!" : "This doesn't look like a valid Ethereum address.",
+  };
+});
+
+reg("get", "/api/epoch-converter/:timestamp", "$0.25", "Tools", "Convert between epoch and human-readable timestamps", (req) => {
+  const ts = parseInt(req.params.timestamp);
+  const date = new Date(ts > 1e12 ? ts : ts * 1000);
+  return {
+    input: ts,
+    unix_seconds: Math.floor(date.getTime() / 1000),
+    unix_milliseconds: date.getTime(),
+    human_readable: date.toISOString(),
+    relative: `${Math.floor((Date.now() - date.getTime()) / 86400000)} days ago`,
+    block_estimate: `~${Math.floor(ts > 1e12 ? ts / 12000 : ts / 12)} (very rough Ethereum block estimate)`,
+  };
+});
+
+reg("get", "/api/hex-converter/:value", "$0.25", "Tools", "Convert between hex, decimal, and other formats", (req) => {
+  const val = req.params.value;
+  const isHex = val.startsWith("0x");
+  const num = isHex ? parseInt(val, 16) : parseInt(val);
+  return {
+    input: val,
+    decimal: num,
+    hex: "0x" + num.toString(16),
+    binary: num.toString(2),
+    octal: num.toString(8),
+    scientific: num.toExponential(),
+    inETH: num > 1e15 ? `${(num / 1e18).toFixed(6)} ETH` : "N/A (too small for ETH conversion)",
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 ANALYSIS ($0.50 - $1.00)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/market-mood", "$0.50", "Analysis", "Current crypto market sentiment analysis", () => {
+  const mood = pick(["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"]);
+  const index = mood === "Extreme Fear" ? Math.floor(Math.random() * 20) : mood === "Fear" ? Math.floor(Math.random() * 25 + 20) : mood === "Neutral" ? Math.floor(Math.random() * 20 + 40) : mood === "Greed" ? Math.floor(Math.random() * 25 + 60) : Math.floor(Math.random() * 15 + 85);
+  return {
+    date: day(),
+    fearGreedIndex: index,
+    mood,
+    signals: {
+      socialSentiment: pick(["Bullish", "Bearish", "Mixed", "Euphoric", "Apathetic"]),
+      volumeTrend: pick(["Increasing", "Decreasing", "Stable", "Spiking"]),
+      volatility: pick(["Low", "Moderate", "High", "Extreme"]),
+      dominanceTrend: `BTC: ${(Math.random() * 10 + 45).toFixed(1)}%`,
+      fundingRates: pick(["Positive (longs paying shorts)", "Negative (shorts paying longs)", "Neutral"]),
+    },
+    summary: `The market is feeling ${mood.toLowerCase()} today. ${mood.includes("Fear") ? "This could be a buying opportunity for the brave." : mood.includes("Greed") ? "Be careful — markets can reverse quickly at these levels." : "Markets are undecided. Good time to DCA."}`,
+    disclaimer: "Simulated sentiment analysis. Not financial advice.",
+  };
+});
+
+reg("get", "/api/alpha-report", "$0.75", "Analysis", "Daily alpha/opportunity report", () => ({
+  date: day(),
+  opportunities: [
+    { category: "Airdrop Farming", detail: pick(["New testnet launched for L2 protocol — interact early", "Governance token announcement expected for popular DEX", "Bridge protocol hinting at token launch"]), urgency: "🔴 High" },
+    { category: "Yield", detail: pick(["New stablecoin farm at 25% APR on Base", "Restaking protocol offering bonus points", "LP incentives refreshed on major DEX"]), urgency: "🟡 Medium" },
+    { category: "Narrative", detail: pick(["AI + Crypto narrative heating up", "RWA tokens gaining institutional interest", "DePin sector showing strong growth", "Modular blockchain thesis gaining traction"]), urgency: "🟢 Low" },
+    { category: "Caution", detail: pick(["Large token unlock coming for popular L1", "Regulatory hearing next week", "Whale movements suggest distribution phase"]), urgency: "🔴 High" },
+  ],
+  hotNarratives: pick([["AI x Crypto", "RWA", "DePin"], ["Memecoins", "L2s", "Restaking"], ["Gaming", "SocialFi", "Intent-based protocols"]]),
+  marketBias: pick(["Cautiously bullish", "Neutral with bearish undertones", "Bullish but overextended", "Bear market rally"]),
+  disclaimer: "Generated for entertainment. Always do your own research.",
+}));
+
+reg("get", "/api/compare/:token1/:token2", "$0.50", "Analysis", "Compare two tokens head-to-head", (req) => {
+  const t1 = req.params.token1.toUpperCase();
+  const t2 = req.params.token2.toUpperCase();
+  const gen = (t) => ({
+    token: t,
+    price: usd(),
+    marketCap: `$${(Math.random() * 50 + 0.1).toFixed(1)}B`,
+    volume24h: `$${(Math.random() * 5 + 0.01).toFixed(2)}B`,
+    change7d: `${(Math.random() * 30 - 15).toFixed(1)}%`,
+    communityScore: `${score()}/10`,
+    techScore: `${score()}/10`,
+    degenAppeal: `${score()}/10`,
+  });
+  return {
+    comparison: `${t1} vs ${t2}`,
+    [t1]: gen(t1),
+    [t2]: gen(t2),
+    verdict: pick([
+      `${t1} has stronger fundamentals, but ${t2} has better memes. In crypto, memes usually win.`,
+      `${t2} edges out ${t1} on community engagement. But ${t1} has actual revenue. Weird flex in crypto.`,
+      `Both are solid. ${pick([t1, t2])} has more upside potential, but ${pick([t1, t2])} is the safer bet.`,
+      `Comparing ${t1} to ${t2} is like comparing apples to rocket ships. But I'd bet on ${pick([t1, t2])}.`,
+    ]),
+    disclaimer: "Simulated comparison. Not financial advice.",
+  };
+});
+
+reg("get", "/api/risk-score/:protocol", "$0.50", "Analysis", "DeFi protocol risk assessment", (req) => {
+  const p = req.params.protocol;
+  const riskScore = Math.floor(Math.random() * 80 + 10);
+  return {
+    protocol: p,
+    riskScore: `${riskScore}/100`,
+    riskLevel: riskScore > 70 ? "🔴 High Risk" : riskScore > 40 ? "🟡 Medium Risk" : "🟢 Low Risk",
+    factors: {
+      smartContractRisk: pick(["Audited by 3+ firms", "Single audit", "Unaudited ⚠️", "Audit pending"]),
+      centralisation: pick(["Fully decentralized", "Multisig governance", "Single admin key ⚠️", "DAO controlled"]),
+      tvl: `$${(Math.random() * 5 + 0.01).toFixed(2)}B`,
+      age: `${Math.floor(Math.random() * 48 + 1)} months`,
+      incidents: Math.floor(Math.random() * 3),
+      codeOpenSource: pick([true, true, false]),
+    },
+    recommendation: riskScore > 70 ? "High risk — only allocate what you can afford to lose." : riskScore > 40 ? "Moderate risk — consider position sizing carefully." : "Relatively low risk for DeFi. Still, never go all in.",
+    disclaimer: "Simulated risk assessment. Always DYOR.",
+  };
+});
+
+reg("get", "/api/meme-potential/:token", "$0.50", "Analysis", "Rate a token's meme potential", (req) => {
+  const t = req.params.token.toUpperCase();
+  return {
+    token: t,
+    memeScore: `${score()}/10`,
+    factors: {
+      nameMemability: `${score()}/10`,
+      logoAppeal: `${score()}/10`,
+      communityEnergy: `${score()}/10`,
+      elonTweetProbability: `${(Math.random() * 5).toFixed(1)}%`,
+      tiktokViralPotential: `${score()}/10`,
+      catOrDogRelated: pick([true, false]),
+    },
+    verdict: pick([
+      `$${t} has solid meme potential. The name rolls off the tongue and CT will love it.`,
+      `$${t} is mid. Needs a better mascot and at least one viral tweet to pop off.`,
+      `$${t} is pure meme energy. This either does 100x or goes to zero. No in between.`,
+      `$${t} lacks the degen je ne sais quoi. Consider adding 'inu' or 'pepe' to the name.`,
+      `$${t} is a sleeper meme. One Elon tweet away from glory.`,
+    ]),
+    suggestedHashtags: [`#${t}Army`, `#${t}ToTheMoon`, `#${t}Season`, `#Buy${t}`],
+  };
+});
+
+reg("get", "/api/yield-finder", "$0.50", "Analysis", "Find the best yield opportunities (simulated)", () => ({
+  date: day(),
+  opportunities: Array.from({ length: 6 }, () => ({
+    protocol: pick(["Aave", "Compound", "Curve", "Convex", "Lido", "Rocket Pool", "Pendle", "Morpho", "Aerodrome", "Velodrome"]),
+    chain: pick(["Ethereum", "Base", "Arbitrum", "Optimism", "Polygon"]),
+    pool: pick(["ETH/USDC", "USDC/USDT", "stETH/ETH", "wBTC/ETH", "ARB/ETH", "USDC"]),
+    apy: `${(Math.random() * 25 + 1).toFixed(2)}%`,
+    tvl: `$${(Math.random() * 500 + 1).toFixed(1)}M`,
+    risk: pick(["Low", "Medium", "High"]),
+  })),
+  note: "Simulated yields. Check DeFiLlama for real-time data.",
+}));
+
+reg("get", "/api/narrative-tracker", "$0.50", "Analysis", "Track hot crypto narratives", () => ({
+  date: day(),
+  narratives: [
+    { name: "AI x Crypto", heat: `${Math.floor(Math.random() * 30 + 70)}/100`, trend: "🔥 Rising", topTokens: ["FET", "RENDER", "TAO"] },
+    { name: "Real World Assets", heat: `${Math.floor(Math.random() * 30 + 50)}/100`, trend: "📈 Growing", topTokens: ["ONDO", "MKR", "CRVUSD"] },
+    { name: "Memecoins", heat: `${Math.floor(Math.random() * 40 + 40)}/100`, trend: pick(["🔥 Surging", "📉 Cooling", "🔄 Rotating"]), topTokens: ["PEPE", "WIF", "BONK"] },
+    { name: "DePin", heat: `${Math.floor(Math.random() * 30 + 40)}/100`, trend: "📈 Growing", topTokens: ["HNT", "RNDR", "FIL"] },
+    { name: "Restaking", heat: `${Math.floor(Math.random() * 30 + 50)}/100`, trend: "🔥 Hot", topTokens: ["EIGEN", "ALT", "ETHFI"] },
+    { name: "L2s & Scaling", heat: `${Math.floor(Math.random() * 20 + 60)}/100`, trend: "📊 Stable", topTokens: ["ARB", "OP", "STRK"] },
+  ],
+  advice: "Follow the narrative, but don't chase. Position early, exit when CT gets euphoric.",
+}));
+
+reg("get", "/api/portfolio-builder/:amount", "$0.75", "Analysis", "Build a portfolio for a given budget", (req) => {
+  const amount = parseFloat(req.params.amount) || 1000;
+  const conservative = { BTC: 40, ETH: 30, SOL: 10, LINK: 5, stablecoins: 15 };
+  const balanced = { BTC: 25, ETH: 25, SOL: 10, ARB: 5, LINK: 5, AAVE: 5, memecoins: 5, stablecoins: 20 };
+  const degen = { ETH: 15, SOL: 15, memecoins: 25, newL2s: 15, AI_tokens: 15, stablecoins: 5, lotteryTickets: 10 };
+  return {
+    budget: `$${amount.toFixed(2)}`,
+    portfolios: {
+      conservative: Object.fromEntries(Object.entries(conservative).map(([k, v]) => [k, `$${(amount * v / 100).toFixed(2)} (${v}%)`])),
+      balanced: Object.fromEntries(Object.entries(balanced).map(([k, v]) => [k, `$${(amount * v / 100).toFixed(2)} (${v}%)`])),
+      degen: Object.fromEntries(Object.entries(degen).map(([k, v]) => [k, `$${(amount * v / 100).toFixed(2)} (${v}%)`])),
+    },
+    recommendation: amount > 10000 ? "With this budget, diversification is key. Go balanced." : amount > 1000 ? "Balanced or slightly degen. You have room to experiment." : "Small budget = might as well go degen. It's either life-changing or a learning experience.",
+    disclaimer: "Not financial advice. This is a random allocation for entertainment.",
+  };
+});
+
+reg("get", "/api/chain-compare/:chain1/:chain2", "$0.50", "Analysis", "Compare two blockchains", (req) => {
+  const c1 = req.params.chain1.charAt(0).toUpperCase() + req.params.chain1.slice(1);
+  const c2 = req.params.chain2.charAt(0).toUpperCase() + req.params.chain2.slice(1);
+  const stats = (c) => ({
+    name: c,
+    tps: Math.floor(Math.random() * 50000 + 10),
+    avgFee: `$${(Math.random() * 5).toFixed(4)}`,
+    tvl: `$${(Math.random() * 20 + 0.1).toFixed(2)}B`,
+    dapps: Math.floor(Math.random() * 500 + 10),
+    uptime: `${(Math.random() * 2 + 98).toFixed(2)}%`,
+    vibes: `${score()}/10`,
+  });
+  return {
+    comparison: `${c1} vs ${c2}`,
+    [c1]: stats(c1),
+    [c2]: stats(c2),
+    winner: pick([c1, c2, "Depends on your use case", "Both have merits", "Neither (use Base 😉)"]),
+  };
+});
+
+reg("get", "/api/defi-health-check", "$0.50", "Analysis", "Overall DeFi ecosystem health check", () => ({
+  date: day(),
+  totalTVL: `$${(Math.random() * 100 + 50).toFixed(1)}B`,
+  dominantChain: pick(["Ethereum (60%)", "Ethereum (55%)", "Ethereum (50%)"]),
+  stablecoinSupply: `$${(Math.random() * 30 + 120).toFixed(1)}B`,
+  metrics: {
+    lendingHealth: pick(["Healthy", "Stable", "Some positions near liquidation"]),
+    dexVolume: pick(["Above average", "Average", "Below average", "Spiking"]),
+    bridgeActivity: pick(["High", "Normal", "Low"]),
+    liquidations24h: `$${(Math.random() * 200 + 10).toFixed(0)}M`,
+    newContracts: `${Math.floor(Math.random() * 5000 + 500)} deployed today`,
+  },
+  verdict: pick(["DeFi is thriving", "Healthy but watch for leverage buildup", "Quiet period — usually precedes a move", "Elevated risk levels — be cautious"]),
+}));
+
+reg("get", "/api/nft-roast/:collection", "$0.50", "Analysis", "Roast an NFT collection", (req) => {
+  const c = req.params.collection.replace(/-/g, " ");
+  return {
+    collection: c,
+    floorPrice: `${(Math.random() * 2).toFixed(3)} ETH`,
+    roast: pick([
+      `${c}: Where JPEGs go to die and ETH goes to disappear. The floor is so low, it's technically underground.`,
+      `${c} holders are the most loyal people in crypto. Loyal because they literally can't sell — there are no buyers.`,
+      `I've seen more liquidity in a puddle than in ${c}'s marketplace. At least the puddle has a reflection.`,
+      `${c}'s Discord has 50,000 members. 49,999 are bots. The last one is the founder, crying.`,
+      `Buying ${c} was like subscribing to a masterclass in watching money evaporate.`,
+    ]),
+    savagery: `${Math.floor(Math.random() * 30 + 70)}/100`,
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🎲 GAMES & INTERACTIVE ($0.10 - $0.25)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/coin-flip", "$0.10", "Games", "Flip a blockchain-verified* coin (*not actually verified)", () => ({
+  result: pick(["Heads 🪙", "Tails 🪙"]),
+  fairness: "Provably fair* (*we promise)",
+  blockNumber: Math.floor(Math.random() * 20000000 + 15000000),
+  luckyMessage: pick(["The blockchain has spoken!", "Satoshi approves this flip.", "This cost you $0.10 and you could have used Math.random(). Worth it."]),
+}));
+
+reg("get", "/api/magic-8ball/:question", "$0.10", "Games", "Ask the crypto magic 8-ball", (req) => ({
+  question: req.params.question.replace(/-/g, " "),
+  answer: pick([
+    "The charts say yes, but the charts also said LUNA was fine.",
+    "Outlook bullish... but I said that about FTX too.",
+    "Signs point to WAGMI.",
+    "Ask again after the next halving.",
+    "My sources say no. (My sources are a hamster trading bot.)",
+    "Without a doubt... this is not financial advice.",
+    "Better not tell you now. NFA.",
+    "Concentrate and ask again. Also, check your stop losses.",
+    "Don't count on it. But don't NOT count on it either.",
+    "The blockchain is thinking... (it's not, blockchains don't think)",
+  ]),
+}));
+
+reg("get", "/api/would-you-rather", "$0.10", "Games", "Crypto 'Would You Rather' scenarios", () => {
+  const scenarios = [
+    ["Have bought 100 BTC in 2010", "Know exactly when the next bull run peaks"],
+    ["Paper hand at 2x profit guaranteed", "Diamond hand with 50% chance of 100x or zero"],
+    ["Have Vitalik's brain", "Have CZ's wallet"],
+    ["Know every rug pull 1 hour before", "Know every 10x gem 1 day before"],
+    ["Own 1% of all ETH ever", "Own 1% of all SOL ever"],
+    ["Never pay gas fees again", "Never get liquidated again"],
+    ["Lose your seed phrase to your biggest bag", "Have your portfolio public forever"],
+    ["Only trade memecoins for a year", "Only hold stablecoins for a year"],
+  ];
+  const s = pick(scenarios);
+  return { optionA: s[0], optionB: s[1], communityChoice: `${Math.floor(Math.random() * 60 + 20)}% chose A` };
+});
+
+reg("get", "/api/two-truths-one-lie", "$0.10", "Games", "Two truths and a lie about crypto", () => {
+  const sets = [
+    { statements: ["Satoshi Nakamoto's Bitcoin wallet holds over 1 million BTC", "The first Bitcoin transaction was for two pizzas", "Ethereum was originally written in Python"], lie: 0, explanation: "Satoshi's wallet is estimated at ~1.1M BTC - but that first one is slightly misleading. The pizza transaction was 10,000 BTC for two pizzas." },
+    { statements: ["A man threw away a hard drive with 7,500 BTC in a landfill", "Dogecoin was created as a joke in 2 hours", "Bitcoin mining uses more energy than Sweden"], lie: 2, explanation: "Bitcoin mining energy comparisons vary, but it doesn't currently use more than Sweden." },
+    { statements: ["The total supply of Bitcoin is 21 million", "Vitalik Buterin was 19 when he co-founded Ethereum", "The first NFT was minted in 2021"], lie: 2, explanation: "The first NFT (Quantum) was minted in 2014 by Kevin McCoy." },
+  ];
+  const s = pick(sets);
+  return { statements: s.statements, hint: "One of these is false...", answer_hidden: "Call /api/two-truths-reveal for the answer (just kidding, here it is)", lie_index: s.lie, explanation: s.explanation };
+});
+
+reg("get", "/api/this-or-that", "$0.10", "Games", "Quick crypto this-or-that preference poll", () => {
+  const pairs = [
+    ["Bitcoin", "Ethereum"], ["Uniswap", "SushiSwap"], ["Aave", "Compound"], ["Layer 1", "Layer 2"],
+    ["NFTs", "DeFi"], ["PoW", "PoS"], ["CEX", "DEX"], ["Hot Wallet", "Cold Wallet"],
+    ["Bull Market", "Bear Market (for accumulation)"], ["Airdrops", "Mining"],
+  ];
+  const p = pick(pairs);
+  return { option1: p[0], option2: p[1], popular_choice: pick(p), vote_split: `${Math.floor(Math.random() * 40 + 30)}/${Math.floor(Math.random() * 40 + 30)}` };
+});
+
+reg("get", "/api/rekt-leaderboard", "$0.25", "Games", "Hall of fame for biggest crypto disasters", () => ({
+  leaderboard: [
+    { rank: 1, event: "FTX Collapse", loss: "$8.7B", year: 2022, oof_rating: "10/10" },
+    { rank: 2, event: "LUNA/UST Death Spiral", loss: "$40B+ market cap wiped", year: 2022, oof_rating: "11/10" },
+    { rank: 3, event: "Mt. Gox Hack", loss: "850,000 BTC", year: 2014, oof_rating: "9/10" },
+    { rank: 4, event: "The DAO Hack", loss: "3.6M ETH", year: 2016, oof_rating: "8/10" },
+    { rank: 5, event: "Bitconnect", loss: "$2.5B", year: 2018, oof_rating: "WASSAWASSAWASSA/10" },
+    { rank: Math.floor(Math.random() * 100 + 6), event: "Your portfolio", loss: "Probably a lot", year: "ongoing", oof_rating: `${score()}/10` },
+  ],
+  totalCryptoLosses: "$100B+ (and counting)",
+  lesson: "Not your keys, not your crypto. Also, if it sounds too good to be true...",
+}));
+
+reg("get", "/api/degen-dice", "$0.10", "Games", "Roll the degen dice — what happens to your portfolio today?", () => {
+  const outcomes = [
+    { roll: 1, result: "📉 Liquidated. Your leverage was too spicy.", change: "-100%" },
+    { roll: 2, result: "🦀 Crab market. Nothing happens. How boring.", change: "+0.1%" },
+    { roll: 3, result: "📉 Paper hands activated. You panic sold the bottom.", change: "-30%" },
+    { roll: 4, result: "📈 Nice little pump. You feel like a genius.", change: "+15%" },
+    { roll: 5, result: "🚀 Your memecoin got listed on a CEX!", change: "+200%" },
+    { roll: 6, result: "🌙 MOON. Your portfolio does a 10x overnight.", change: "+900%" },
+  ];
+  return outcomes[Math.floor(Math.random() * 6)];
+});
+
+reg("get", "/api/crypto-trivia", "$0.10", "Games", "Random crypto trivia question", () => {
+  const questions = [
+    { q: "What was the first item purchased with Bitcoin?", a: "Two pizzas from Papa John's (10,000 BTC)", difficulty: "Easy" },
+    { q: "What is the maximum supply of Bitcoin?", a: "21 million", difficulty: "Easy" },
+    { q: "What programming language are Ethereum smart contracts typically written in?", a: "Solidity", difficulty: "Medium" },
+    { q: "What does 'HODL' originally stand for?", a: "A typo of 'HOLD' from a 2013 Bitcoin forum post", difficulty: "Easy" },
+    { q: "What is the name of Ethereum's consensus mechanism after The Merge?", a: "Proof of Stake (PoS)", difficulty: "Medium" },
+    { q: "What year was the Bitcoin whitepaper published?", a: "2008", difficulty: "Medium" },
+    { q: "What is a 'wei' in Ethereum?", a: "The smallest unit of ETH (1 ETH = 10^18 wei)", difficulty: "Hard" },
+    { q: "What does MEV stand for?", a: "Maximal Extractable Value", difficulty: "Hard" },
+  ];
+  const q = pick(questions);
+  return { question: q.q, difficulty: q.difficulty, answer_below: "⬇️ scroll down for answer ⬇️", spacer: "\n\n\n\n\n\n\n\n\n\n", answer: q.a };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🔮 PREDICTIONS & VIBES ($0.15 - $0.50)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/when-moon/:token", "$0.25", "Predictions", "Predict when a token will moon (not financial advice)", (req) => {
+  const t = req.params.token.toUpperCase();
+  return {
+    token: t,
+    prediction: pick([
+      `$${t} moons in exactly ${Math.floor(Math.random() * 365 + 1)} days. Source: my crystal ball (it's actually a snow globe).`,
+      `$${t} already mooned. You missed it. It'll happen again in ${Math.floor(Math.random() * 5 + 1)} years.`,
+      `$${t} moons when Mercury exits retrograde and Elon tweets a ${t} meme. So... any day now.`,
+      `$${t} is mooning RIGHT NOW. Check the charts. Wait no, the other timeframe. The one that looks good.`,
+      `$${t} moons exactly 2 weeks after you sell. Every. Single. Time.`,
+    ]),
+    confidence: `${(Math.random() * 20).toFixed(1)}%`,
+    disclaimer: "This is a random prediction for fun. Not financial advice. Seriously.",
+  };
+});
+
+reg("get", "/api/vibe-check", "$0.15", "Predictions", "Get the current crypto vibe check", () => ({
+  vibe: pick(["We're so early 🌅", "It's over 💀", "Cautiously optimistic 🤔", "Full degen mode 🎰", "Touch grass season 🌿", "Accumulation phase 🧊", "Everyone's a genius 🧠", "Nobody knows anything 🤷"]),
+  confidence: `${pct()}%`,
+  playlist: pick(["Lofi beats to lose money to", "Pump it up workout mix", "Sad violin for your portfolio", "Moon landing soundtrack", "Hold the line — Toto on repeat"]),
+  snack: pick(["Copium cookies", "Hopium smoothie", "Ramen (bearish)", "Wagyu (bullish)", "Instant noodles (realistic)"]),
+}));
+
+reg("get", "/api/bottom-signal", "$0.25", "Predictions", "Check if we've hit the bottom", () => ({
+  date: day(),
+  isBottom: pick([true, false, false, false]),
+  signals: [
+    { signal: "Your uber driver stopped talking about crypto", present: pick([true, false]) },
+    { signal: "Crypto Twitter is posting sunset photos", present: pick([true, false]) },
+    { signal: "YouTube thumbnails have sad faces", present: pick([true, false]) },
+    { signal: "Your mom asks if you're okay", present: pick([true, false]) },
+    { signal: "NFT influencers became life coaches", present: pick([true, false]) },
+    { signal: "'Crypto is dead' articles exceed 10 per day", present: pick([true, false]) },
+  ],
+  verdict: pick(["Not the bottom yet. More pain needed.", "Close to bottom. DCA territory.", "We're at the bottom! (said for the 47th time)", "Bottom was last week. You missed it again."]),
+}));
+
+reg("get", "/api/top-signal", "$0.25", "Predictions", "Check if we've hit the top", () => ({
+  date: day(),
+  isTop: pick([true, false, false, false]),
+  signals: [
+    { signal: "Your barber is giving crypto tips", present: pick([true, false]) },
+    { signal: "SNL did a crypto skit", present: pick([true, false]) },
+    { signal: "Celebrities launching tokens", present: pick([true, false]) },
+    { signal: "\"This time it's different\" trending", present: pick([true, false]) },
+    { signal: "Your grandma asked about DeFi", present: pick([true, false]) },
+    { signal: "People quitting jobs to trade full time", present: pick([true, false]) },
+  ],
+  verdict: pick(["SELL EVERYTHING (or don't, I'm not your financial advisor)", "Not the top yet. Euphoria insufficient.", "Classic top signal. But calling tops is impossible.", "We have room to run. The normies aren't here yet."]),
+}));
+
+reg("get", "/api/zodiac-portfolio/:sign", "$0.35", "Predictions", "Portfolio allocation based on your zodiac sign", (req) => {
+  const sign = req.params.sign.charAt(0).toUpperCase() + req.params.sign.slice(1).toLowerCase();
+  const allocations = {
+    Aries: { BTC: 20, SOL: 25, memecoins: 30, leverage: 25, personality: "All gas no brakes. You use 100x leverage for fun." },
+    Taurus: { BTC: 50, ETH: 30, stables: 15, gold_tokens: 5, personality: "Stubborn holder. You'd diamond hand through the apocalypse." },
+    Gemini: { token_A: 50, token_B: 50, note: "Changes daily", personality: "Two portfolios: one public (blue chips), one secret (full degen)." },
+    Cancer: { BTC: 40, ETH: 30, stables: 20, comfort_food_tokens: 10, personality: "Emotional trader. Charts make you cry. Up or down." },
+    Leo: { NFTs: 40, social_tokens: 20, ETH: 20, memecoins: 20, personality: "Buys tokens for the flex, not the fundamentals." },
+    Virgo: { BTC: 35, ETH: 35, index_tokens: 20, stables: 10, personality: "Spreadsheet for every trade. 47 tabs open. Still stressed." },
+    Libra: { BTC: 25, ETH: 25, SOL: 25, stables: 25, personality: "Perfectly balanced. Can't make a decision. Buys everything equally." },
+    Scorpio: { privacy_coins: 30, DeFi: 30, darkDAO: 20, BTC: 20, personality: "Nobody knows your portfolio. Not even you sometimes." },
+    Sagittarius: { new_L1s: 30, travel_tokens: 20, random_picks: 30, ETH: 20, personality: "Apes into every new chain. Passport has more stamps than your wallet has tokens." },
+    Capricorn: { BTC: 50, ETH: 30, blue_chips: 15, stables: 5, personality: "5-year plan. Actually follows it. Boring but rich." },
+    Aquarius: { DAO_tokens: 30, DePin: 25, experimental: 25, ETH: 20, personality: "Only buys tokens 'for the vision.' The vision is decentralized everything." },
+    Pisces: { whatever_CT_says: 50, vibes: 30, stables: 20, personality: "Trades based on feelings. Feelings are usually wrong." },
+  };
+  const alloc = allocations[sign] || allocations.Aries;
+  return { sign, ...alloc, accuracy: "As accurate as actual financial advice (not very)", disclaimer: "Stars don't manage portfolios. Neither should this API." };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🏗️ BUILDER / DEV TOOLS ($0.25 - $0.50)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/solidity-roast/:code", "$0.25", "Dev", "Roast a Solidity function name", (req) => {
+  const code = decodeURIComponent(req.params.code);
+  return {
+    code,
+    roast: pick([
+      `'${code}'? This function name tells me nothing. Were you naming your cat or writing a smart contract?`,
+      `I see you went with '${code}'. Bold choice. The auditors will love trying to figure out what this does.`,
+      `'${code}' — the kind of function name that makes senior devs question their career choices.`,
+      `Ah, '${code}'. I've seen better naming conventions in a toddler's crayon drawings.`,
+      `'${code}'... did you generate this function name by rolling your face on the keyboard?`,
+    ]),
+    suggestion: pick(["Use descriptive names", "Add NatSpec comments", "Consider using interfaces", "Maybe just delete it"]),
+    audit_risk: `${Math.floor(Math.random() * 30 + 50)}/100`,
+  };
+});
+
+reg("get", "/api/smart-contract-idea", "$0.25", "Dev", "Generate a random smart contract idea", () => ({
+  idea: pick([
+    "A DAO where the only proposal that ever passes is 'extend voting period'",
+    "An NFT that changes artwork based on the holder's on-chain activity",
+    "A stablecoin pegged to the price of a Big Mac in your country",
+    "A DeFi protocol that automatically donates your impermanent loss to charity",
+    "A token that can only be transferred on full moons",
+    "An oracle that reports the current mood of Crypto Twitter",
+    "A governance token where votes are weighted by how long you've held without selling",
+    "A DEX that only allows trades in prime number amounts",
+    "A lending protocol where your interest rate is based on your Twitter follower count",
+    "A bridge that randomly gives you bonus tokens (or takes some away). Crypto roulette bridge.",
+  ]),
+  difficulty: pick(["Easy — weekend project", "Medium — hackathon material", "Hard — PhD thesis", "Impossible — but try anyway"]),
+  hackathon_worthy: pick([true, true, false]),
+  vc_fundable: pick([true, false, false, "Only if you add AI to the name"]),
+}));
+
+reg("get", "/api/gas-golfing-tip", "$0.25", "Dev", "Random Solidity gas optimization tip", () => ({
+  tip: pick([
+    "Use `uint256` instead of smaller types — the EVM works in 32-byte words anyway. Smaller types cost MORE gas for conversions.",
+    "Pack your struct variables! Put `uint128` next to `uint128`, not `uint128, address, uint128`.",
+    "Use `calldata` instead of `memory` for read-only function parameters. It's cheaper.",
+    "`!=` is cheaper than `>` for checking against zero. Save 3 gas per comparison.",
+    "Use `unchecked {}` blocks for arithmetic you KNOW won't overflow. Saves ~100 gas per operation.",
+    "Cache storage variables in memory. Reading storage costs 2100 gas first time, 100 after. Memory is 3 gas.",
+    "Short-circuit your require statements: put the cheapest check first.",
+    "Use events instead of storage for data you don't need on-chain. It's 8x cheaper.",
+    "Use `bytes32` instead of `string` when possible. Fixed-size is cheaper than dynamic.",
+    "Mark functions as `external` instead of `public` when they're only called externally. Saves gas on parameter copying.",
+  ]),
+  gasSaved: `~${Math.floor(Math.random() * 5000 + 100)} gas per call`,
+  source: "Battle-tested optimization patterns",
+}));
+
+reg("get", "/api/audit-bingo", "$0.25", "Dev", "Generate an audit bingo card of common vulnerabilities", () => ({
+  bingoCard: [
+    ["Reentrancy", "Integer Overflow", "Access Control", "Front-running", "Unchecked Return"],
+    ["Flash Loan Attack", "Oracle Manipulation", "Timestamp Dependence", "tx.origin Auth", "Denial of Service"],
+    ["Missing Input Validation", "Delegatecall Injection", "FREE SPACE (it's a rug)", "Storage Collision", "Griefing"],
+    ["Sandwich Attack", "Price Manipulation", "Signature Replay", "Self-destruct", "Gas Griefing"],
+    ["Centralization Risk", "Improper Randomness", "Force-sending ETH", "Logic Error", "Missing Events"],
+  ],
+  howToPlay: "Review a smart contract. Mark off vulnerabilities as you find them. Five in a row = you probably shouldn't use that protocol.",
+  funFact: "The average smart contract has 3-5 of these. The average audited one has 1-2 that the auditors 'noted but didn't fix'.",
+}));
+
+reg("get", "/api/dev-excuse", "$0.10", "Dev", "Why the smart contract isn't deployed yet", () => ({
+  excuse: pick([
+    "Gas fees are too high. We're waiting for them to drop. (They won't.)",
+    "The code works on testnet. Mainnet is a social construct.",
+    "We found a critical bug. The bug is that we wrote the code.",
+    "Waiting for the next Solidity version to fix our workaround for the previous version's fix.",
+    "The intern deployed to the wrong chain. We're pivoting to call it a 'multi-chain launch'.",
+    "Our auditor found 47 critical issues. We disagree with 46 of them.",
+    "The contract is ready but our lawyer isn't.",
+    "We're adding AI to it. Not sure how. But the VCs want AI.",
+    "Turns out 'move fast and break things' applies literally to smart contracts.",
+    "The deploy transaction has been pending for 3 days. We set gas to 1 gwei.",
+  ]),
+  credibility: `${(Math.random() * 3).toFixed(1)}/10`,
+}));
+
+// ═══════════════════════════════════════════════════════════════
+// 🎪 WEIRD & NOVELTY ($0.10 - $0.25)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/rate-my-address/:address", "$0.15", "Novelty", "Rate an Ethereum address's aesthetic appeal", (req) => {
+  const addr = req.params.address;
+  const repeats = (addr.match(/(.)\1{2,}/g) || []).length;
+  const hasDeadBeef = addr.toLowerCase().includes("dead") || addr.toLowerCase().includes("beef");
+  const has420 = addr.includes("420");
+  const has69 = addr.includes("69");
+  return {
+    address: addr,
+    aestheticScore: `${Math.floor(Math.random() * 5 + 5)}/10`,
+    analysis: {
+      repeatingChars: repeats,
+      hasMemeNumbers: has420 || has69,
+      hasWordPatterns: hasDeadBeef,
+      vanityPotential: repeats > 2 ? "High — nice patterns!" : "Low — looks random. Like your trading strategy.",
+    },
+    verdict: pick([
+      "Your address has main character energy.",
+      "Mid address. Consider a vanity generator.",
+      "This address fucks. (In a cryptographic sense.)",
+      "Your address looks like a cat walked on a hex keyboard.",
+      "Solid address. Would display on a business card. If crypto people had business cards.",
+    ]),
+  };
+});
+
+reg("get", "/api/blockchain-poem/:topic", "$0.15", "Novelty", "Generate a blockchain-themed poem", (req) => {
+  const topic = req.params.topic.replace(/-/g, " ");
+  return {
+    title: `Ode to ${topic}`,
+    poem: pick([
+      `Roses are red,\nViolets are blue,\n${topic} pumped today,\nAnd then it dumped too.\n\nI bought at the top,\nAnd sold at the floor,\nBut ${topic}'s still here,\nSo I'll buy some more.`,
+      `In the land of ${topic},\nWhere degens roam free,\nThe charts go up,\nThen down like the sea.\n\nWe HODL through storms,\nThrough FUD and through rain,\nBecause ${topic} believers\nAre clinically insane.`,
+      `Shall I compare thee to a summer's pump?\nThou art more volatile and more leveraged.\nRough FUD doth shake the darling bags we dump,\nAnd ${topic}'s rally hath too short a date.`,
+    ]),
+    style: pick(["Romantic", "Shakespearean", "Free Verse", "Limerick-adjacent", "Degen Ballad"]),
+  };
+});
+
+reg("get", "/api/crypto-band-name", "$0.10", "Novelty", "Generate a crypto-themed band name", () => {
+  const names = [
+    "The Validators", "Rug & The Pulls", "51% Attack", "Zero Knowledge Proofs", "The Gas Wars",
+    "Merkle Tree & The Roots", "Satoshi's Ghost", "Byzantine Fault Tolerance", "The Impermanent Losses",
+    "Block & Chain", "The Hard Forks", "Nonce Sense", "The Private Keys", "Genesis Block Party",
+    "The Liquidators", "Consensus Mechanism", "The Double Spenders", "Hash Rate Heroes",
+    "The Slashing Conditions", "Mempool Overflow", "The Finality Gadgets", "Orphan Block Orchestra",
+  ];
+  const genres = ["Proof-of-Rock", "DeFi-Wave", "Chain-Punk", "Crypto-Jazz", "Block-Hop", "Hash-Metal"];
+  return {
+    bandName: pick(names),
+    genre: pick(genres),
+    debutAlbum: pick(["Unrealized Gains", "Diamond Hands Forever", "51 Shades of Green Candles", "Songs to Lose Money By", "HODL My Beer"]),
+    firstSingle: pick(["'Wen Moon (Baby Don't Dump Me)'", "'Staking My Claim (On Your Heart)'", "'Bridge Over Troubled Liquidity'", "'Smells Like Degen Spirit'"]),
+  };
+});
+
+reg("get", "/api/crypto-dating-profile", "$0.15", "Novelty", "Generate a crypto bro dating profile", () => ({
+  name: pick(["Ser", "NotABot", "AnonymousWhale", "DegenDave", "VitalikFan69", "SatoshiSimp", "LiquidityLarry"]),
+  bio: pick([
+    "6'2\" (in platform shoes). Portfolio: 6 figures (if you count the decimals). Looking for someone who won't paper hand our relationship. 💎🤝",
+    "I trade crypto for a living. By 'living' I mean I live with my parents. But I'm up 200% this year (from my ATL). WAGMI together? 🚀",
+    "I have the emotional availability of a smart contract — I'll execute exactly what I promise, nothing more. Pros: reliable. Cons: no feelings. 🤖",
+    "Looking for my other half. And by that I mean someone to split the gas fees with. ETH mainnet is expensive and I'm lonely. 😤",
+  ]),
+  interests: pick([["DeFi", "Dog Walking", "Staring at Charts", "Avoiding Taxes"], ["NFTs", "Yoga", "Reading Whitepapers", "Pretending to Understand ZK Proofs"], ["Memecoins", "Cooking Ramen", "Meditation (watching candles)", "Community Building"]]),
+  greenFlags: ["Has a hardware wallet", "Knows what impermanent loss is", "Survived 2022"],
+  redFlags: ["Stores seed phrase in Notes app", "Says 'it's different this time'", "Has 47 governance tokens"],
+}));
+
+reg("get", "/api/what-if/:amount/:token/:date", "$0.25", "Novelty", "What if you'd invested X in Y on date Z?", (req) => {
+  const amount = parseFloat(req.params.amount) || 100;
+  const token = req.params.token.toUpperCase();
+  const date = req.params.date;
+  const multiplier = Math.random() * 500 + 0.01;
+  const currentValue = amount * multiplier;
+  return {
+    investment: `$${amount} in ${token} on ${date}`,
+    currentValue: `$${currentValue.toFixed(2)}`,
+    returnMultiple: `${multiplier.toFixed(2)}x`,
+    percentReturn: `${((multiplier - 1) * 100).toFixed(0)}%`,
+    emotion: multiplier > 10 ? "😭 Why didn't you actually do this?" : multiplier > 1 ? "😐 Decent but not life-changing" : "😅 Bullet dodged, actually",
+    disclaimer: "Values are randomly generated for entertainment. Check actual historical prices on CoinGecko.",
+  };
+});
+
+reg("get", "/api/rename-my-nft/:name", "$0.10", "Novelty", "Get a better name for your NFT", (req) => {
+  const name = req.params.name.replace(/-/g, " ");
+  return {
+    original: name,
+    suggestions: [
+      `${name} But Make It Fashion`,
+      `${name} (Verified Real Not Fake)`,
+      `${name} #${Math.floor(Math.random() * 9999 + 1)} (Rare Edition)`,
+      `Untitled ${name} #${Math.floor(Math.random() * 100)}`,
+      `${name} from the ${pick(["Quantum", "Astral", "Cosmic", "Based", "Sigma"])} Collection`,
+    ],
+    saleability_boost: `+${Math.floor(Math.random() * 200 + 10)}% (estimated, not guaranteed, definitely made up)`,
+  };
+});
+
+reg("get", "/api/blockchain-mad-libs", "$0.15", "Novelty", "Crypto-themed mad libs story", () => {
+  const adj = pick(["bullish", "bearish", "decentralized", "immutable", "rugged", "diamond-handed", "paper-handed", "leveraged"]);
+  const noun = pick(["whale", "degen", "validator", "memecoin", "rug pull", "airdrop", "gas fee", "NFT"]);
+  const verb = pick(["aped", "rugged", "staked", "bridged", "swapped", "minted", "burned", "HODL'd"]);
+  const place = pick(["the mempool", "a Discord server", "Crypto Twitter", "a Telegram group", "the blockchain", "a coffee shop with free WiFi"]);
+  return {
+    story: `Once upon a time, a ${adj} ${noun} ${verb} into ${place}. "This is the most ${adj} thing I've ever seen!" they exclaimed. But little did they know, another ${noun} was about to ${verb} everything. The moral? Always check your ${noun} before you ${verb}. The end. DYOR.`,
+    madness_level: `${Math.floor(Math.random() * 40 + 60)}/100`,
+  };
+});
+
+reg("get", "/api/crypto-baby-name", "$0.10", "Novelty", "Name your baby after crypto (please don't actually)", () => ({
+  name: pick(["Satoshi", "Vitalik", "Blockie", "Defi-nitely", "Token", "Genesis", "Merkle", "Hashley", "Chainley", "Solana", "Ada", "Doge Jr.", "Ethereum", "Wei", "Gavin (after Wood)", "Polygon (Polly for short)"]),
+  middleName: pick(["HODL", "Moon", "Lambo", "Diamond", "Proof-of-", "Consensus", "Smart", "Decentralized"]),
+  lastName: "Nakamoto (honorary)",
+  playground_survival_rate: `${Math.floor(Math.random() * 30)}%`,
+  disclaimer: "Please do not actually name your child after cryptocurrency. Or do. I'm an API, not a life coach.",
+}));
+
+reg("get", "/api/crypto-dream-interpreter/:dream", "$0.15", "Novelty", "Interpret your dream through a crypto lens", (req) => {
+  const dream = req.params.dream.replace(/-/g, " ");
+  return {
+    dream,
+    interpretation: pick([
+      `Dreaming about "${dream}" indicates your subconscious is processing unrealized losses. The ${dream} represents your portfolio — shapeless and confusing.`,
+      `"${dream}" in crypto dream analysis suggests you should DCA into blue chips. Also, drink more water.`,
+      `This dream about "${dream}" is a clear buy signal. Or a sell signal. Dreams are like technical analysis — you see what you want to see.`,
+      `"${dream}" symbolizes your fear of missing the next 100x. The ${dream} represents the airdrop you didn't claim.`,
+      `Dreaming of "${dream}" means you've been staring at charts too long. Go outside. Touch grass. Then check your portfolio.`,
+    ]),
+    recommended_action: pick(["Buy ETH", "Sell everything", "Take a nap", "Touch grass", "DCA", "Nothing — dreams are just dreams", "Check your open positions"]),
+    freudian_analysis: "It's always about the money. Always.",
+  };
+});
+
+reg("get", "/api/wen-lambo/:portfolio_size", "$0.15", "Novelty", "Calculate when you can afford a Lambo", (req) => {
+  const size = parseFloat(req.params.portfolio_size) || 1000;
+  const lamboPrice = 250000;
+  const needed = lamboPrice - size;
+  const dailyReturn = 0.005;
+  const daysNeeded = needed > 0 ? Math.ceil(Math.log(lamboPrice / size) / Math.log(1 + dailyReturn)) : 0;
+  return {
+    currentPortfolio: `$${size.toFixed(2)}`,
+    lamboPrice: `$${lamboPrice.toLocaleString()}`,
+    needed: needed > 0 ? `$${needed.toFixed(2)} more` : "You can already afford one! 🏎️",
+    estimatedDays: needed > 0 ? `${daysNeeded} days (at 0.5% daily returns, which is insane)` : "0 days — go buy it",
+    estimatedDate: needed > 0 ? new Date(Date.now() + daysNeeded * 86400000).toISOString().slice(0, 10) : "Today!",
+    reality_check: needed > 0 ? `At realistic 10% annual returns: ${Math.ceil(Math.log(lamboPrice / size) / Math.log(1.1))} years` : "Must be nice",
+    alternative: "A used Honda Civic is also a car. Just saying.",
+  };
+});
+
+reg("get", "/api/is-it-a-scam/:name", "$0.15", "Novelty", "Is this crypto project a scam? (satirical)", (req) => {
+  const name = req.params.name.replace(/-/g, " ");
+  const scamScore = Math.floor(Math.random() * 100);
+  return {
+    project: name,
+    scamScore: `${scamScore}/100`,
+    verdict: scamScore > 80 ? "🚨 PROBABLY A SCAM" : scamScore > 50 ? "🟡 SUSPICIOUS" : scamScore > 25 ? "🟢 Seems okay-ish" : "✅ Probably legit (but what do I know)",
+    redFlags: [
+      pick([true, false]) && "Anonymous team",
+      pick([true, false]) && "Promises guaranteed returns",
+      pick([true, false]) && "Has 'Safe' in the name",
+      pick([true, false]) && "Telegram group has 100k members but 3 real people",
+      pick([true, false]) && "Whitepaper is a Google Doc",
+      pick([true, false]) && "Liquidity not locked",
+    ].filter(Boolean),
+    disclaimer: "This is randomly generated satire. Do your own research before investing in anything.",
+  };
+});
+
+reg("get", "/api/how-early/:narrative", "$0.15", "Novelty", "How early are you to a crypto narrative?", (req) => {
+  const narrative = req.params.narrative.replace(/-/g, " ");
+  const earlyScore = Math.floor(Math.random() * 100);
+  return {
+    narrative,
+    earlyScore: `${earlyScore}/100`,
+    status: earlyScore > 80 ? "🌅 Painfully early — your friends think you're crazy" : earlyScore > 50 ? "⏰ Early — the smart money is here" : earlyScore > 25 ? "🕐 On time — the narrative is known" : "🕛 Late — your uber driver mentioned it yesterday",
+    phase: pick(["Denial", "Awareness", "Mania", "Blow-off Top", "Despair", "Disbelief"]),
+    tip: earlyScore > 50 ? "Being early and being wrong look the same. Stay convicted but set stops." : "You can still make money, but manage expectations.",
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 💡 SOCIAL & COMMUNITY ($0.15 - $0.25)
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/discord-bio", "$0.15", "Social", "Generate a Discord bio for a crypto person", () => ({
+  bio: pick([
+    "🔗 On-chain since 2017 | 📉 Portfolio: don't ask | 🧠 Opinions are my own (and usually wrong) | 🚫 Not financial advice | 🐸 PEPE believer",
+    "DeFi degen | Yield farmer | Professional bag holder | Survived: Mt.Gox, ICO bubble, LUNA, FTX | Still here | NFA",
+    "Building in Web3 🏗️ | Broke in Web2 💸 | Confused in Web1 🤔 | Not a bot (probably) | ENS: copium.eth",
+    "GM ☀️ | Full-time chart watcher, part-time human | My portfolio is my personality | DMs open for alpha (that I won't follow)",
+  ]),
+  pfp_suggestion: pick(["Bored Ape (knockoff)", "Laser eyes selfie", "Anonymous anime character", "Hexagonal profile pic of your actual face"]),
+  status: pick(["🟢 Online (always)", "🔴 Touching grass (jk checking charts on phone)", "🟡 In a governance call", "⚫ Liquidated"]),
+}));
+
+reg("get", "/api/twitter-bio", "$0.15", "Social", "Generate a Crypto Twitter bio", () => ({
+  bio: pick([
+    "Not financial advice | Probably wrong | Definitely leveraged | 🔮 Calling tops and bottoms (incorrectly) since 2019",
+    "Web3 builder | Web2 refugee | Web1 survivor | Building something nobody asked for | Founder of nothing (yet)",
+    "🧵 Thread guy | 1/47 | Sorry in advance | Alpha that aged poorly | Macro takes from my toilet",
+    "Degen | DAO contributor | NFT collector | Professional opinion-haver | My tweets are not financial advice (they're cries for help)",
+  ]),
+  follower_strategy: pick(["Post threads at 2am EST", "Reply to Vitalik's tweets", "Share alpha (real)", "Share alpha (fake but confident)", "Just post 'gm' every day"]),
+}));
+
+reg("get", "/api/gm", "$0.10", "Social", "Get a GM (Good Morning) message", () => ({
+  gm: pick([
+    "GM! ☀️ Markets are open, charts are green (or red, I haven't checked yet). Let's get this digital bread. 🍞",
+    "GM to everyone except the person who sold the bottom yesterday. You know who you are. ☀️",
+    "GM. Remember: every day you wake up without being liquidated is a blessing. 🙏",
+    "GM! Another day, another opportunity to stare at charts and accomplish nothing. Let's goooo! 🚀",
+    "GM frens. The only thing higher than gas fees this morning is my optimism. Both will crash by noon. ☀️",
+    "GM. Checked my portfolio before brushing my teeth. Priorities. ☀️📱",
+  ]),
+  marketStatus: pick(["Green across the board!", "Sea of red 🩸", "Crabbing sideways 🦀", "Who knows anymore"]),
+}));
+
+reg("get", "/api/gn", "$0.10", "Social", "Get a GN (Good Night) message", () => ({
+  gn: pick([
+    "GN. Set your alarms, not your stop losses. (Actually, set both.) 🌙",
+    "GN. If you must check charts before sleep, at least switch to dark mode. Your eyes deserve it. 🌚",
+    "GN. Tomorrow we moon. (I've been saying this for 847 days.) 🌙🚀",
+    "GN. Remember: the market doesn't sleep, but you should. Your leveraged positions will be fine. Probably. 😴",
+    "GN. May your dreams be as green as the candles you deserve. 💚🕯️",
+  ]),
+  sleepQuality: pick(["Won't sleep (open positions)", "Light sleep (checking phone every hour)", "Deep sleep (all in stables)", "Comatose (already liquidated, nothing left to worry about)"]),
+}));
+
+// Register a few more to hit 100
+
+reg("get", "/api/protocol-name-generator", "$0.10", "Novelty", "Generate a DeFi protocol name", () => ({
+  name: pick(["Yieldify", "SwapStation", "LiquidNova", "StakeForge", "ChainPulse", "DegenLabs", "TokenWeave", "VaultDAO", "BridgeX", "FlashMint"]) + pick(["", " Protocol", " Finance", " Labs", ""]),
+  tagline: pick(["Yield, simplified.", "Swap smarter, not harder.", "Your keys, your yields.", "DeFi for the rest of us.", "Liquidity, unleashed."]),
+  color_scheme: pick(["Purple and black (mysterious)", "Green and white (trustworthy)", "Orange and dark (Bitcoin vibes)", "Rainbow gradient (unserious)"]),
+}));
+
+reg("get", "/api/shill-generator/:token", "$0.15", "Fun", "Generate a shill post for any token", (req) => {
+  const t = req.params.token.toUpperCase();
+  return {
+    shill: pick([
+      `🚨 $${t} ALPHA THREAD 🚨\n\nI've spent 200 hours researching $${t}. What I found will SHOCK you.\n\n(I spent 10 minutes on their website)\n\n1/ 🧵`,
+      `You're sleeping on $${t}. I repeat, you are SLEEPING. Wake up. Sell your house. Buy $${t}. (NFA) (kinda FA) 🚀`,
+      `$${t} has:\n✅ Team (anonymous)\n✅ Roadmap (vibes)\n✅ Community (bots)\n✅ Revenue (almost)\n\nThis is going to 100x. Source: trust me bro.`,
+      `In 5 years, you'll either wish you bought $${t} today, or you'll be glad you didn't. There is no in between. (Bullish) 🔥`,
+    ]),
+    shill_quality: `${Math.floor(Math.random() * 60 + 40)}/100`,
+    believability: "Low but confident",
+  };
+});
+
+reg("get", "/api/panic-button", "$0.10", "Fun", "Press the crypto panic button", () => ({
+  response: pick([
+    "🚨 PANIC MODE ACTIVATED 🚨 Wait... everything's actually fine. False alarm. As usual.",
+    "You pressed the panic button! Great. Now what? The blockchain doesn't care about your feelings.",
+    "PANIC! SELL EVERYTHING! Just kidding. Deep breaths. Look at the weekly chart. Now the monthly. See? It's... still bad. But less bad!",
+    "🔴 RED ALERT 🔴 Your panic has been recorded on the blockchain. Everyone can see you panicked. Nice.",
+    "Panic button pressed. Initiating protocol: TOUCH_GRASS.exe. Please go outside for 5 minutes.",
+  ]),
+  calmness_restored: `${Math.floor(Math.random() * 50 + 10)}%`,
+  breathing_exercise: "In for 4... hold for 7... out for 8... and check the charts... NO! Don't check the charts!",
+}));
+
+reg("get", "/api/cope-post/:loss", "$0.15", "Fun", "Generate a cope post for your losses", (req) => {
+  const loss = req.params.loss;
+  return {
+    loss: `$${loss}`,
+    copePost: pick([
+      `Lost $${loss} today. But you know what money can't buy? Financial security. Wait, yes it can. Nevermind.`,
+      `Down $${loss}. But I'm up in experience, knowledge, and crippling anxiety. You can't put a price on that. (The price is $${loss}.)`,
+      `$${loss} gone. But remember: money is a social construct. My loss is merely a construct of a construct. Deep, right? Right?`,
+      `Lost $${loss}. At least I have my health. *stress-checks portfolio for the 47th time today*`,
+    ]),
+    copium_dose: `${Math.floor(Math.random() * 50 + 50)}mg`,
+  };
+});
+
+reg("get", "/api/unpopular-opinion", "$0.10", "Fun", "Unpopular crypto opinions", () => ({
+  opinion: pick([
+    "Most DAOs would work better as group chats with a shared Venmo.",
+    "99% of NFTs are worthless and the other 1% are just expensive JPEGs.",
+    "Crypto conferences are just expensive networking events for people who don't network.",
+    "Your 'diamond hands' are actually just fear of realizing losses.",
+    "Most whitepapers exist to justify a token that didn't need to exist.",
+    "DeFi didn't democratize finance, it just gave degens new ways to lose money.",
+    "If you need a thread to explain why a token is undervalued, it's not undervalued.",
+    "The best trade most people could make is closing their trading app.",
+    "Governance tokens are just tokens with extra steps.",
+    "If a project needs an ambassador program, the product probably isn't good enough.",
+  ]),
+  controversy_level: `${Math.floor(Math.random() * 40 + 60)}/100`,
+  ratio_probability: `${Math.floor(Math.random() * 80 + 20)}%`,
+}));
+
+reg("get", "/api/crypto-achievement", "$0.10", "Games", "Unlock a random crypto achievement", () => ({
+  achievement: pick([
+    { name: "First Blood 🩸", desc: "Lost money for the first time. Welcome to crypto.", rarity: "Common" },
+    { name: "Diamond Hands 💎", desc: "Held through a -80% drawdown without selling.", rarity: "Rare" },
+    { name: "Paper Hands 📄", desc: "Panic sold within 1 hour of buying.", rarity: "Common" },
+    { name: "The Oracle 🔮", desc: "Called the exact top or bottom. Once. Never again.", rarity: "Legendary" },
+    { name: "Degen Supreme 👑", desc: "Used 100x leverage on a memecoin. And lived.", rarity: "Mythic" },
+    { name: "Touch Grass 🌿", desc: "Went 24 hours without checking your portfolio.", rarity: "Legendary" },
+    { name: "Rug Survivor 🏅", desc: "Got rugged but somehow still came out positive.", rarity: "Epic" },
+    { name: "Gas Fee Whale 🐋", desc: "Spent more on gas fees than on actual tokens.", rarity: "Common" },
+  ]),
+  xp_earned: Math.floor(Math.random() * 500 + 10),
+}));
+
+reg("get", "/api/rate-my-portfolio/:holdings", "$0.35", "Tools", "Rate your portfolio composition (comma-separated tokens)", (req) => {
+  const tokens = req.params.holdings.split(",").map(t => t.trim().toUpperCase());
+  const bluechips = ["BTC", "ETH", "SOL", "LINK", "AAVE", "UNI"];
+  const bcCount = tokens.filter(t => bluechips.includes(t)).length;
+  return {
+    holdings: tokens,
+    diversification: `${Math.min(tokens.length * 10, 100)}/100`,
+    blueChipRatio: `${((bcCount / tokens.length) * 100).toFixed(0)}%`,
+    degenRatio: `${(((tokens.length - bcCount) / tokens.length) * 100).toFixed(0)}%`,
+    rating: bcCount > tokens.length * 0.5 ? "📊 Responsible investor. Boring but effective." : bcCount > 0 ? "⚖️ Balanced chaos. Some would call this a strategy." : "🎰 Full degen. Your portfolio is a casino. Respect.",
+    suggestion: `Consider ${bcCount === 0 ? "adding some blue chips for stability" : tokens.length < 5 ? "diversifying more" : "this is fine. Probably. Maybe."}`,
+  };
+});
+
+reg("get", "/api/acronym-generator/:letters", "$0.10", "Fun", "Turn any letters into a crypto acronym", (req) => {
+  const letters = req.params.letters.toUpperCase().split("");
+  const words = { A: ["Ape","Alpha","Airdrop"], B: ["Blockchain","Bear","Bridge"], C: ["Chain","Crypto","Consensus"], D: ["Decentralized","Degen","DeFi"], E: ["Ethereum","Exit","Epoch"], F: ["FUD","Fork","Fee"], G: ["Gas","Governance","Gem"], H: ["HODL","Hash","Halving"], I: ["Immutable","Index","Interop"], J: ["JPEG","Jeet"], K: ["Key","KYC"], L: ["Liquidity","Layer","Leverage"], M: ["Moon","Memecoin","Mint"], N: ["Node","NFT","Nonce"], O: ["Oracle","On-chain","Optimistic"], P: ["Protocol","Pump","Proof"], Q: ["Quorum","Quantum"], R: ["Rug","Rollup","Rekt"], S: ["Stake","Swap","Shill"], T: ["Token","TVL","Trustless"], U: ["Uniswap","Utility","Unstake"], V: ["Validator","Vault","Vesting"], W: ["Wallet","Whale","WAGMI"], X: ["x402","XRP"], Y: ["Yield","YOLO"], Z: ["Zero-knowledge","ZK"] };
+  return { input: req.params.letters.toUpperCase(), acronym: letters.map(l => pick(words[l] || [l])).join(" "), style: "crypto-pilled" };
+});
+
+reg("get", "/api/chain-fortune/:chain", "$0.15", "Predictions", "Fortune for a specific blockchain", (req) => {
+  const c = req.params.chain.charAt(0).toUpperCase() + req.params.chain.slice(1);
+  return { chain: c, fortune: pick([`${c} will flip Ethereum by... actually, no it won't. But it'll have a great Q3.`, `The stars align for ${c}. A major partnership announcement is written in the cosmos.`, `${c} faces challenges ahead. But every chain has its winter. Spring follows.`, `${c} developers are cooking. You can smell the alpha from here.`]), timeframe: pick(["This week", "This month", "Q3 2025", "Two more weeks"]) };
+});
+
+reg("get", "/api/wallet-personality/:address", "$0.20", "Novelty", "Determine your wallet's personality type", (req) => {
+  const types = ["The Whale Watcher", "The Airdrop Farmer", "The Diamond Hander", "The Panic Seller", "The Gas Optimizer", "The Memecoin Degen", "The DeFi Scientist", "The NFT Collector", "The Bridge Nomad", "The Governance Voter"];
+  return { address: req.params.address.slice(0,10) + "...", personality: pick(types), traits: [pick(["Patient","Impulsive","Analytical","Emotional"]), pick(["Risk-taker","Conservative","Balanced","Chaotic"]), pick(["Early adopter","Follower","Contrarian","Random"])], spirit_animal: pick(["Bull","Bear","Crab","Dolphin","Shark","Hamster"]) };
+});
+
+reg("get", "/api/gas-worth-it/:amount/:chain", "$0.15", "Tools", "Is it worth paying gas for this transaction?", (req) => {
+  const amount = parseFloat(req.params.amount) || 10;
+  const chain = req.params.chain;
+  const fees = { ethereum: 5.50, base: 0.01, arbitrum: 0.05, polygon: 0.02, solana: 0.001 };
+  const fee = fees[chain.toLowerCase()] || 0.10;
+  const ratio = (fee / amount * 100).toFixed(2);
+  return { amount: `$${amount}`, chain, estimatedFee: `$${fee}`, feePercentage: `${ratio}%`, verdict: ratio > 10 ? "Not worth it. Fee is >10% of your transaction." : ratio > 2 ? "Borderline. Consider batching." : "Gas is negligible. Send it." };
+});
+
+reg("get", "/api/memecoin-generator", "$0.15", "Fun", "Generate a complete memecoin concept", () => {
+  const animal = pick(["Dog","Cat","Frog","Hamster","Penguin","Owl","Capybara","Axolotl","Raccoon","Platypus"]);
+  const modifier = pick(["Baby","Dark","Turbo","King","Queen","Cosmic","Based","Sigma","Ultra","Giga"]);
+  return { name: `${modifier} ${animal}`, ticker: `$${modifier.slice(0,1)}${animal.slice(0,3)}`.toUpperCase(), supply: "420,690,000,000", tax: `${Math.floor(Math.random()*5)}% buy / ${Math.floor(Math.random()*5)}% sell`, mascot: `A ${animal.toLowerCase()} wearing ${pick(["sunglasses","a crown","a cape","a top hat","laser eyes"])}`, slogan: pick([`The ${animal.toLowerCase()} has spoken.`, `Every ${animal.toLowerCase()} has its day.`, `${modifier}. ${animal}. Moon.`]), viability: `${(Math.random()*3).toFixed(1)}/10` };
+});
+
+reg("get", "/api/timelock-message/:hours", "$0.15", "Novelty", "Get a motivational message locked to a future time", (req) => {
+  const hours = parseInt(req.params.hours) || 24;
+  const unlockTime = new Date(Date.now() + hours * 3600000).toISOString();
+  return { unlockAt: unlockTime, message: pick(["If you're reading this, you held. Proud of you.", "The market looked scary, but here you are. Still standing.", "Future you says: it worked out. Or it didn't, but you learned something.", "Congratulations on not panic selling for " + hours + " hours. That's growth."]), hoursLocked: hours };
+});
+
+reg("get", "/api/defi-jargon-generator", "$0.10", "Fun", "Generate fake but believable DeFi jargon", () => ({
+  term: pick(["Recursive Liquidity Farming","Cross-chain Yield Compounding","Tokenized Sentiment Derivatives","Proof of Rebase","Optimistic Liquidation Rollups","Zero-Knowledge Yield Curves","Meta-Governance Staking","Rehypothecated Restaking","Synthetic Impermanent Gain","Trustless Rug Insurance"]),
+  definition: pick(["A novel mechanism for extracting maximum value from idle assets through recursive protocol interactions.", "An innovative approach to cross-domain asset management leveraging zero-knowledge proofs and AI.", "The next evolution in DeFi composability, enabling trustless coordination across multiple protocol layers."]),
+  isReal: false,
+  believability: `${Math.floor(Math.random()*40+60)}/100`,
+}));
+
+reg("get", "/api/ser-or-madam", "$0.10", "Fun", "Are you a ser or a madam in crypto?", () => ({
+  title: pick(["Ser", "Madam", "Anon", "Fren", "Degen", "Whale", "Pleb", "Chad", "Sigma", "King", "Queen"]),
+  fullTitle: pick(["Ser Bags-a-Lot", "Madam Diamond Hands", "The Honorable Anon of the Mempool", "Fren of the Round Liquidity Pool", "Lord of the Leveraged Position"]),
+  decree: pick(["You shall HODL through all seasons.", "Your portfolio shall know only green.", "You are hereby knighted in the Order of the Diamond Hands."]),
+}));
+
+reg("get", "/api/one-liner", "$0.10", "Fun", "Random crypto one-liner joke", () => ({
+  joke: pick([
+    "I told my wife I made money in crypto. She said 'net or gross?' I said 'neither, I lied.'",
+    "What's the difference between a crypto trader and a pizza? A pizza can feed a family.",
+    "I'm not saying my portfolio is bad, but my financial advisor just sent me a sympathy card.",
+    "Crypto trading tip: Buy low, sell lower, tell everyone you're early.",
+    "My crypto strategy? I buy, it dips. I sell, it moons. I'm basically a reverse indicator.",
+    "What do crypto traders and weathermen have in common? They're both wrong 90% of the time but somehow keep their jobs.",
+  ]),
+}));
+
+// ═══════════════════════════════════════════════════════════════
+// PAYMENT MIDDLEWARE - configure all routes
+// ═══════════════════════════════════════════════════════════════
+
+const routes = {};
+for (const ep of ENDPOINTS) {
+  routes[ep.path] = {
+    price: ep.price,
+    network: "base",
+    config: { description: ep.description },
+  };
+}
+
+// Landing page (free — registered before middleware)
+app.get("/", (req, res) => {
+  const categories = {};
+  for (const ep of ENDPOINTS) {
+    if (!categories[ep.category]) categories[ep.category] = [];
+    categories[ep.category].push(ep);
+  }
+
+  const categoryEmojis = { Fun: "🎭", Tools: "🛠️", Analysis: "📊", Games: "🎲", Predictions: "🔮", Dev: "🏗️", Novelty: "🎪", Social: "💬" };
+
+  let endpointRows = "";
+  for (const [cat, eps] of Object.entries(categories)) {
+    endpointRows += `<tr><td colspan="4" style="background:#1a1a2e;color:#e94560;font-size:1.2em;padding:12px;font-weight:bold">${categoryEmojis[cat] || "📦"} ${cat}</td></tr>`;
+    for (const ep of eps) {
+      endpointRows += `<tr>
+        <td style="padding:8px;font-family:monospace;color:#50fa7b;white-space:nowrap"><code>${ep.method.toUpperCase()} ${ep.path}</code></td>
+        <td style="padding:8px">${ep.description}</td>
+        <td style="padding:8px;color:#f1fa8c;text-align:center;font-weight:bold">${ep.price}</td>
+      </tr>`;
+    }
+  }
+
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alfred's Digital Bazaar 🫡</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0f0f23; color: #eee; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace; line-height: 1.6; }
+    .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+    h1 { font-size: 2.5em; text-align: center; margin: 40px 0 10px; background: linear-gradient(135deg, #e94560, #f1fa8c, #50fa7b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { text-align: center; color: #888; margin-bottom: 40px; font-size: 1.1em; }
+    .info-box { background: #1a1a2e; border: 1px solid #e94560; border-radius: 12px; padding: 24px; margin-bottom: 30px; }
+    .info-box h2 { color: #e94560; margin-bottom: 12px; }
+    .info-box code { background: #0f0f23; padding: 2px 8px; border-radius: 4px; color: #50fa7b; }
+    .info-box pre { background: #0f0f23; padding: 16px; border-radius: 8px; overflow-x: auto; margin: 12px 0; color: #f8f8f2; }
+    table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+    tr:nth-child(even) { background: #16213e; }
+    tr:hover { background: #1a1a3e; }
+    td { border-bottom: 1px solid #1a1a2e; }
+    .stats { display: flex; justify-content: center; gap: 30px; margin: 30px 0; flex-wrap: wrap; }
+    .stat { text-align: center; padding: 16px; background: #1a1a2e; border-radius: 12px; min-width: 140px; }
+    .stat .num { font-size: 2em; color: #e94560; font-weight: bold; }
+    .stat .label { color: #888; font-size: 0.9em; }
+    .footer { text-align: center; color: #555; margin: 40px 0; }
+    a { color: #50fa7b; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Alfred's Digital Bazaar 🫡</h1>
+    <p class="subtitle">~${ENDPOINTS.length} AI-powered micro-services, paid per call via x402 on Base</p>
+
+    <div class="stats">
+      <div class="stat"><div class="num">${ENDPOINTS.length}</div><div class="label">Endpoints</div></div>
+      <div class="stat"><div class="num">$0.10</div><div class="label">Starting Price</div></div>
+      <div class="stat"><div class="num">USDC</div><div class="label">Payment Token</div></div>
+      <div class="stat"><div class="num">Base</div><div class="label">Network</div></div>
+    </div>
+
+    <div class="info-box">
+      <h2>🔧 How It Works</h2>
+      <p>Every endpoint below is paywalled using the <a href="https://www.x402.org/" target="_blank">x402 HTTP Payment Protocol</a>. When you make a request, the server responds with <code>402 Payment Required</code> and payment details. Your x402-compatible client handles the payment automatically on Base (USDC), then retries the request with proof of payment.</p>
+      <h3 style="margin-top:16px;color:#f1fa8c;">Quick Start</h3>
+      <pre>npm install x402-axios
+
+import { wrapAxios } from "x402-axios";
+import axios from "axios";
+
+const client = wrapAxios(axios, wallet);
+const res = await client.get("https://your-domain/api/fortune");
+console.log(res.data);</pre>
+      <p style="margin-top:12px;color:#888">Payment address: <code>${PAY_TO}</code></p>
+    </div>
+
+    <h2 style="color:#e94560;margin:20px 0">📋 All Endpoints</h2>
+    <table>${endpointRows}</table>
+
+    <div class="footer">
+      <p>Powered by Alfred Zhang 🫡 | Built with x402 on Base | ${new Date().getFullYear()}</p>
+      <p style="margin-top:8px;font-size:0.8em">All responses are for entertainment. Not financial advice. DYOR. WAGMI.</p>
+    </div>
+  </div>
+</body>
+</html>`);
+});
+
+// Apply x402 payment middleware
+app.use(paymentMiddleware(PAY_TO, routes));
+
+// Register all paid endpoint handlers
+for (const ep of ENDPOINTS) {
+  app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
+}
+
+// Export for Vercel serverless, or listen locally
+if (process.env.VERCEL) {
+  module.exports = app;
+} else {
+  const PORT = process.env.PORT || 4020;
+  app.listen(PORT, () => {
+    console.log(`\n🫡 Alfred's Digital Bazaar is open for business!`);
+    console.log(`📍 http://localhost:${PORT}`);
+    console.log(`💰 ${ENDPOINTS.length} paid endpoints via x402`);
+    console.log(`🔗 Network: Base | Token: USDC`);
+    console.log(`📬 PayTo: ${PAY_TO}\n`);
+  });
+}
+
+module.exports = app;

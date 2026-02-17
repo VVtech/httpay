@@ -2,7 +2,7 @@
 
 ~100 micro-API endpoints paywalled via [x402](https://x402.org) on Base. Each call costs $0.10–$1.00 USDC.
 
-## Quick Start
+## Quick Start (Local)
 
 ```bash
 npm install
@@ -19,7 +19,7 @@ import { wrapAxios } from "x402-axios";
 import axios from "axios";
 
 const client = wrapAxios(axios, wallet);
-const { data } = await client.get("http://localhost:4020/api/fortune");
+const { data } = await client.get("https://your-domain.vercel.app/api/fortune");
 ```
 
 ## Categories
@@ -35,9 +35,29 @@ const { data } = await client.get("http://localhost:4020/api/fortune");
 
 ## Config
 
-- **Port:** 4020
 - **Network:** Base (mainnet)
 - **Token:** USDC
 - **PayTo:** `0x5f5d6FcB315871c26F720dc6fEf17052dD984359`
 
-Visit `http://localhost:4020` for the full endpoint directory.
+## Deploying to Vercel
+
+1. Install the [Vercel CLI](https://vercel.com/docs/cli): `npm i -g vercel`
+2. Link the project: `vercel link`
+3. Deploy: `vercel --prod`
+
+The `vercel.json` routes all requests to the Express app in `api/index.js`. No config changes needed.
+
+For local Vercel emulation: `npm run vercel-dev`
+
+## Architecture
+
+- **`api/index.js`** — Main Express app (exported for Vercel serverless)
+- **`index.js`** — Local dev entry point (requires `api/index.js`)
+- **`vercel.json`** — Vercel routing and build config
+
+## Security
+
+- **Rate limiting:** 100 requests per IP per 15 minutes (via `express-rate-limit`)
+- **Security headers:** Applied via `helmet`
+
+Visit the root URL for the full interactive endpoint directory.
