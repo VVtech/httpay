@@ -22,6 +22,10 @@ app.use(limiter);
 app.use(cors());
 app.use(express.json());
 
+// Serve .well-known for ERC-8004 agent registration
+const path = require("path");
+app.use("/.well-known", express.static(path.join(__dirname, "../public/.well-known")));
+
 const PAY_TO = "0x5f5d6FcB315871c26F720dc6fEf17052dD984359";
 const META = { poweredBy: "Alfred Zhang 🫡", x402: true };
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
