@@ -19,7 +19,7 @@ import { wrapAxios } from "x402-axios";
 import axios from "axios";
 
 const client = wrapAxios(axios, wallet);
-const { data } = await client.get("https://your-domain.vercel.app/api/fortune");
+const { data } = await client.get("https://httpay.xyz/api/fortune");
 ```
 
 ## Categories
