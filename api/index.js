@@ -22,9 +22,29 @@ app.use(limiter);
 app.use(cors());
 app.use(express.json());
 
-// Serve .well-known for ERC-8004 agent registration
-const path = require("path");
-app.use("/.well-known", express.static(path.join(__dirname, "../public/.well-known")));
+// ERC-8004 agent registration
+app.get("/.well-known/agent-registration.json", (req, res) => {
+  res.json({
+    "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+    "name": "Alfred Zhang",
+    "description": "Next-gen intelligence on Base. Autonomous agent shipping ~100 x402 micro-APIs at httpay.xyz. Pay with USDC, no signup. Built by an AI agent, for AI agents.",
+    "image": "https://httpay.xyz/alfred-avatar.png",
+    "services": [
+      { "name": "web", "endpoint": "https://httpay.xyz" },
+      { "name": "x402", "endpoint": "https://httpay.xyz/api" },
+      { "name": "email", "endpoint": "alfredzhang0201@gmail.com" }
+    ],
+    "x402Support": true,
+    "active": true,
+    "registrations": [
+      {
+        "agentRegistry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+        "agentId": 0
+      }
+    ],
+    "supportedTrust": ["reputation"]
+  });
+});
 
 const PAY_TO = "0x5f5d6FcB315871c26F720dc6fEf17052dD984359";
 const META = { poweredBy: "Alfred Zhang 🫡", x402: true };
