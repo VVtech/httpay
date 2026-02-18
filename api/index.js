@@ -1769,12 +1769,20 @@ console.log(res.data);</pre>
 </html>`);
 });
 
-// Apply x402 payment middleware
-app.use(paymentMiddleware(PAY_TO, routes));
-
-// Register all paid endpoint handlers
+// Apply x402 payment middleware per-route to handle parameterized paths
+// x402-express only matches exact URL paths, so app.use() misses :param routes.
+// Instead, we create a middleware for each endpoint that injects the route's price.
 for (const ep of ENDPOINTS) {
-  app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
+  // x402's computeRoutePatterns uses [param] bracket notation, not Express :param
+  const x402Path = ep.path.replace(/:([^/]+)/g, '[$1]');
+  const mw = paymentMiddleware(PAY_TO, {
+    [x402Path]: {
+      price: ep.price,
+      network: "base",
+      config: { description: ep.description },
+    },
+  });
+  app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
 }
 
 // Export for Vercel serverless, or listen locally
