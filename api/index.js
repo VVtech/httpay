@@ -102,6 +102,23 @@ app.use(limiter);
 app.use(cors());
 app.use(express.json());
 
+// Debug endpoint — test CDP facilitator auth (temporary)
+app.get("/api/debug-cdp", async (req, res) => {
+  try {
+    const hasId = !!process.env.CDP_API_KEY_ID;
+    const hasSecret = !!process.env.CDP_API_KEY_SECRET;
+    const secretLen = process.env.CDP_API_KEY_SECRET ? Buffer.from(process.env.CDP_API_KEY_SECRET, "base64").length : 0;
+    const auth = await cdpAuthHeader("GET", "/platform/v2/x402/supported");
+    const cdpRes = await fetch("https://api.cdp.coinbase.com/platform/v2/x402/supported", {
+      headers: auth ? { Authorization: auth } : {}
+    });
+    const body = await cdpRes.text();
+    res.json({ hasId, hasSecret, secretLen, authGenerated: !!auth, cdpStatus: cdpRes.status, cdpBody: body.substring(0, 200), nodeVersion: process.version });
+  } catch (err) {
+    res.json({ error: err.message, stack: err.stack?.substring(0, 300) });
+  }
+});
+
 // ═══════════════════════════════════════════════════════════════
 // x402 Bazaar Discovery — machine-readable catalog of all endpoints
 // Spec: https://docs.x402.org/extensions/bazaar.md
