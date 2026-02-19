@@ -22,6 +22,75 @@ app.use(limiter);
 app.use(cors());
 app.use(express.json());
 
+// ═══════════════════════════════════════════════════════════════
+// x402 Bazaar Discovery — machine-readable catalog of all endpoints
+// Spec: https://docs.x402.org/extensions/bazaar.md
+// ═══════════════════════════════════════════════════════════════
+
+const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const BASE_NETWORK = "eip155:8453";
+const BASE_URL = process.env.BASE_URL || "https://httpay.xyz";
+
+function priceToAtomicUsdc(priceStr) {
+  // "$0.10" → "100000" (USDC has 6 decimals)
+  const num = parseFloat(priceStr.replace("$", ""));
+  return String(Math.round(num * 1e6));
+}
+
+app.get("/.well-known/x402-bazaar.json", (req, res) => {
+  const items = ENDPOINTS.map(ep => {
+    const resource = `${BASE_URL}${ep.path}`;
+    return {
+      resource,
+      type: "http",
+      x402Version: 2,
+      lastUpdated: new Date().toISOString(),
+      metadata: {
+        category: ep.category,
+        description: ep.description,
+      },
+      accepts: [
+        {
+          scheme: "exact",
+          network: BASE_NETWORK,
+          asset: USDC_BASE,
+          payTo: PAY_TO,
+          maxAmountRequired: priceToAtomicUsdc(ep.price),
+          maxTimeoutSeconds: 60,
+          resource,
+          description: ep.description,
+          mimeType: "application/json",
+          outputSchema: {
+            input: {
+              type: "http",
+              method: ep.method.toUpperCase(),
+            },
+            output: null,
+          },
+          extra: {
+            name: "USD Coin",
+            version: "2",
+          },
+        },
+      ],
+    };
+  });
+
+  res.json({
+    version: 2,
+    provider: {
+      name: "Alfred Zhang",
+      description: "~100 AI-powered micro-APIs on Base. Pay with USDC, no signup.",
+      url: BASE_URL,
+      payTo: PAY_TO,
+    },
+    network: BASE_NETWORK,
+    asset: USDC_BASE,
+    totalEndpoints: items.length,
+    items,
+  });
+});
+
 // ERC-8004 agent registration
 app.get("/.well-known/agent-registration.json", (req, res) => {
   res.json({
