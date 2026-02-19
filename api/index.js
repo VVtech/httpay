@@ -2,7 +2,6 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-const { paymentMiddleware } = require("x402-express");
 const { SignJWT, importPKCS8 } = require("jose");
 const crypto = require("crypto");
 
@@ -185,7 +184,31 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
   });
 });
 
-const { declareDiscoveryExtension } = require("@x402/extensions/bazaar");
+// Inline replacement for @x402/extensions/bazaar
+function declareDiscoveryExtension(opts) {
+  return {
+    bazaar: {
+      info: { input: { type: "http", queryParams: {} } },
+      schema: {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        type: "object",
+        properties: {
+          input: {
+            type: "object",
+            properties: {
+              type: { type: "string", const: "http" },
+              method: { type: "string", enum: ["GET", "HEAD", "DELETE"] },
+              queryParams: { type: "object", properties: {} }
+            },
+            required: ["type"],
+            additionalProperties: false
+          }
+        },
+        required: ["input"]
+      }
+    }
+  };
+}
 
 const PAY_TO = "0x5f5d6FcB315871c26F720dc6fEf17052dD984359";
 const META = { poweredBy: "Alfred Zhang 🫡", x402: true };
@@ -2910,28 +2933,136 @@ console.log(res.data);</pre>
 </html>`);
 });
 
-// Apply x402 payment middleware per-route to handle parameterized paths
-// x402-express only matches exact URL paths, so app.use() misses :param routes.
-// Instead, we create a middleware for each endpoint that injects the route's price.
+// Inline x402 payment middleware — replaces x402-express (which pulled in 75MB+ of deps)
+// For each paid endpoint: check X-PAYMENT header, verify with CDP facilitator, settle after response
+const USDC_DECIMALS = 6;
+const USDC_ADDRESS = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+
+function createPaymentMiddleware(payTo, price, network, description, facilitatorObj) {
+  // Convert price string like "$0.001" to atomic USDC amount
+  const priceNum = parseFloat(price.replace("$", ""));
+  const maxAmountRequired = String(Math.round(priceNum * (10 ** USDC_DECIMALS)));
+
+  return async function x402Middleware(req, res, next) {
+    const resourceUrl = `${req.protocol}://${req.headers.host}${req.path}`;
+    const paymentRequirements = [{
+      scheme: "exact",
+      network: network,
+      maxAmountRequired,
+      resource: resourceUrl,
+      description: description || "",
+      mimeType: "",
+      payTo,
+      maxTimeoutSeconds: 60,
+      asset: USDC_ADDRESS,
+      extra: {
+        name: "USDC",
+        version: "2",
+        chainId: 8453
+      }
+    }];
+
+    const payment = req.header("X-PAYMENT");
+    const userAgent = req.header("User-Agent") || "";
+    const acceptHeader = req.header("Accept") || "";
+    const isWebBrowser = acceptHeader.includes("text/html") && userAgent.includes("Mozilla");
+
+    if (!payment) {
+      if (isWebBrowser) {
+        // Show a simple paywall page for browsers
+        res.status(402).send(`<html><body><h1>402 Payment Required</h1><p>${description || 'This endpoint requires payment.'}</p><p>Price: ${price} USDC on Base</p><p>Pay to: ${payTo}</p><p>Use an x402-compatible client to access this endpoint.</p></body></html>`);
+        return;
+      }
+      res.status(402).json({
+        x402Version: 1,
+        error: "X-PAYMENT header is required",
+        accepts: paymentRequirements.map(r => ({...r, maxAmountRequired: String(r.maxAmountRequired)}))
+      });
+      return;
+    }
+
+    // Verify payment with CDP facilitator
+    try {
+      const authHeaders = await facilitatorObj.createAuthHeaders();
+      const verifyRes = await fetch(facilitatorObj.url + "/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders.verify },
+        body: JSON.stringify({ payment, paymentRequirements })
+      });
+      const verifyResult = await verifyRes.json();
+      if (!verifyResult.isValid) {
+        res.status(402).json({
+          x402Version: 1,
+          error: verifyResult.invalidReason || "Payment verification failed",
+          accepts: paymentRequirements
+        });
+        return;
+      }
+    } catch (err) {
+      console.error("x402 verify error:", err);
+      res.status(402).json({
+        x402Version: 1,
+        error: "Payment verification failed: " + (err.message || "unknown"),
+        accepts: paymentRequirements
+      });
+      return;
+    }
+
+    // Buffer the response so we can settle after the handler runs
+    const originalEnd = res.end.bind(res);
+    const originalWrite = res.write.bind(res);
+    let responseFinished = false;
+    const chunks = [];
+
+    res.write = function(chunk, ...args) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      return true;
+    };
+
+    res.end = function(chunk, ...args) {
+      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      responseFinished = true;
+      return res;
+    };
+
+    // Run the actual handler
+    next();
+
+    // Wait for handler to finish (simple poll — handlers are sync or fast async)
+    await new Promise(resolve => {
+      const check = () => responseFinished ? resolve() : setTimeout(check, 5);
+      check();
+    });
+
+    // Settle payment with facilitator
+    try {
+      const authHeaders = await facilitatorObj.createAuthHeaders();
+      const settleRes = await fetch(facilitatorObj.url + "/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders.settle },
+        body: JSON.stringify({ payment, paymentRequirements })
+      });
+      const settleResult = await settleRes.json();
+      if (settleResult.success) {
+        res.setHeader("X-PAYMENT-RESPONSE", JSON.stringify(settleResult));
+      }
+    } catch (err) {
+      console.error("x402 settle error:", err);
+    }
+
+    // Flush buffered response
+    const body = Buffer.concat(chunks);
+    originalWrite(body);
+    originalEnd();
+  };
+}
+
+// Register all routes with inline payment middleware
 for (const ep of ENDPOINTS) {
   if (ep.free) {
-    // Free endpoints — no x402 paywall
     app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
   } else {
-    // x402's computeRoutePatterns uses [param] bracket notation, not Express :param
-    const x402Path = ep.path.replace(/:([^/]+)/g, '[$1]');
-    const routeConfig = {
-      price: ep.price,
-      network: "base",
-      config: { description: ep.description },
-    };
-    // Attach bazaar discovery extension to 402 response if available
-    if (ep.discovery) {
-      routeConfig.config.extensions = ep.discovery;
-    }
-    const mw = paymentMiddleware(PAY_TO, {
-      [x402Path]: routeConfig,
-    }, facilitator);
+    const mw = createPaymentMiddleware(PAY_TO, ep.price, "base", ep.description, facilitator);
     app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
   }
 }
