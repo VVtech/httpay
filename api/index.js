@@ -109,11 +109,18 @@ app.get("/api/debug-cdp", async (req, res) => {
     const hasSecret = !!process.env.CDP_API_KEY_SECRET;
     const secretLen = process.env.CDP_API_KEY_SECRET ? Buffer.from(process.env.CDP_API_KEY_SECRET, "base64").length : 0;
     const auth = await cdpAuthHeader("GET", "/platform/v2/x402/supported");
+    // Decode JWT to check header/payload
+    const jwtParts = auth ? auth.replace("Bearer ", "").split(".") : [];
+    let jwtHeader, jwtPayload;
+    try {
+      jwtHeader = JSON.parse(Buffer.from(jwtParts[0], "base64url").toString());
+      jwtPayload = JSON.parse(Buffer.from(jwtParts[1], "base64url").toString());
+    } catch(e) {}
     const cdpRes = await fetch("https://api.cdp.coinbase.com/platform/v2/x402/supported", {
       headers: auth ? { Authorization: auth } : {}
     });
     const body = await cdpRes.text();
-    res.json({ hasId, hasSecret, secretLen, authGenerated: !!auth, cdpStatus: cdpRes.status, cdpBody: body.substring(0, 200), nodeVersion: process.version });
+    res.json({ hasId, hasSecret, secretLen, authGenerated: !!auth, jwtHeader, jwtPayload, cdpStatus: cdpRes.status, cdpBody: body.substring(0, 200), nodeVersion: process.version });
   } catch (err) {
     res.json({ error: err.message, stack: err.stack?.substring(0, 300) });
   }
