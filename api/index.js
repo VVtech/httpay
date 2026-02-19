@@ -2993,14 +2993,28 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       return;
     }
 
-    // Verify payment with CDP facilitator
+    // Decode payment header (base64 JSON) and verify with CDP facilitator
+    let decodedPayment;
+    try {
+      decodedPayment = JSON.parse(Buffer.from(payment, "base64").toString());
+      decodedPayment.x402Version = 1;
+    } catch (e) {
+      res.status(402).json({ x402Version: 1, error: "Invalid payment header encoding", accepts: paymentRequirements });
+      return;
+    }
+
     try {
       const authHeaders = await facilitatorObj.createAuthHeaders();
       const verifyRes = await fetch(facilitatorObj.url + "/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders.verify },
-        body: JSON.stringify({ payment, paymentRequirements })
+        body: JSON.stringify({ x402Version: 1, paymentPayload: decodedPayment, paymentRequirements: paymentRequirements[0] })
       });
+      if (verifyRes.status === 401) {
+        console.error("CDP facilitator auth failed — check CDP_API_KEY_ID/SECRET env vars");
+        res.status(402).json({ x402Version: 1, error: "Facilitator authentication failed", accepts: paymentRequirements });
+        return;
+      }
       const verifyResult = await verifyRes.json();
       if (!verifyResult.isValid) {
         res.status(402).json({
@@ -3052,7 +3066,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       const settleRes = await fetch(facilitatorObj.url + "/settle", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders.settle },
-        body: JSON.stringify({ payment, paymentRequirements })
+        body: JSON.stringify({ x402Version: 1, paymentPayload: decodedPayment, paymentRequirements: paymentRequirements[0] })
       });
       const settleResult = await settleRes.json();
       if (settleResult.success) {
