@@ -102,6 +102,46 @@ app.use(limiter);
 app.use(cors());
 app.use(express.json());
 
+// Debug endpoint — test settle directly
+app.post("/api/debug-settle", async (req, res) => {
+  try {
+    const payment = req.header("X-PAYMENT");
+    if (!payment) return res.json({ error: "no X-PAYMENT header" });
+    const decoded = JSON.parse(Buffer.from(payment, "base64").toString());
+    decoded.x402Version = 1;
+    
+    const paymentRequirements = {
+      scheme: "exact", network: "base", maxAmountRequired: "1000",
+      resource: `${req.protocol}://${req.headers.host}/api/debug-settle`,
+      description: "debug", mimeType: "", payTo: PAY_TO, maxTimeoutSeconds: 60,
+      asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      extra: { name: "USDC", version: "2", chainId: 8453 }
+    };
+
+    const authHeaders = await facilitator.createAuthHeaders();
+    
+    // Verify first
+    const vRes = await fetch(facilitator.url + "/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders.verify },
+      body: JSON.stringify({ x402Version: 1, paymentPayload: decoded, paymentRequirements })
+    });
+    const vResult = await vRes.json();
+    
+    // Then settle
+    const sRes = await fetch(facilitator.url + "/settle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders.settle },
+      body: JSON.stringify({ x402Version: 1, paymentPayload: decoded, paymentRequirements })
+    });
+    const sResult = await sRes.json();
+    
+    res.json({ decodedPayment: decoded, verifyResult: vResult, settleStatus: sRes.status, settleResult: sResult });
+  } catch (err) {
+    res.json({ error: err.message });
+  }
+});
+
 // Debug endpoint — test CDP facilitator auth (temporary)
 app.get("/api/debug-cdp", async (req, res) => {
   try {
