@@ -3058,33 +3058,8 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       return;
     }
 
-    // Buffer the response so we can settle after the handler runs
-    const originalEnd = res.end.bind(res);
-    const originalWrite = res.write.bind(res);
-    let responseFinished = false;
-    const chunks = [];
-
-    res.write = function(chunk, ...args) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      return true;
-    };
-
-    res.end = function(chunk, ...args) {
-      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      responseFinished = true;
-      return res;
-    };
-
-    // Run the actual handler
-    next();
-
-    // Wait for handler to finish (simple poll — handlers are sync or fast async)
-    await new Promise(resolve => {
-      const check = () => responseFinished ? resolve() : setTimeout(check, 5);
-      check();
-    });
-
-    // Settle payment with facilitator
+    // Settle payment BEFORE running handler (ensures on-chain transfer happens)
+    let settleResult;
     try {
       const authHeaders = await facilitatorObj.createAuthHeaders();
       const settleRes = await fetch(facilitatorObj.url + "/settle", {
@@ -3092,18 +3067,29 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
         headers: { "Content-Type": "application/json", ...authHeaders.settle },
         body: JSON.stringify({ x402Version: 1, paymentPayload: decodedPayment, paymentRequirements: paymentRequirements[0] })
       });
-      const settleResult = await settleRes.json();
-      if (settleResult.success) {
-        res.setHeader("X-PAYMENT-RESPONSE", JSON.stringify(settleResult));
+      settleResult = await settleRes.json();
+      console.log("x402 settle result:", JSON.stringify(settleResult));
+      if (!settleResult.success) {
+        res.status(402).json({
+          x402Version: 1,
+          error: settleResult.errorReason || "Payment settlement failed",
+          accepts: paymentRequirements
+        });
+        return;
       }
     } catch (err) {
       console.error("x402 settle error:", err);
+      res.status(402).json({
+        x402Version: 1,
+        error: "Payment settlement failed: " + (err.message || "unknown"),
+        accepts: paymentRequirements
+      });
+      return;
     }
 
-    // Flush buffered response
-    const body = Buffer.concat(chunks);
-    originalWrite(body);
-    originalEnd();
+    // Settlement succeeded — add response header and run the actual handler
+    res.setHeader("X-PAYMENT-RESPONSE", JSON.stringify(settleResult));
+    next();
   };
 }
 
