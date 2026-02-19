@@ -3,13 +3,72 @@ const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const { paymentMiddleware } = require("x402-express");
-const { createFacilitatorConfig } = require("@coinbase/x402");
+const { SignJWT, importPKCS8 } = require("jose");
+const crypto = require("crypto");
 
 // CDP facilitator for Base mainnet (x402.org only supports testnets)
-const facilitator = createFacilitatorConfig(
-  process.env.CDP_API_KEY_ID,
-  process.env.CDP_API_KEY_SECRET
-);
+const CDP_FACILITATOR_URL = "https://api.cdp.coinbase.com/platform/v2/x402";
+const CDP_HOST = "api.cdp.coinbase.com";
+
+async function cdpAuthHeader(method, path) {
+  const apiKeyId = process.env.CDP_API_KEY_ID;
+  const apiKeySecret = process.env.CDP_API_KEY_SECRET;
+  if (!apiKeyId || !apiKeySecret) return null;
+
+  // CDP uses Ed25519 keys (64 bytes base64) — decode and build JWK
+  const decoded = Buffer.from(apiKeySecret, "base64");
+  const nonce = crypto.randomBytes(16).toString("hex");
+  const now = Math.floor(Date.now() / 1000);
+
+  if (decoded.length === 64) {
+    // Ed25519: first 32 bytes = seed, last 32 = public
+    const { importJWK } = require("jose");
+    const jwk = {
+      kty: "OKP", crv: "Ed25519",
+      d: decoded.subarray(0, 32).toString("base64url"),
+      x: decoded.subarray(32).toString("base64url"),
+    };
+    const key = await importJWK(jwk, "EdDSA");
+    const jwt = await new SignJWT({
+      sub: apiKeyId, iss: "cdp",
+      uris: [`${method} ${CDP_HOST}${path}`],
+    })
+      .setProtectedHeader({ alg: "EdDSA", kid: apiKeyId, typ: "JWT", nonce })
+      .setIssuedAt(now).setNotBefore(now).setExpirationTime(now + 120)
+      .sign(key);
+    return `Bearer ${jwt}`;
+  } else {
+    // EC key (PEM)
+    const ecKey = await importPKCS8(apiKeySecret, "ES256");
+    const jwt = await new SignJWT({
+      sub: apiKeyId, iss: "cdp",
+      uris: [`${method} ${CDP_HOST}${path}`],
+    })
+      .setProtectedHeader({ alg: "ES256", kid: apiKeyId, typ: "JWT", nonce })
+      .setIssuedAt(now).setNotBefore(now).setExpirationTime(now + 120)
+      .sign(ecKey);
+    return `Bearer ${jwt}`;
+  }
+}
+
+const facilitator = {
+  url: CDP_FACILITATOR_URL,
+  createAuthHeaders: async () => {
+    const corr = "sdk_version=2.1.0,sdk_language=typescript,source=x402";
+    const verifyAuth = await cdpAuthHeader("POST", "/platform/v2/x402/verify");
+    const settleAuth = await cdpAuthHeader("POST", "/platform/v2/x402/settle");
+    const supportedAuth = await cdpAuthHeader("GET", "/platform/v2/x402/supported");
+    const headers = {
+      verify: { "Correlation-Context": corr },
+      settle: { "Correlation-Context": corr },
+      supported: { "Correlation-Context": corr },
+    };
+    if (verifyAuth) headers.verify.Authorization = verifyAuth;
+    if (settleAuth) headers.settle.Authorization = settleAuth;
+    if (supportedAuth) headers.supported.Authorization = supportedAuth;
+    return headers;
+  },
+};
 
 const app = express();
 
