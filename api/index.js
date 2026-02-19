@@ -1678,6 +1678,206 @@ reg("get", "/api/one-liner", "$0.10", "Fun", "Random crypto one-liner joke", () 
 }));
 
 // ═══════════════════════════════════════════════════════════════
+// 🔍 REAL DATA ENDPOINTS — Live on-chain & market data ($0.10-$0.25)
+// ═══════════════════════════════════════════════════════════════
+
+const BASE_RPC_URL = process.env.BASE_RPC || "https://mainnet.base.org";
+const ETH_RPC_URL = "https://eth.llamarpc.com";
+
+async function rpcCall(rpc, method, params) {
+  const r = await fetch(rpc, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", method, params, id: 1 }),
+  });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message);
+  return d.result;
+}
+
+reg("get", "/api/wallet-risk/:address", "$0.15", "Tools", "Wallet risk score — checks tx count, balance, code via Base RPC (live data)", async (req) => {
+  const addr = req.params.address;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
+
+  const [balHex, nonceHex, codeHex] = await Promise.all([
+    rpcCall(BASE_RPC_URL, "eth_getBalance", [addr, "latest"]),
+    rpcCall(BASE_RPC_URL, "eth_getTransactionCount", [addr, "latest"]),
+    rpcCall(BASE_RPC_URL, "eth_getCode", [addr, "latest"]),
+  ]);
+
+  const balanceETH = Number(BigInt(balHex)) / 1e18;
+  const txCount = Number(BigInt(nonceHex));
+  const isContract = codeHex !== "0x";
+
+  let riskScore = 50;
+  if (txCount === 0) riskScore += 30;
+  else if (txCount < 5) riskScore += 15;
+  else if (txCount > 100) riskScore -= 20;
+  else if (txCount > 20) riskScore -= 10;
+  if (balanceETH < 0.001) riskScore += 10;
+  if (balanceETH > 1) riskScore -= 10;
+  if (isContract) riskScore -= 5;
+  riskScore = Math.max(0, Math.min(100, riskScore));
+
+  return {
+    address: addr,
+    chain: "Base",
+    balanceETH: balanceETH.toFixed(6),
+    transactionCount: txCount,
+    isContract,
+    riskScore: `${riskScore}/100`,
+    riskLevel: riskScore > 70 ? "🔴 High" : riskScore > 40 ? "🟡 Medium" : "🟢 Low",
+    factors: {
+      txHistory: txCount === 0 ? "No transactions — brand new wallet" : txCount < 5 ? "Very few transactions" : txCount > 100 ? "Highly active" : "Moderate activity",
+      balance: balanceETH < 0.001 ? "Dust or empty" : balanceETH > 1 ? "Well-funded" : "Some balance",
+      type: isContract ? "Smart contract" : "EOA (externally owned)",
+    },
+    note: "Live on-chain data from Base. Risk score is heuristic, not a definitive fraud assessment.",
+  };
+});
+
+reg("get", "/api/ens-lookup/:name", "$0.15", "Tools", "Resolve ENS name to Ethereum address with profile records (live)", async (req) => {
+  let name = req.params.name;
+  if (!name.includes(".")) name += ".eth";
+  try {
+    const r = await fetch(`https://ensdata.net/${name}`);
+    if (!r.ok) return { name, resolved: false, error: "ENS name not found" };
+    const data = await r.json();
+    return {
+      name,
+      resolved: true,
+      address: data.address || null,
+      avatar: data.avatar || null,
+      contentHash: data.content_hash || null,
+      registrant: data.registrant || null,
+      expiry: data.expiry || null,
+      records: {
+        url: data.url || null,
+        twitter: data.twitter || null,
+        github: data.github || null,
+        email: data.email || null,
+        description: data.description || null,
+      },
+      source: "ensdata.net",
+    };
+  } catch (e) {
+    return { name, resolved: false, error: e.message };
+  }
+});
+
+reg("get", "/api/token-price/:symbol", "$0.10", "Tools", "Live token price in USD from CoinGecko", async (req) => {
+  const sym = req.params.symbol.toLowerCase();
+  const symbolMap = {
+    btc: "bitcoin", eth: "ethereum", sol: "solana", doge: "dogecoin", link: "chainlink",
+    uni: "uniswap", aave: "aave", arb: "arbitrum", op: "optimism", matic: "matic-network",
+    avax: "avalanche-2", dot: "polkadot", atom: "cosmos", near: "near", apt: "aptos",
+    sui: "sui", sei: "sei-network", tia: "celestia", pepe: "pepe", wif: "dogwifcoin",
+    bonk: "bonk", shib: "shiba-inu", usdc: "usd-coin", usdt: "tether", dai: "dai",
+    bnb: "binancecoin", xrp: "ripple", ada: "cardano", trx: "tron", ton: "the-open-network",
+    render: "render-token", fet: "artificial-superintelligence-alliance", inj: "injective-protocol",
+    mkr: "maker", crv: "curve-dao-token", ldo: "lido-dao", rpl: "rocket-pool",
+    ena: "ethena", jup: "jupiter-exchange-solana", stx: "blockstack",
+  };
+  const id = symbolMap[sym] || sym;
+  try {
+    const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`);
+    const d = await r.json();
+    if (!d[id]) return { symbol: sym.toUpperCase(), error: `Token "${sym}" not found. Try the full CoinGecko ID.` };
+    const info = d[id];
+    return {
+      symbol: sym.toUpperCase(),
+      price: `$${info.usd}`,
+      change24h: `${info.usd_24h_change?.toFixed(2) || "N/A"}%`,
+      marketCap: info.usd_market_cap ? `$${Math.round(info.usd_market_cap).toLocaleString()}` : "N/A",
+      volume24h: info.usd_24h_vol ? `$${Math.round(info.usd_24h_vol).toLocaleString()}` : "N/A",
+      source: "CoinGecko",
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (e) {
+    return { symbol: sym.toUpperCase(), error: e.message };
+  }
+});
+
+reg("get", "/api/trending-tokens", "$0.15", "Tools", "Top trending tokens right now from CoinGecko (live)", async () => {
+  try {
+    const r = await fetch("https://api.coingecko.com/api/v3/search/trending");
+    const d = await r.json();
+    const coins = (d.coins || []).slice(0, 10).map((c, i) => ({
+      rank: i + 1,
+      name: c.item.name,
+      symbol: c.item.symbol.toUpperCase(),
+      marketCapRank: c.item.market_cap_rank,
+      priceBTC: c.item.price_btc?.toFixed(12) || "N/A",
+      thumb: c.item.thumb,
+    }));
+    const nfts = (d.nfts || []).slice(0, 5).map(n => ({
+      name: n.name,
+      symbol: n.symbol,
+      floorPriceETH: n.floor_price_in_native_currency,
+      change24h: n.floor_price_24h_percentage_change ? `${n.floor_price_24h_percentage_change.toFixed(1)}%` : "N/A",
+    }));
+    return { updatedAt: new Date().toISOString(), trendingCoins: coins, trendingNFTs: nfts, source: "CoinGecko" };
+  } catch (e) {
+    return { error: e.message };
+  }
+});
+
+reg("get", "/api/gas-compare", "$0.25", "Tools", "Compare real-time gas costs across 10 chains in USD", async () => {
+  const gasChains = [
+    { name: "Ethereum", rpc: "https://eth.llamarpc.com" },
+    { name: "Base", rpc: process.env.BASE_RPC || "https://mainnet.base.org" },
+    { name: "Optimism", rpc: "https://mainnet.optimism.io" },
+    { name: "Arbitrum One", rpc: "https://arb1.arbitrum.io/rpc" },
+    { name: "zkSync Era", rpc: "https://mainnet.era.zksync.io" },
+    { name: "Linea", rpc: "https://rpc.linea.build" },
+    { name: "Polygon zkEVM", rpc: "https://zkevm-rpc.com" },
+    { name: "Scroll", rpc: "https://rpc.scroll.io" },
+    { name: "Mantle", rpc: "https://rpc.mantle.xyz" },
+    { name: "Blast", rpc: "https://rpc.blast.io" },
+  ];
+
+  let ethUsd;
+  try {
+    const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd");
+    ethUsd = (await pr.json()).ethereum.usd;
+  } catch { ethUsd = 2000; }
+
+  const results = await Promise.all(gasChains.map(async (c) => {
+    try {
+      const r = await fetch(c.rpc, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", method: "eth_gasPrice", params: [], id: 1 }),
+      });
+      const d = await r.json();
+      const gpWei = Number(BigInt(d.result));
+      return {
+        name: c.name, gasPriceGwei: (gpWei / 1e9).toFixed(4),
+        ethTransferUSD: `$${((gpWei * 21000 / 1e18) * ethUsd).toFixed(6)}`,
+        swapUSD: `$${((gpWei * 200000 / 1e18) * ethUsd).toFixed(6)}`,
+        ok: true,
+      };
+    } catch (e) {
+      return { name: c.name, ok: false, error: e.message };
+    }
+  }));
+
+  const working = results.filter(r => r.ok).sort((a, b) =>
+    parseFloat(a.ethTransferUSD.slice(1)) - parseFloat(b.ethTransferUSD.slice(1))
+  );
+
+  return {
+    ethPriceUSD: ethUsd,
+    updatedAt: new Date().toISOString(),
+    cheapestForTransfer: working[0]?.name || "Unknown",
+    cheapestForSwap: working[0]?.name || "Unknown",
+    chains: results,
+    summary: working.length > 0
+      ? `Cheapest: ${working[0].name} (${working[0].ethTransferUSD}/transfer). Most expensive: ${working[working.length-1].name} (${working[working.length-1].ethTransferUSD}/transfer).`
+      : "Unable to fetch gas prices",
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
 // PAYMENT MIDDLEWARE - configure all routes
 // ═══════════════════════════════════════════════════════════════
 // 🔗 L2 Gas Cost APIs — Real-time data from 12+ chains
