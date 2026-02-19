@@ -115,7 +115,7 @@ app.post("/api/debug-settle", async (req, res) => {
       resource: `${req.protocol}://${req.headers.host}/api/debug-settle`,
       description: "debug", mimeType: "", payTo: PAY_TO, maxTimeoutSeconds: 60,
       asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-      extra: { name: "USDC", version: "2", chainId: 8453 }
+      extra: { name: "USD Coin", version: "2", chainId: 8453 }
     };
 
     const authHeaders = await facilitator.createAuthHeaders();
@@ -3032,7 +3032,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       maxTimeoutSeconds: 60,
       asset: USDC_ADDRESS,
       extra: {
-        name: "USDC",
+        name: "USD Coin",
         version: "2",
         chainId: 8453
       }
