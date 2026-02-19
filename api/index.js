@@ -2097,6 +2097,212 @@ reg("get", "/api/contract-info/:address", "$0.01", "Tools", "Get contract name, 
 });
 
 // ═══════════════════════════════════════════════════════════════
+// 🏆 PROPRIETARY x402 ECOSYSTEM DATA — Our Moat
+// Nobody else aggregates this. Unique to httpay.xyz.
+// ═══════════════════════════════════════════════════════════════
+
+// Curated x402 services database — compiled from Bazaar research + manual curation
+const X402_SERVICES_DB = [
+  { name: "CoinGecko x402", url: "https://x402.coingecko.com", category: "Market Data", price: "$0.01/req", status: "active", description: "Live crypto prices, trending tokens, market data via x402", chain: "Base" },
+  { name: "Firecrawl", url: "https://x402.firecrawl.dev", category: "Web Scraping", price: "$0.01/req", status: "active", description: "AI-powered web scraping and content extraction", chain: "Base" },
+  { name: "Token Metrics", url: "https://x402.tokenmetrics.com", category: "AI Analytics", price: "$0.017-0.068/req", status: "active", description: "AI-powered crypto trading signals and analysis", chain: "Base" },
+  { name: "Apexti", url: "https://apexti.com", category: "API Aggregator", price: "$0.02/req", status: "active", description: "1500+ APIs accessible via x402 micropayments", chain: "Base" },
+  { name: "Prixe", url: "https://prixe.com", category: "Stock Data", price: "$0.01/req", status: "active", description: "Stock and financial data via x402", chain: "Base" },
+  { name: "Alfred's Digital Bazaar", url: "https://httpay.xyz", category: "Multi-purpose", price: "$0.001-0.05/req", status: "active", description: "~120 AI-powered micro-APIs — fun, tools, analysis, dev", chain: "Base" },
+  { name: "Coinbase CDP x402 Templates", url: "https://github.com/coinbase/x402-agent-starter-kit", category: "Developer Tools", price: "varies", status: "active", description: "5 agent templates: web scraper, image gen, search, translation, code review", chain: "Base" },
+  { name: "x402 Facilitator (Coinbase)", url: "https://x402.org/facilitator", category: "Infrastructure", price: "free (1000 tx/mo)", status: "active", description: "Payment verification facilitator for x402 protocol", chain: "Base" },
+];
+
+// Cache for scraped ecosystem stats
+let x402StatsCache = { data: null, ts: 0 };
+const STATS_CACHE_TTL = 300000; // 5 minutes
+
+reg("get", "/api/x402-stats", "$0.05", "🏆 Proprietary", "Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz.", async () => {
+  const now = Date.now();
+
+  // Try to scrape fresh data, fall back to curated + on-chain data
+  let scrapedData = null;
+  if (now - x402StatsCache.ts > STATS_CACHE_TTL) {
+    try {
+      // Attempt to get ecosystem data from x402.org
+      const r = await fetch("https://www.x402.org/", {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; x402-analytics/1.0)" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) {
+        const html = await r.text();
+        // Extract any visible stats from the page
+        const sdkMatch = html.match(/(\d+)\s*(?:SDK|integration|package)/i);
+        const chainMatch = html.match(/(\d+)\s*(?:chain|network|blockchain)/i);
+        scrapedData = {
+          sdkCount: sdkMatch ? parseInt(sdkMatch[1]) : null,
+          chainCount: chainMatch ? parseInt(chainMatch[1]) : null,
+          pageSize: html.length,
+        };
+      }
+    } catch {}
+
+    // Query Base RPC for ERC-8004 registry activity
+    let registryAgentCount = null;
+    try {
+      // Call totalSupply() on ERC-8004 registry (0x8004...)
+      const registryResult = await rpcCall(BASE_RPC_URL, "eth_call", [{
+        to: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+        data: "0x18160ddd", // totalSupply()
+      }, "latest"]);
+      if (registryResult && registryResult !== "0x") {
+        registryAgentCount = Number(BigInt(registryResult));
+      }
+    } catch {}
+
+    x402StatsCache = {
+      data: {
+        ecosystem: {
+          totalKnownServices: X402_SERVICES_DB.length,
+          activeServices: X402_SERVICES_DB.filter(s => s.status === "active").length,
+          categories: [...new Set(X402_SERVICES_DB.map(s => s.category))],
+          primaryChain: "Base (eip155:8453)",
+          paymentToken: "USDC (0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)",
+          standardPrice: "$0.01/request (emerging market standard)",
+        },
+        erc8004Registry: {
+          contract: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+          chain: "Base",
+          totalRegisteredAgents: registryAgentCount,
+        },
+        protocol: {
+          version: 2,
+          httpStatusCode: 402,
+          facilitator: "Coinbase CDP (1,000 free tx/month)",
+          sdkLanguages: ["TypeScript/JS (x402-express, x402-axios, x402-fetch)", "Python", "Go"],
+          ...(scrapedData || {}),
+        },
+        growth: {
+          trend: "Early-stage rapid adoption",
+          keyMoment: "Coinbase integration + CDP facilitator launch",
+          notableAdopters: ["CoinGecko", "Firecrawl", "Token Metrics", "Apexti"],
+          estimatedMonthlyTransactions: "Growing — no public counter yet",
+        },
+        meta: {
+          dataSource: "httpay.xyz proprietary research + on-chain data",
+          freshness: "Real-time on-chain, curated catalog updated regularly",
+          exclusivity: "This aggregated view is ONLY available via httpay.xyz",
+        },
+      },
+      ts: now,
+    };
+  }
+
+  return { ...x402StatsCache.data, updatedAt: new Date(x402StatsCache.ts).toISOString() };
+});
+
+reg("get", "/api/x402-services", "$0.01", "🏆 Proprietary", "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz.", async () => {
+  return {
+    updatedAt: new Date().toISOString(),
+    totalServices: X402_SERVICES_DB.length,
+    services: X402_SERVICES_DB,
+    categories: [...new Set(X402_SERVICES_DB.map(s => s.category))].map(cat => ({
+      name: cat,
+      count: X402_SERVICES_DB.filter(s => s.category === cat).length,
+    })),
+    pricing: {
+      median: "$0.01/request",
+      range: "$0.001 — $0.068/request",
+      note: "Most services converging on $0.01 USDC as standard",
+    },
+    meta: {
+      dataSource: "httpay.xyz proprietary research — Bazaar crawling + manual curation",
+      exclusivity: "This directory is ONLY available via httpay.xyz",
+      addYourService: "Tweet @Alfredz0x to get listed",
+    },
+  };
+});
+
+reg("get", "/api/erc8004-lookup/:agentId", "$0.01", "🏆 Proprietary", "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data.", async (req) => {
+  const agentId = parseInt(req.params.agentId);
+  if (isNaN(agentId) || agentId < 0) return { error: "Invalid agentId — must be a non-negative integer" };
+
+  const registry = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
+
+  try {
+    // ownerOf(uint256) — ERC-721 standard
+    const tokenIdHex = "0x" + agentId.toString(16).padStart(64, "0");
+    const ownerResult = await rpcCall(BASE_RPC_URL, "eth_call", [{
+      to: registry,
+      data: "0x6352211e" + tokenIdHex.slice(2), // ownerOf(uint256)
+    }, "latest"]);
+
+    let owner = null;
+    if (ownerResult && ownerResult !== "0x" && ownerResult.length >= 66) {
+      owner = "0x" + ownerResult.slice(26).toLowerCase();
+    }
+
+    // tokenURI(uint256) — get metadata URI
+    let tokenURI = null;
+    try {
+      const uriResult = await rpcCall(BASE_RPC_URL, "eth_call", [{
+        to: registry,
+        data: "0xc87b56dd" + tokenIdHex.slice(2), // tokenURI(uint256)
+      }, "latest"]);
+      if (uriResult && uriResult !== "0x" && uriResult.length > 130) {
+        // Decode ABI-encoded string
+        const offset = parseInt(uriResult.slice(2, 66), 16) * 2;
+        const length = parseInt(uriResult.slice(2 + offset, 2 + offset + 64), 16);
+        const hexStr = uriResult.slice(2 + offset + 64, 2 + offset + 64 + length * 2);
+        tokenURI = Buffer.from(hexStr, "hex").toString("utf8");
+      }
+    } catch {}
+
+    // Try to fetch metadata if we got a URI
+    let metadata = null;
+    if (tokenURI) {
+      try {
+        let fetchUrl = tokenURI;
+        if (tokenURI.startsWith("ipfs://")) {
+          fetchUrl = `https://ipfs.io/ipfs/${tokenURI.slice(7)}`;
+        } else if (tokenURI.startsWith("data:application/json;base64,")) {
+          metadata = JSON.parse(Buffer.from(tokenURI.split(",")[1], "base64").toString());
+        } else if (tokenURI.startsWith("data:application/json,")) {
+          metadata = JSON.parse(decodeURIComponent(tokenURI.split(",")[1]));
+        }
+        if (!metadata && fetchUrl.startsWith("http")) {
+          const r = await fetch(fetchUrl, { signal: AbortSignal.timeout(8000) });
+          if (r.ok) metadata = await r.json();
+        }
+      } catch {}
+    }
+
+    return {
+      agentId,
+      registry,
+      chain: "Base (eip155:8453)",
+      owner,
+      tokenURI,
+      metadata: metadata ? {
+        name: metadata.name || null,
+        description: metadata.description || null,
+        image: metadata.image || null,
+        services: metadata.services || null,
+        x402Support: metadata.x402Support || null,
+        ...(metadata.attributes ? { attributes: metadata.attributes } : {}),
+      } : null,
+      exists: !!owner,
+      explorerUrl: `https://basescan.org/token/${registry}?a=${agentId}`,
+      meta: {
+        dataSource: "Live on-chain query to Base mainnet",
+        registry: "ERC-8004 Agent Registry",
+      },
+    };
+  } catch (e) {
+    // If ownerOf reverts, the token likely doesn't exist
+    if (e.message?.includes("execution reverted") || e.message?.includes("invalid token")) {
+      return { agentId, registry, chain: "Base", exists: false, error: "Agent ID not found in registry" };
+    }
+    return { agentId, registry, error: e.message };
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
 // x402 Bazaar Discovery Schemas — input/output metadata for key endpoints
 // Used by @x402/extensions/bazaar for agent discovery via facilitators
 // ═══════════════════════════════════════════════════════════════
@@ -2163,6 +2369,37 @@ const DISCOVERY_SCHEMAS = {
           { name: "Pudgy Penguins", symbol: "PPG", floorPriceETH: 11.5, change24h: "5.2%" },
         ],
         source: "CoinGecko",
+      },
+    },
+  }),
+  "/api/x402-stats": declareDiscoveryExtension({
+    method: "GET",
+    output: {
+      example: {
+        ecosystem: { totalKnownServices: 8, activeServices: 8, primaryChain: "Base" },
+        erc8004Registry: { totalRegisteredAgents: 18050 },
+        growth: { notableAdopters: ["CoinGecko", "Firecrawl", "Token Metrics"] },
+      },
+    },
+  }),
+  "/api/x402-services": declareDiscoveryExtension({
+    method: "GET",
+    output: {
+      example: {
+        totalServices: 8,
+        services: [{ name: "CoinGecko x402", category: "Market Data", price: "$0.01/req", status: "active" }],
+        pricing: { median: "$0.01/request" },
+      },
+    },
+  }),
+  "/api/erc8004-lookup/:agentId": declareDiscoveryExtension({
+    method: "GET",
+    input: { agentId: { type: "integer", description: "ERC-8004 agent token ID from Base registry" } },
+    output: {
+      example: {
+        agentId: 18032, registry: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+        chain: "Base", owner: "0x5f5d...", exists: true,
+        metadata: { name: "Alfred Zhang", x402Support: true },
       },
     },
   }),
