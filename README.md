@@ -49,6 +49,16 @@ The `vercel.json` routes all requests to the Express app in `api/index.js`. No c
 
 For local Vercel emulation: `npm run vercel-dev`
 
+## MCP Server (AI Agents)
+
+This project includes an MCP server that exposes all endpoints as native AI tools. Any MCP-compatible client (Claude Desktop, Cursor, etc.) can discover and call them with automatic x402 payment handling.
+
+```bash
+node mcp-server.js
+```
+
+See **[MCP-README.md](./MCP-README.md)** for full setup instructions.
+
 ## Architecture
 
 - **`api/index.js`** — Main Express app (exported for Vercel serverless)
