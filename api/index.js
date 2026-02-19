@@ -2664,6 +2664,94 @@ for (const ep of ENDPOINTS) {
   };
 }
 
+// ═══════════════════════════════════════════════════════════════
+// 🔍 x402 TRANSACTION MONITOR (LIVE ON-CHAIN DATA)
+// ═══════════════════════════════════════════════════════════════
+
+const X402_FACILITATORS = {
+  "0xA9236f4950001355455A5b016a25fa27B947C9Ac": "x402.org Public Facilitator",
+  "0x887749aBB233682aa7D5594A54659c51501445b1": "x402 Batch Transfer Contract",
+};
+const USDC_CONTRACT = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+reg("get", "/api/x402-recent-txns", "$0.05", "Analysis", "Real-time x402 transaction monitor — fetches recent USDC transfers facilitated by known x402 facilitators on Base", async (req) => {
+  const apiKey = process.env.BASESCAN_API_KEY || "";
+  const baseUrl = "https://api.basescan.org/api";
+  const facilitatorAddrs = Object.keys(X402_FACILITATORS);
+
+  // Get recent transactions FROM each facilitator to USDC contract (transferWithAuthorization calls)
+  const allTxns = [];
+
+  for (const facilitator of facilitatorAddrs) {
+    try {
+      // Get recent transactions from facilitator
+      const txUrl = `${baseUrl}?module=account&action=txlist&address=${facilitator}&startblock=0&endblock=99999999&page=1&offset=25&sort=desc&apikey=${apiKey}`;
+      const txRes = await fetch(txUrl, { signal: AbortSignal.timeout(10000) });
+      const txData = await txRes.json();
+
+      if (txData.status !== "1" || !txData.result) continue;
+
+      // Filter for txns to USDC contract (these are transferWithAuthorization calls)
+      const usdcTxns = txData.result.filter(tx =>
+        tx.to && tx.to.toLowerCase() === USDC_CONTRACT.toLowerCase() && tx.isError === "0"
+      );
+
+      // For each USDC tx, get the Transfer event logs
+      for (const tx of usdcTxns.slice(0, 8)) {
+        try {
+          const rcptUrl = `${baseUrl}?module=proxy&action=eth_getTransactionReceipt&txhash=${tx.hash}&apikey=${apiKey}`;
+          const rcptRes = await fetch(rcptUrl, { signal: AbortSignal.timeout(8000) });
+          const rcptData = await rcptRes.json();
+          const logs = rcptData.result?.logs || [];
+
+          // Find Transfer events
+          const transfers = logs.filter(l =>
+            l.address.toLowerCase() === USDC_CONTRACT.toLowerCase() &&
+            l.topics[0] === TRANSFER_TOPIC
+          );
+
+          for (const log of transfers) {
+            const from = "0x" + log.topics[1].slice(26);
+            const to = "0x" + log.topics[2].slice(26);
+            const amount = parseInt(log.data, 16) / 1e6; // USDC has 6 decimals
+
+            allTxns.push({
+              txHash: tx.hash,
+              facilitator: X402_FACILITATORS[facilitator] || facilitator,
+              facilitatorAddress: facilitator,
+              from,
+              to,
+              amountUSDC: amount.toFixed(6),
+              amountDisplay: `$${amount.toFixed(2)}`,
+              timestamp: new Date(parseInt(tx.timeStamp) * 1000).toISOString(),
+              blockNumber: parseInt(tx.blockNumber),
+              basescanUrl: `https://basescan.org/tx/${tx.hash}`,
+            });
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  // Sort by block number descending, take last 10
+  allTxns.sort((a, b) => b.blockNumber - a.blockNumber);
+  const recent = allTxns.slice(0, 10);
+
+  return {
+    title: "x402 Real-Time Transaction Monitor",
+    description: "Live USDC transfer events from known x402 facilitators on Base",
+    chain: "Base (EIP-155:8453)",
+    usdcContract: USDC_CONTRACT,
+    monitoredFacilitators: Object.entries(X402_FACILITATORS).map(([addr, name]) => ({ address: addr, name })),
+    transactionCount: recent.length,
+    transactions: recent,
+    totalVolumeUSDC: recent.reduce((sum, tx) => sum + parseFloat(tx.amountUSDC), 0).toFixed(2),
+    queryTime: new Date().toISOString(),
+    note: "Live on-chain data from Base mainnet via BaseScan. These are real x402 protocol settlements.",
+  };
+});
+
 // Landing page (free — registered before middleware)
 app.get("/", (req, res) => {
   const categories = {};
