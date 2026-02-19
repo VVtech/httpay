@@ -1881,6 +1881,222 @@ reg("get", "/api/gas-compare", "$0.01", "Tools", "Compare real-time gas costs ac
 });
 
 // ═══════════════════════════════════════════════════════════════
+// 🌐 HIGH-VALUE DATA ENDPOINTS — Real data agents actually pay for
+// ═══════════════════════════════════════════════════════════════
+
+const { Readability } = require("@mozilla/readability");
+const { parseHTML } = require("linkedom");
+const RSSParser = require("rss-parser");
+const rssParser = new RSSParser();
+
+// 1. Web Scrape — fetch and return readable content from any URL
+reg("get", "/api/web-scrape", "$0.01", "Tools", "Fetch and return readable content from any URL", async (req) => {
+  const url = req.query.url;
+  if (!url) return { error: "Missing ?url= parameter" };
+  try {
+    const r = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; x402-agent/1.0)" },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) return { error: `HTTP ${r.status}`, url };
+    const html = await r.text();
+    const { document } = parseHTML(html);
+    const reader = new Readability(document);
+    const article = reader.parse();
+    if (!article) return { url, title: null, content: html.slice(0, 5000), note: "Readability could not extract article" };
+    return {
+      url,
+      title: article.title,
+      byline: article.byline || null,
+      excerpt: article.excerpt || null,
+      content: article.textContent?.slice(0, 10000) || "",
+      length: article.length || 0,
+      siteName: article.siteName || null,
+    };
+  } catch (e) {
+    return { error: e.message, url };
+  }
+});
+
+// 2. Crypto News — aggregate from free RSS feeds
+const CRYPTO_RSS_FEEDS = [
+  "https://cointelegraph.com/rss",
+  "https://www.coindesk.com/arc/outboundfeeds/rss/",
+  "https://decrypt.co/feed",
+  "https://thedefiant.io/feed",
+];
+
+reg("get", "/api/news/crypto", "$0.005", "Tools", "Latest crypto headlines from aggregated RSS feeds", async () => {
+  const allItems = [];
+  const feedResults = await Promise.allSettled(
+    CRYPTO_RSS_FEEDS.map(async (feedUrl) => {
+      try {
+        const feed = await rssParser.parseURL(feedUrl);
+        return (feed.items || []).slice(0, 5).map(item => ({
+          title: item.title,
+          link: item.link,
+          pubDate: item.pubDate || item.isoDate || null,
+          source: feed.title || feedUrl,
+          snippet: item.contentSnippet?.slice(0, 200) || null,
+        }));
+      } catch { return []; }
+    })
+  );
+  for (const r of feedResults) {
+    if (r.status === "fulfilled") allItems.push(...r.value);
+  }
+  // Sort by date descending
+  allItems.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+  return {
+    updatedAt: new Date().toISOString(),
+    count: allItems.length,
+    headlines: allItems.slice(0, 20),
+    sources: CRYPTO_RSS_FEEDS.length,
+  };
+});
+
+// 3. Twitter/X Sentiment — approximate via web search
+reg("get", "/api/twitter-sentiment", "$0.02", "Analysis", "Approximate Twitter/X sentiment for a query via web search", async (req) => {
+  const query = req.query.query;
+  if (!query) return { error: "Missing ?query= parameter" };
+  try {
+    const searchUrl = `https://search.brave.com/api/suggest?q=${encodeURIComponent(query + " twitter sentiment crypto")}&format=json`;
+    // Use Brave web search for tweets
+    const r = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query + " site:twitter.com OR site:x.com")}&count=10`, {
+      headers: { "Accept": "application/json", "Accept-Encoding": "gzip", "X-Subscription-Token": process.env.BRAVE_API_KEY || "" },
+      signal: AbortSignal.timeout(8000),
+    });
+    let mentions = [];
+    let sentimentData = { positive: 0, negative: 0, neutral: 0 };
+
+    if (r.ok) {
+      const data = await r.json();
+      mentions = (data.web?.results || []).slice(0, 10).map(item => ({
+        title: item.title,
+        url: item.url,
+        snippet: item.description?.slice(0, 200) || "",
+      }));
+      // Simple keyword-based sentiment
+      const positiveWords = /bullish|moon|pump|great|amazing|love|up|green|buy|win|profit|gain|surge|rally/gi;
+      const negativeWords = /bearish|dump|crash|bad|terrible|hate|down|red|sell|loss|rekt|scam|rug|fear/gi;
+      for (const m of mentions) {
+        const text = (m.title + " " + m.snippet).toLowerCase();
+        const pos = (text.match(positiveWords) || []).length;
+        const neg = (text.match(negativeWords) || []).length;
+        if (pos > neg) sentimentData.positive++;
+        else if (neg > pos) sentimentData.negative++;
+        else sentimentData.neutral++;
+      }
+    }
+
+    const total = sentimentData.positive + sentimentData.negative + sentimentData.neutral || 1;
+    const sentimentScore = ((sentimentData.positive - sentimentData.negative) / total * 100).toFixed(1);
+
+    return {
+      query,
+      sentiment: parseFloat(sentimentScore) > 20 ? "Bullish 🟢" : parseFloat(sentimentScore) < -20 ? "Bearish 🔴" : "Neutral 🟡",
+      sentimentScore: `${sentimentScore}%`,
+      breakdown: sentimentData,
+      sampleSize: mentions.length,
+      mentions: mentions.slice(0, 5),
+      note: "Approximated from web search results. Not a direct Twitter API integration.",
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (e) {
+    return { error: e.message, query };
+  }
+});
+
+// 4. DeFi Yields — top yields on Base from DeFiLlama
+reg("get", "/api/defi-yields", "$0.01", "Analysis", "Top DeFi yields across protocols on Base via DeFiLlama", async () => {
+  try {
+    const r = await fetch("https://yields.llama.fi/pools", { signal: AbortSignal.timeout(10000) });
+    const data = await r.json();
+    // Filter for Base chain pools, sort by APY
+    const basePools = (data.data || [])
+      .filter(p => p.chain === "Base" && p.tvlUsd > 100000 && p.apy > 0)
+      .sort((a, b) => b.apy - a.apy)
+      .slice(0, 20)
+      .map(p => ({
+        protocol: p.project,
+        pool: p.symbol,
+        apy: `${p.apy.toFixed(2)}%`,
+        apyBase: p.apyBase ? `${p.apyBase.toFixed(2)}%` : null,
+        apyReward: p.apyReward ? `${p.apyReward.toFixed(2)}%` : null,
+        tvl: `$${Math.round(p.tvlUsd).toLocaleString()}`,
+        stablecoin: p.stablecoin || false,
+        ilRisk: p.ilRisk || "unknown",
+      }));
+
+    return {
+      chain: "Base",
+      updatedAt: new Date().toISOString(),
+      count: basePools.length,
+      topYields: basePools,
+      source: "DeFiLlama",
+    };
+  } catch (e) {
+    return { error: e.message };
+  }
+});
+
+// 5. Contract Info — get contract details from Basescan
+reg("get", "/api/contract-info/:address", "$0.01", "Tools", "Get contract name, verified status, ABI summary from Basescan", async (req) => {
+  const addr = req.params.address;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
+
+  const apiKey = process.env.BASESCAN_API_KEY || "";
+  const baseUrl = "https://api.basescan.org/api";
+
+  try {
+    // Fetch source code (includes name, verified status, ABI)
+    const srcUrl = `${baseUrl}?module=contract&action=getsourcecode&address=${addr}&apikey=${apiKey}`;
+    const srcR = await fetch(srcUrl, { signal: AbortSignal.timeout(8000) });
+    const srcData = await srcR.json();
+
+    const info = srcData.result?.[0] || {};
+    const isVerified = info.ABI !== "Contract source code not verified";
+    let abiSummary = null;
+
+    if (isVerified && info.ABI) {
+      try {
+        const abi = JSON.parse(info.ABI);
+        const functions = abi.filter(x => x.type === "function").map(x => x.name);
+        const events = abi.filter(x => x.type === "event").map(x => x.name);
+        abiSummary = {
+          functionCount: functions.length,
+          eventCount: events.length,
+          functions: functions.slice(0, 20),
+          events: events.slice(0, 10),
+        };
+      } catch {}
+    }
+
+    // Also get balance
+    const balUrl = `${baseUrl}?module=account&action=balance&address=${addr}&apikey=${apiKey}`;
+    const balR = await fetch(balUrl, { signal: AbortSignal.timeout(5000) });
+    const balData = await balR.json();
+    const balanceETH = balData.result ? (Number(balData.result) / 1e18).toFixed(6) : "0";
+
+    return {
+      address: addr,
+      chain: "Base",
+      contractName: info.ContractName || null,
+      compiler: info.CompilerVersion || null,
+      verified: isVerified,
+      optimization: info.OptimizationUsed === "1",
+      proxy: info.Proxy === "1",
+      implementation: info.Implementation || null,
+      balanceETH,
+      abi: abiSummary,
+      source: "Basescan",
+    };
+  } catch (e) {
+    return { error: e.message, address: addr };
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
 // x402 Bazaar Discovery Schemas — input/output metadata for key endpoints
 // Used by @x402/extensions/bazaar for agent discovery via facilitators
 // ═══════════════════════════════════════════════════════════════
