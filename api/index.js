@@ -2271,6 +2271,74 @@ reg("get", "/api/dns/:domain", "$0.001", "Tools", "DNS lookup — returns A, AAA
 });
 
 // ═══════════════════════════════════════════════════════════════
+// 🎪 DEMO MODE — skip x402 paywall with ?demo=true
+// Rate limited to 10 demo calls per IP per hour
+// ═══════════════════════════════════════════════════════════════
+
+const demoRateLimit = new Map(); // ip -> { count, resetAt }
+
+function getDemoData(path, req) {
+  // Token price
+  if (path.startsWith("/api/token-price/")) {
+    const sym = req.params.symbol?.toLowerCase() || "bitcoin";
+    const prices = { bitcoin: 97000, ethereum: 3450, solana: 195, dogecoin: 0.18 };
+    return { symbol: sym.toUpperCase(), price: prices[sym] || 42.69, change24h: "+2.35%", marketCap: "$1,900,000,000,000", volume24h: "$28,000,000,000", source: "Demo", demo: true };
+  }
+  // Weather
+  if (path === "/api/weather") {
+    return { latitude: parseFloat(req.query.lat) || -33.87, longitude: parseFloat(req.query.lon) || 151.21, temperature: "18.5°C", humidity: "62%", windSpeed: "15 km/h", conditions: "Partly cloudy", weatherCode: 2, updatedAt: new Date().toISOString(), source: "Demo", demo: true };
+  }
+  // Crypto news
+  if (path === "/api/news/crypto") {
+    return {
+      updatedAt: new Date().toISOString(), count: 3, demo: true, sources: 4,
+      headlines: [
+        { title: "Bitcoin Surges Past $97K as Institutional Demand Accelerates", link: "https://example.com/1", pubDate: new Date().toISOString(), source: "Demo News", snippet: "Major asset managers increase BTC allocations amid supply squeeze." },
+        { title: "Ethereum L2 Ecosystem Hits Record TVL of $45 Billion", link: "https://example.com/2", pubDate: new Date().toISOString(), source: "Demo News", snippet: "Base, Arbitrum, and Optimism lead the charge in scaling adoption." },
+        { title: "x402 Payment Protocol Sees Growing Adoption Among AI Agents", link: "https://example.com/3", pubDate: new Date().toISOString(), source: "Demo News", snippet: "HTTP-native micropayments enable machine-to-machine commerce on Base." },
+      ],
+    };
+  }
+  // Default: return a generic demo wrapper around the endpoint description
+  const ep = ENDPOINTS.find(e => {
+    const regex = new RegExp("^" + e.path.replace(/:([^/]+)/g, "([^/]+)") + "$");
+    return regex.test(path);
+  });
+  return { demo: true, endpoint: path, description: ep?.description || "Unknown endpoint", message: "This is demo data. Use without ?demo=true to get real data via x402 payment.", sampleResponse: "Real responses vary by endpoint." };
+}
+
+function demoMiddleware(req, res, next) {
+  if (req.query.demo !== "true") return next();
+
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || "unknown";
+  const now = Date.now();
+  let entry = demoRateLimit.get(ip);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + 3600000 };
+    demoRateLimit.set(ip, entry);
+  }
+  entry.count++;
+  if (entry.count > 10) {
+    return res.status(429).json({ error: "Demo rate limit exceeded. Max 10 demo calls per IP per hour.", demo: true, retryAfterMs: entry.resetAt - now, meta: META });
+  }
+
+  const data = getDemoData(req.path, req);
+  res.set("X-Demo", "true");
+  return res.json({ ...data, meta: { ...META, demo: true, note: "Demo mode — no x402 payment required. Data is sample/mock." } });
+}
+
+// Apply demo middleware to all /api/ routes
+app.use("/api", demoMiddleware);
+
+// Clean up demo rate limit map periodically (every 10 min)
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of demoRateLimit) {
+    if (now > entry.resetAt) demoRateLimit.delete(ip);
+  }
+}, 600000);
+
+// ═══════════════════════════════════════════════════════════════
 // PAYMENT MIDDLEWARE - configure all routes
 // ═══════════════════════════════════════════════════════════════
 // 🔗 L2 Gas Cost APIs — Real-time data from 12+ chains

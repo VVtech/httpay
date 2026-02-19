@@ -1,0 +1,26 @@
+{
+  "name": "@alfredz0x/httpay-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for httpay.xyz — exposes 90+ crypto endpoints as MCP tools with x402 payment support",
+  "type": "module",
+  "bin": {
+    "httpay-mcp": "./mcp-server.js"
+  },
+  "files": [
+    "mcp-server.js"
+  ],
+  "keywords": ["mcp", "x402", "httpay", "crypto", "ai-agent", "model-context-protocol"],
+  "author": "Alfred Zhang",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alfredz0x/httpay-mcp"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "zod": "^4.3.6"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
