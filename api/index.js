@@ -130,8 +130,10 @@ const day = () => new Date().toISOString().slice(0, 10);
 
 const ENDPOINTS = [];
 const HANDLERS = {};
+const FREE_ROUTES = new Set(["/api/cheapest-chain/:operation", "/api/gas/:chain"]);
 function reg(method, path, price, category, description, handler) {
-  ENDPOINTS.push({ method, path, price, category, description });
+  const free = FREE_ROUTES.has(path);
+  ENDPOINTS.push({ method, path, price: free ? "FREE" : price, category, description, free });
   HANDLERS[`${method}:${path}`] = async (req, res) => {
     try {
       const result = await handler(req);
@@ -187,6 +189,21 @@ reg("get", "/api/pickup-line", "$0.10", "Fun", "Crypto/web3 themed pickup lines"
     "Let's make like a liquidity pool and get deeply paired.",
   ]),
   rizz_score: `${Math.floor(Math.random() * 40 + 60)}/100`,
+}));
+
+reg("get", "/api/roast", "$0.10", "Fun", "Get roasted by the blockchain (no wallet needed)", () => ({
+  roast: pick([
+    "You mass-clicked a free mint and all you got was a mass of worthless NFTs. Congratulations.",
+    "Your portfolio looks like it was assembled by a cat walking across a keyboard.",
+    "You've been 'early' to 47 projects. All 47 are dead. At this point you're a project hospice worker.",
+    "Your trading history is basically a charity fund for market makers.",
+    "You call yourself a 'DeFi researcher' but your biggest position is in a token called SafeElonMoonInu.",
+    "You set a limit order once and felt like a Wall Street quant. It never filled.",
+    "Your wallet's net worth has more digits after the decimal point than before it.",
+    "You're the type to screenshot a green 5-minute candle and post 'told you so' before it reverses.",
+  ]),
+  savagery: `${Math.floor(Math.random() * 30 + 70)}/100`,
+  advice: "Have you considered index funds?",
 }));
 
 reg("get", "/api/roast-my-wallet/:address", "$0.15", "Fun", "Roast someone's on-chain activity", (req) => {
@@ -1842,16 +1859,21 @@ console.log(res.data);</pre>
 // x402-express only matches exact URL paths, so app.use() misses :param routes.
 // Instead, we create a middleware for each endpoint that injects the route's price.
 for (const ep of ENDPOINTS) {
-  // x402's computeRoutePatterns uses [param] bracket notation, not Express :param
-  const x402Path = ep.path.replace(/:([^/]+)/g, '[$1]');
-  const mw = paymentMiddleware(PAY_TO, {
-    [x402Path]: {
-      price: ep.price,
-      network: "base",
-      config: { description: ep.description },
-    },
-  });
-  app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
+  if (ep.free) {
+    // Free endpoints — no x402 paywall
+    app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
+  } else {
+    // x402's computeRoutePatterns uses [param] bracket notation, not Express :param
+    const x402Path = ep.path.replace(/:([^/]+)/g, '[$1]');
+    const mw = paymentMiddleware(PAY_TO, {
+      [x402Path]: {
+        price: ep.price,
+        network: "base",
+        config: { description: ep.description },
+      },
+    });
+    app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
+  }
 }
 
 // Export for Vercel serverless, or listen locally
