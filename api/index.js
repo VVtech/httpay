@@ -148,10 +148,10 @@ function reg(method, path, price, category, description, handler, discovery) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// 🎭 FUN & ENTERTAINMENT ($0.10 - $0.25)
+// 🎭 FUN & ENTERTAINMENT ($0.001 - $0.005)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/fortune", "$0.10", "Fun", "Crypto fortune cookie", () => ({
+reg("get", "/api/fortune", "$0.001", "Fun", "Crypto fortune cookie", () => ({
   fortune: pick([
     "A mass adoption event approaches... your bags are not heavy enough.",
     "The next 100x gem is already in your wallet. You just swapped it for a dog coin.",
@@ -173,7 +173,7 @@ reg("get", "/api/fortune", "$0.10", "Fun", "Crypto fortune cookie", () => ({
   luckyToken: pick(["ETH", "SOL", "DOGE", "PEPE", "ARB", "OP", "LINK", "UNI"]),
 }));
 
-reg("get", "/api/pickup-line", "$0.10", "Fun", "Crypto/web3 themed pickup lines", () => ({
+reg("get", "/api/pickup-line", "$0.001", "Fun", "Crypto/web3 themed pickup lines", () => ({
   line: pick([
     "Are you a gas fee? Because you take my breath away and all my money.",
     "I must be a smart contract, because I can't stop executing when I see you.",
@@ -194,7 +194,7 @@ reg("get", "/api/pickup-line", "$0.10", "Fun", "Crypto/web3 themed pickup lines"
   rizz_score: `${Math.floor(Math.random() * 40 + 60)}/100`,
 }));
 
-reg("get", "/api/roast", "$0.10", "Fun", "Get roasted by the blockchain (no wallet needed)", () => ({
+reg("get", "/api/roast", "$0.001", "Fun", "Get roasted by the blockchain (no wallet needed)", () => ({
   roast: pick([
     "You mass-clicked a free mint and all you got was a mass of worthless NFTs. Congratulations.",
     "Your portfolio looks like it was assembled by a cat walking across a keyboard.",
@@ -209,7 +209,7 @@ reg("get", "/api/roast", "$0.10", "Fun", "Get roasted by the blockchain (no wall
   advice: "Have you considered index funds?",
 }));
 
-reg("get", "/api/roast-my-wallet/:address", "$0.15", "Fun", "Roast someone's on-chain activity", (req) => {
+reg("get", "/api/roast-my-wallet/:address", "$0.002", "Fun", "Roast someone's on-chain activity", (req) => {
   const addr = req.params.address;
   const short = addr.slice(0, 6) + "..." + addr.slice(-4);
   return {
@@ -229,7 +229,7 @@ reg("get", "/api/roast-my-wallet/:address", "$0.15", "Fun", "Roast someone's on-
   };
 });
 
-reg("get", "/api/explain-like-im-5/:topic", "$0.10", "Fun", "ELI5 any crypto concept", (req) => {
+reg("get", "/api/explain-like-im-5/:topic", "$0.001", "Fun", "ELI5 any crypto concept", (req) => {
   const topic = req.params.topic.toLowerCase().replace(/-/g, " ");
   const explanations = {
     "blockchain": "Imagine a magic notebook that everyone can read but nobody can erase. Every time someone writes something, all the copies everywhere update at the same time! 📓✨",
@@ -250,7 +250,7 @@ reg("get", "/api/explain-like-im-5/:topic", "$0.10", "Fun", "ELI5 any crypto con
   };
 });
 
-reg("get", "/api/rap-battle/:token1/:token2", "$0.15", "Fun", "Rap battle between two tokens", (req) => {
+reg("get", "/api/rap-battle/:token1/:token2", "$0.003", "Fun", "Rap battle between two tokens", (req) => {
   const t1 = req.params.token1.toUpperCase();
   const t2 = req.params.token2.toUpperCase();
   return {
@@ -272,7 +272,7 @@ reg("get", "/api/rap-battle/:token1/:token2", "$0.15", "Fun", "Rap battle betwee
   };
 });
 
-reg("get", "/api/horoscope/:sign", "$0.10", "Fun", "Crypto-themed daily horoscope", (req) => {
+reg("get", "/api/horoscope/:sign", "$0.001", "Fun", "Crypto-themed daily horoscope", (req) => {
   const sign = req.params.sign.charAt(0).toUpperCase() + req.params.sign.slice(1).toLowerCase();
   return {
     sign,
@@ -292,7 +292,7 @@ reg("get", "/api/horoscope/:sign", "$0.10", "Fun", "Crypto-themed daily horoscop
   };
 });
 
-reg("get", "/api/name-my-token", "$0.10", "Fun", "Generate creative token names", () => {
+reg("get", "/api/name-my-token", "$0.001", "Fun", "Generate creative token names", () => {
   const prefixes = ["Moon", "Safe", "Baby", "Degen", "Chad", "Turbo", "Ultra", "Giga", "Mega", "Dark", "Cosmic", "Based", "Sigma", "Pepe", "Shiba", "Floki"];
   const suffixes = ["Inu", "Moon", "Rocket", "Swap", "Fi", "Chain", "DAO", "Verse", "Coin", "Token", "Protocol", "Labs", "AI", "GPT", "X", "Plus"];
   const name = pick(prefixes) + pick(suffixes);
@@ -313,7 +313,7 @@ reg("get", "/api/name-my-token", "$0.10", "Fun", "Generate creative token names"
   };
 });
 
-reg("get", "/api/write-whitepaper/:idea", "$0.25", "Fun", "Generate a parody whitepaper", (req) => {
+reg("get", "/api/write-whitepaper/:idea", "$0.005", "Fun", "Generate a parody whitepaper", (req) => {
   const idea = req.params.idea.replace(/-/g, " ");
   return {
     title: `${idea.toUpperCase()}: A Decentralized Protocol for Trustless ${idea} on the Blockchain`,
@@ -341,7 +341,7 @@ reg("get", "/api/write-whitepaper/:idea", "$0.25", "Fun", "Generate a parody whi
   };
 });
 
-reg("get", "/api/crypto-excuse", "$0.10", "Fun", "Excuse for why you lost money in crypto", () => ({
+reg("get", "/api/crypto-excuse", "$0.001", "Fun", "Excuse for why you lost money in crypto", () => ({
   excuse: pick([
     "I didn't lose money, I donated to the blockchain ecosystem.",
     "It's not a loss until you sell. I'm just... holding forever now.",
@@ -358,7 +358,7 @@ reg("get", "/api/crypto-excuse", "$0.10", "Fun", "Excuse for why you lost money 
   copium_level: `${Math.floor(Math.random() * 50 + 50)}/100`,
 }));
 
-reg("get", "/api/crypto-haiku", "$0.10", "Fun", "Generate a crypto-themed haiku", () => ({
+reg("get", "/api/crypto-haiku", "$0.001", "Fun", "Generate a crypto-themed haiku", () => ({
   haiku: pick([
     "Green candles arise\nI FOMO at the top again\nRed candles at dawn",
     "Seed phrase written down\nSomewhere in my apartment\nMoving day... oh no",
@@ -373,7 +373,7 @@ reg("get", "/api/crypto-haiku", "$0.10", "Fun", "Generate a crypto-themed haiku"
   vibes: pick(["melancholy", "hopeful", "degen", "zen", "chaotic"]),
 }));
 
-reg("get", "/api/shower-thought", "$0.10", "Fun", "Crypto shower thoughts", () => ({
+reg("get", "/api/shower-thought", "$0.001", "Fun", "Crypto shower thoughts", () => ({
   thought: pick([
     "If you lose your seed phrase, your crypto exists forever but belongs to no one. It's basically a donation to mathematics.",
     "We replaced 'trust banks' with 'trust code written by anonymous developers' and called it progress.",
@@ -392,7 +392,7 @@ reg("get", "/api/shower-thought", "$0.10", "Fun", "Crypto shower thoughts", () =
   shower_duration: `${Math.floor(Math.random() * 15 + 3)} minutes`,
 }));
 
-reg("get", "/api/token-obituary/:token", "$0.15", "Fun", "Write an obituary for a dead/dying token", (req) => {
+reg("get", "/api/token-obituary/:token", "$0.002", "Fun", "Write an obituary for a dead/dying token", (req) => {
   const token = req.params.token.toUpperCase();
   return {
     token,
@@ -403,7 +403,7 @@ reg("get", "/api/token-obituary/:token", "$0.15", "Fun", "Write an obituary for 
   };
 });
 
-reg("get", "/api/wojak-moment", "$0.10", "Fun", "Which Wojak are you today?", () => {
+reg("get", "/api/wojak-moment", "$0.001", "Fun", "Which Wojak are you today?", () => {
   const wojaks = [
     { type: "Pink Wojak", mood: "Absolute despair. Portfolio down 80%. Still holding.", emoji: "😭" },
     { type: "Smug Wojak", mood: "Called the top. Sold everything. Feeling superior.", emoji: "😏" },
@@ -418,7 +418,7 @@ reg("get", "/api/wojak-moment", "$0.10", "Fun", "Which Wojak are you today?", ()
   return { ...w, date: day(), advice: "This too shall pass. Probably." };
 });
 
-reg("get", "/api/vc-pitch/:idea", "$0.20", "Fun", "Generate a VC pitch for any dumb idea", (req) => {
+reg("get", "/api/vc-pitch/:idea", "$0.005", "Fun", "Generate a VC pitch for any dumb idea", (req) => {
   const idea = req.params.idea.replace(/-/g, " ");
   return {
     pitch: {
@@ -434,7 +434,7 @@ reg("get", "/api/vc-pitch/:idea", "$0.20", "Fun", "Generate a VC pitch for any d
   };
 });
 
-reg("get", "/api/exit-strategy", "$0.10", "Fun", "Generate a random crypto exit strategy", () => ({
+reg("get", "/api/exit-strategy", "$0.001", "Fun", "Generate a random crypto exit strategy", () => ({
   strategy: pick([
     "Sell 10% every time your mom asks about crypto. You'll be fully out by Christmas.",
     "Set a limit order at your break-even price. Never adjust it. Die on this hill.",
@@ -449,7 +449,7 @@ reg("get", "/api/exit-strategy", "$0.10", "Fun", "Generate a random crypto exit 
   financial_advisor_approved: false,
 }));
 
-reg("get", "/api/fud-generator/:token", "$0.10", "Fun", "Generate FUD about any token", (req) => {
+reg("get", "/api/fud-generator/:token", "$0.001", "Fun", "Generate FUD about any token", (req) => {
   const t = req.params.token.toUpperCase();
   return {
     token: t,
@@ -466,7 +466,7 @@ reg("get", "/api/fud-generator/:token", "$0.10", "Fun", "Generate FUD about any 
   };
 });
 
-reg("get", "/api/apology-letter/:token", "$0.15", "Fun", "Write an apology to a token you paper-handed", (req) => {
+reg("get", "/api/apology-letter/:token", "$0.002", "Fun", "Write an apology to a token you paper-handed", (req) => {
   const t = req.params.token.toUpperCase();
   return {
     to: `$${t}`,
@@ -476,7 +476,7 @@ reg("get", "/api/apology-letter/:token", "$0.15", "Fun", "Write an apology to a 
   };
 });
 
-reg("get", "/api/blockchain-pickup/:chain", "$0.10", "Fun", "Pickup lines for specific blockchains", (req) => {
+reg("get", "/api/blockchain-pickup/:chain", "$0.001", "Fun", "Pickup lines for specific blockchains", (req) => {
   const chain = req.params.chain.charAt(0).toUpperCase() + req.params.chain.slice(1).toLowerCase();
   const lines = {
     ethereum: "Are you an Ethereum transaction? Because I'd wait forever and pay anything for you.",
@@ -493,7 +493,7 @@ reg("get", "/api/blockchain-pickup/:chain", "$0.10", "Fun", "Pickup lines for sp
   };
 });
 
-reg("get", "/api/degen-name", "$0.10", "Fun", "Generate your degen alter ego name", () => {
+reg("get", "/api/degen-name", "$0.001", "Fun", "Generate your degen alter ego name", () => {
   const first = pick(["Ser", "Lady", "Lord", "Captain", "Professor", "DJ", "MC", "The Honorable", "Saint", "Dr."]);
   const mid = pick(["Liquidation", "Leverage", "Diamond", "Paper", "Degen", "Alpha", "Sigma", "Chad", "Copium", "Hopium", "Rekt", "Based", "Gigabrain"]);
   const last = pick(["McRugface", "Moonington", "Bagsworth", "von Leverage", "the Undoxxed", "of the Abyss", "DeFi-destroyer", "NFT-flipper", "69th of Their Name", ".eth"]);
@@ -504,7 +504,7 @@ reg("get", "/api/degen-name", "$0.10", "Fun", "Generate your degen alter ego nam
   };
 });
 
-reg("get", "/api/motivational-degen", "$0.10", "Fun", "Motivational quotes for degens", () => ({
+reg("get", "/api/motivational-degen", "$0.001", "Fun", "Motivational quotes for degens", () => ({
   quote: pick([
     "You miss 100% of the apes you don't take. — Wayne Gretzkoin",
     "Be fearful when others are greedy. Be greedy when others are fearful. Be confused all other times. — Warren Buffett's crypto nephew",
@@ -519,7 +519,7 @@ reg("get", "/api/motivational-degen", "$0.10", "Fun", "Motivational quotes for d
   side_effects: "May cause irrational confidence and leveraged positions",
 }));
 
-reg("get", "/api/conspiracy/:topic", "$0.15", "Fun", "Crypto conspiracy theories", (req) => {
+reg("get", "/api/conspiracy/:topic", "$0.002", "Fun", "Crypto conspiracy theories", (req) => {
   const topic = req.params.topic.replace(/-/g, " ");
   return {
     theory: pick([
@@ -536,7 +536,7 @@ reg("get", "/api/conspiracy/:topic", "$0.15", "Fun", "Crypto conspiracy theories
   };
 });
 
-reg("get", "/api/crypto-insult", "$0.10", "Fun", "Get roasted by the blockchain", () => ({
+reg("get", "/api/crypto-insult", "$0.001", "Fun", "Get roasted by the blockchain", () => ({
   insult: pick([
     "Your portfolio diversity is like your personality — nonexistent.",
     "You're the reason 'smart money' is a relative term.",
@@ -550,7 +550,7 @@ reg("get", "/api/crypto-insult", "$0.10", "Fun", "Get roasted by the blockchain"
   burn_severity: pick(["Mild", "Medium", "Well Done", "Cremated"]),
 }));
 
-reg("get", "/api/breakup-text/:token", "$0.15", "Fun", "Write a breakup text to a token", (req) => {
+reg("get", "/api/breakup-text/:token", "$0.002", "Fun", "Write a breakup text to a token", (req) => {
   const t = req.params.token.toUpperCase();
   return {
     to: `$${t}`,
@@ -564,7 +564,7 @@ reg("get", "/api/breakup-text/:token", "$0.15", "Fun", "Write a breakup text to 
   };
 });
 
-reg("get", "/api/tweet-generator/:topic", "$0.10", "Fun", "Generate a crypto Twitter banger", (req) => {
+reg("get", "/api/tweet-generator/:topic", "$0.001", "Fun", "Generate a crypto Twitter banger", (req) => {
   const topic = req.params.topic.replace(/-/g, " ");
   return {
     tweet: pick([
@@ -579,10 +579,10 @@ reg("get", "/api/tweet-generator/:topic", "$0.10", "Fun", "Generate a crypto Twi
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 🛠️ USEFUL TOOLS ($0.25 - $0.50)
+// 🛠️ USEFUL TOOLS ($0.005 - $0.01)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/gas-oracle", "$0.25", "Tools", "Current gas prices across chains (simulated)", () => ({
+reg("get", "/api/gas-oracle", "$0.005", "Tools", "Current gas prices across chains (simulated)", () => ({
   timestamp: new Date().toISOString(),
   chains: {
     ethereum: { low: Math.floor(Math.random() * 15 + 5), medium: Math.floor(Math.random() * 20 + 15), high: Math.floor(Math.random() * 30 + 25), unit: "gwei" },
@@ -595,7 +595,7 @@ reg("get", "/api/gas-oracle", "$0.25", "Tools", "Current gas prices across chain
   recommendation: pick(["Good time to transact", "Wait a bit, fees are elevated", "Perfect conditions for L2s", "Ethereum mainnet is pricy, use an L2"]),
 }));
 
-reg("get", "/api/token-lookup/:symbol", "$0.25", "Tools", "Token info and stats (simulated)", (req) => {
+reg("get", "/api/token-lookup/:symbol", "$0.005", "Tools", "Token info and stats (simulated)", (req) => {
   const sym = req.params.symbol.toUpperCase();
   const known = { BTC: 95000, ETH: 3200, SOL: 180, DOGE: 0.15, LINK: 18, UNI: 12, AAVE: 280, ARB: 1.2, OP: 2.5, MATIC: 0.85 };
   const price = known[sym] || Math.random() * 100;
@@ -611,7 +611,7 @@ reg("get", "/api/token-lookup/:symbol", "$0.25", "Tools", "Token info and stats 
   };
 });
 
-reg("get", "/api/ens-whois/:name", "$0.25", "Tools", "ENS name availability and info", (req) => {
+reg("get", "/api/ens-whois/:name", "$0.005", "Tools", "ENS name availability and info", (req) => {
   const name = req.params.name.endsWith(".eth") ? req.params.name : req.params.name + ".eth";
   const taken = hash(name) % 3 !== 0;
   return {
@@ -630,7 +630,7 @@ reg("get", "/api/ens-whois/:name", "$0.25", "Tools", "ENS name availability and 
   };
 });
 
-reg("get", "/api/contract-explain/:address", "$0.35", "Tools", "Explain what a contract does (simulated)", (req) => {
+reg("get", "/api/contract-explain/:address", "$0.01", "Tools", "Explain what a contract does (simulated)", (req) => {
   const addr = req.params.address;
   return {
     address: addr,
@@ -654,7 +654,7 @@ reg("get", "/api/contract-explain/:address", "$0.35", "Tools", "Explain what a c
   };
 });
 
-reg("get", "/api/tx-decode/:hash", "$0.30", "Tools", "Decode and explain a transaction (simulated)", (req) => {
+reg("get", "/api/tx-decode/:hash", "$0.008", "Tools", "Decode and explain a transaction (simulated)", (req) => {
   const h = req.params.hash;
   const txType = pick(["Token Transfer", "NFT Mint", "DEX Swap", "Contract Deployment", "Approval", "Stake", "Bridge", "Claim Rewards"]);
   return {
@@ -672,7 +672,7 @@ reg("get", "/api/tx-decode/:hash", "$0.30", "Tools", "Decode and explain a trans
   };
 });
 
-reg("get", "/api/portfolio-grade/:address", "$0.35", "Tools", "Grade a wallet's portfolio (simulated)", (req) => {
+reg("get", "/api/portfolio-grade/:address", "$0.01", "Tools", "Grade a wallet's portfolio (simulated)", (req) => {
   const addr = req.params.address;
   const grade = pick(["A+", "A", "B+", "B", "C+", "C", "D", "F", "F-", "NGMI"]);
   return {
@@ -701,7 +701,7 @@ reg("get", "/api/portfolio-grade/:address", "$0.35", "Tools", "Grade a wallet's 
   };
 });
 
-reg("get", "/api/airdrop-check/:address", "$0.30", "Tools", "Check potential airdrop eligibility (simulated)", (req) => {
+reg("get", "/api/airdrop-check/:address", "$0.008", "Tools", "Check potential airdrop eligibility (simulated)", (req) => {
   const addr = req.params.address;
   return {
     address: addr.slice(0, 10) + "...",
@@ -716,7 +716,7 @@ reg("get", "/api/airdrop-check/:address", "$0.30", "Tools", "Check potential air
   };
 });
 
-reg("get", "/api/whale-alert", "$0.25", "Tools", "Recent large transactions (simulated)", () => ({
+reg("get", "/api/whale-alert", "$0.005", "Tools", "Recent large transactions (simulated)", () => ({
   timestamp: new Date().toISOString(),
   alerts: Array.from({ length: 5 }, () => ({
     type: pick(["Transfer", "DEX Swap", "Bridge", "Mint", "Burn"]),
@@ -730,7 +730,7 @@ reg("get", "/api/whale-alert", "$0.25", "Tools", "Recent large transactions (sim
   note: "Simulated whale alerts for entertainment. Check whale-alert.io for real data.",
 }));
 
-reg("get", "/api/wallet-age/:address", "$0.25", "Tools", "Estimate wallet age and activity level", (req) => {
+reg("get", "/api/wallet-age/:address", "$0.005", "Tools", "Estimate wallet age and activity level", (req) => {
   const addr = req.params.address;
   return {
     address: addr.slice(0, 10) + "...",
@@ -743,7 +743,7 @@ reg("get", "/api/wallet-age/:address", "$0.25", "Tools", "Estimate wallet age an
   };
 });
 
-reg("get", "/api/fee-calculator/:amount/:chain", "$0.25", "Tools", "Calculate transaction fees for a transfer", (req) => {
+reg("get", "/api/fee-calculator/:amount/:chain", "$0.005", "Tools", "Calculate transaction fees for a transfer", (req) => {
   const amount = parseFloat(req.params.amount) || 100;
   const chain = req.params.chain;
   const fees = { ethereum: 5.50, base: 0.01, arbitrum: 0.05, optimism: 0.02, polygon: 0.02, solana: 0.001, bitcoin: 2.50 };
@@ -757,7 +757,7 @@ reg("get", "/api/fee-calculator/:amount/:chain", "$0.25", "Tools", "Calculate tr
   };
 });
 
-reg("get", "/api/impermanent-loss/:change", "$0.30", "Tools", "Calculate impermanent loss for a given price change", (req) => {
+reg("get", "/api/impermanent-loss/:change", "$0.008", "Tools", "Calculate impermanent loss for a given price change", (req) => {
   const change = parseFloat(req.params.change) || 50;
   const ratio = 1 + change / 100;
   const il = (2 * Math.sqrt(ratio)) / (1 + ratio) - 1;
@@ -770,7 +770,7 @@ reg("get", "/api/impermanent-loss/:change", "$0.30", "Tools", "Calculate imperma
   };
 });
 
-reg("get", "/api/unit-converter/:amount/:unit", "$0.25", "Tools", "Convert between crypto units (wei, gwei, ETH, etc)", (req) => {
+reg("get", "/api/unit-converter/:amount/:unit", "$0.005", "Tools", "Convert between crypto units (wei, gwei, ETH, etc)", (req) => {
   const amount = parseFloat(req.params.amount) || 1;
   const unit = req.params.unit.toLowerCase();
   let weiValue;
@@ -790,7 +790,7 @@ reg("get", "/api/unit-converter/:amount/:unit", "$0.25", "Tools", "Convert betwe
   };
 });
 
-reg("get", "/api/address-checksum/:address", "$0.25", "Tools", "Validate and checksum an Ethereum address", (req) => {
+reg("get", "/api/address-checksum/:address", "$0.005", "Tools", "Validate and checksum an Ethereum address", (req) => {
   const addr = req.params.address;
   const valid = /^0x[0-9a-fA-F]{40}$/.test(addr);
   return {
@@ -803,7 +803,7 @@ reg("get", "/api/address-checksum/:address", "$0.25", "Tools", "Validate and che
   };
 });
 
-reg("get", "/api/epoch-converter/:timestamp", "$0.25", "Tools", "Convert between epoch and human-readable timestamps", (req) => {
+reg("get", "/api/epoch-converter/:timestamp", "$0.005", "Tools", "Convert between epoch and human-readable timestamps", (req) => {
   const ts = parseInt(req.params.timestamp);
   const date = new Date(ts > 1e12 ? ts : ts * 1000);
   return {
@@ -816,7 +816,7 @@ reg("get", "/api/epoch-converter/:timestamp", "$0.25", "Tools", "Convert between
   };
 });
 
-reg("get", "/api/hex-converter/:value", "$0.25", "Tools", "Convert between hex, decimal, and other formats", (req) => {
+reg("get", "/api/hex-converter/:value", "$0.005", "Tools", "Convert between hex, decimal, and other formats", (req) => {
   const val = req.params.value;
   const isHex = val.startsWith("0x");
   const num = isHex ? parseInt(val, 16) : parseInt(val);
@@ -832,10 +832,10 @@ reg("get", "/api/hex-converter/:value", "$0.25", "Tools", "Convert between hex, 
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 📊 ANALYSIS ($0.50 - $1.00)
+// 📊 ANALYSIS ($0.01 - $0.05)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/market-mood", "$0.50", "Analysis", "Current crypto market sentiment analysis", () => {
+reg("get", "/api/market-mood", "$0.02", "Analysis", "Current crypto market sentiment analysis", () => {
   const mood = pick(["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"]);
   const index = mood === "Extreme Fear" ? Math.floor(Math.random() * 20) : mood === "Fear" ? Math.floor(Math.random() * 25 + 20) : mood === "Neutral" ? Math.floor(Math.random() * 20 + 40) : mood === "Greed" ? Math.floor(Math.random() * 25 + 60) : Math.floor(Math.random() * 15 + 85);
   return {
@@ -854,7 +854,7 @@ reg("get", "/api/market-mood", "$0.50", "Analysis", "Current crypto market senti
   };
 });
 
-reg("get", "/api/alpha-report", "$0.75", "Analysis", "Daily alpha/opportunity report", () => ({
+reg("get", "/api/alpha-report", "$0.05", "Analysis", "Daily alpha/opportunity report", () => ({
   date: day(),
   opportunities: [
     { category: "Airdrop Farming", detail: pick(["New testnet launched for L2 protocol — interact early", "Governance token announcement expected for popular DEX", "Bridge protocol hinting at token launch"]), urgency: "🔴 High" },
@@ -867,7 +867,7 @@ reg("get", "/api/alpha-report", "$0.75", "Analysis", "Daily alpha/opportunity re
   disclaimer: "Generated for entertainment. Always do your own research.",
 }));
 
-reg("get", "/api/compare/:token1/:token2", "$0.50", "Analysis", "Compare two tokens head-to-head", (req) => {
+reg("get", "/api/compare/:token1/:token2", "$0.02", "Analysis", "Compare two tokens head-to-head", (req) => {
   const t1 = req.params.token1.toUpperCase();
   const t2 = req.params.token2.toUpperCase();
   const gen = (t) => ({
@@ -894,7 +894,7 @@ reg("get", "/api/compare/:token1/:token2", "$0.50", "Analysis", "Compare two tok
   };
 });
 
-reg("get", "/api/risk-score/:protocol", "$0.50", "Analysis", "DeFi protocol risk assessment", (req) => {
+reg("get", "/api/risk-score/:protocol", "$0.02", "Analysis", "DeFi protocol risk assessment", (req) => {
   const p = req.params.protocol;
   const riskScore = Math.floor(Math.random() * 80 + 10);
   return {
@@ -914,7 +914,7 @@ reg("get", "/api/risk-score/:protocol", "$0.50", "Analysis", "DeFi protocol risk
   };
 });
 
-reg("get", "/api/meme-potential/:token", "$0.50", "Analysis", "Rate a token's meme potential", (req) => {
+reg("get", "/api/meme-potential/:token", "$0.02", "Analysis", "Rate a token's meme potential", (req) => {
   const t = req.params.token.toUpperCase();
   return {
     token: t,
@@ -938,7 +938,7 @@ reg("get", "/api/meme-potential/:token", "$0.50", "Analysis", "Rate a token's me
   };
 });
 
-reg("get", "/api/yield-finder", "$0.50", "Analysis", "Find the best yield opportunities (simulated)", () => ({
+reg("get", "/api/yield-finder", "$0.02", "Analysis", "Find the best yield opportunities (simulated)", () => ({
   date: day(),
   opportunities: Array.from({ length: 6 }, () => ({
     protocol: pick(["Aave", "Compound", "Curve", "Convex", "Lido", "Rocket Pool", "Pendle", "Morpho", "Aerodrome", "Velodrome"]),
@@ -951,7 +951,7 @@ reg("get", "/api/yield-finder", "$0.50", "Analysis", "Find the best yield opport
   note: "Simulated yields. Check DeFiLlama for real-time data.",
 }));
 
-reg("get", "/api/narrative-tracker", "$0.50", "Analysis", "Track hot crypto narratives", () => ({
+reg("get", "/api/narrative-tracker", "$0.02", "Analysis", "Track hot crypto narratives", () => ({
   date: day(),
   narratives: [
     { name: "AI x Crypto", heat: `${Math.floor(Math.random() * 30 + 70)}/100`, trend: "🔥 Rising", topTokens: ["FET", "RENDER", "TAO"] },
@@ -964,7 +964,7 @@ reg("get", "/api/narrative-tracker", "$0.50", "Analysis", "Track hot crypto narr
   advice: "Follow the narrative, but don't chase. Position early, exit when CT gets euphoric.",
 }));
 
-reg("get", "/api/portfolio-builder/:amount", "$0.75", "Analysis", "Build a portfolio for a given budget", (req) => {
+reg("get", "/api/portfolio-builder/:amount", "$0.05", "Analysis", "Build a portfolio for a given budget", (req) => {
   const amount = parseFloat(req.params.amount) || 1000;
   const conservative = { BTC: 40, ETH: 30, SOL: 10, LINK: 5, stablecoins: 15 };
   const balanced = { BTC: 25, ETH: 25, SOL: 10, ARB: 5, LINK: 5, AAVE: 5, memecoins: 5, stablecoins: 20 };
@@ -981,7 +981,7 @@ reg("get", "/api/portfolio-builder/:amount", "$0.75", "Analysis", "Build a portf
   };
 });
 
-reg("get", "/api/chain-compare/:chain1/:chain2", "$0.50", "Analysis", "Compare two blockchains", (req) => {
+reg("get", "/api/chain-compare/:chain1/:chain2", "$0.02", "Analysis", "Compare two blockchains", (req) => {
   const c1 = req.params.chain1.charAt(0).toUpperCase() + req.params.chain1.slice(1);
   const c2 = req.params.chain2.charAt(0).toUpperCase() + req.params.chain2.slice(1);
   const stats = (c) => ({
@@ -1001,7 +1001,7 @@ reg("get", "/api/chain-compare/:chain1/:chain2", "$0.50", "Analysis", "Compare t
   };
 });
 
-reg("get", "/api/defi-health-check", "$0.50", "Analysis", "Overall DeFi ecosystem health check", () => ({
+reg("get", "/api/defi-health-check", "$0.02", "Analysis", "Overall DeFi ecosystem health check", () => ({
   date: day(),
   totalTVL: `$${(Math.random() * 100 + 50).toFixed(1)}B`,
   dominantChain: pick(["Ethereum (60%)", "Ethereum (55%)", "Ethereum (50%)"]),
@@ -1016,7 +1016,7 @@ reg("get", "/api/defi-health-check", "$0.50", "Analysis", "Overall DeFi ecosyste
   verdict: pick(["DeFi is thriving", "Healthy but watch for leverage buildup", "Quiet period — usually precedes a move", "Elevated risk levels — be cautious"]),
 }));
 
-reg("get", "/api/nft-roast/:collection", "$0.50", "Analysis", "Roast an NFT collection", (req) => {
+reg("get", "/api/nft-roast/:collection", "$0.02", "Analysis", "Roast an NFT collection", (req) => {
   const c = req.params.collection.replace(/-/g, " ");
   return {
     collection: c,
@@ -1033,17 +1033,17 @@ reg("get", "/api/nft-roast/:collection", "$0.50", "Analysis", "Roast an NFT coll
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 🎲 GAMES & INTERACTIVE ($0.10 - $0.25)
+// 🎲 GAMES & INTERACTIVE ($0.001 - $0.003)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/coin-flip", "$0.10", "Games", "Flip a blockchain-verified* coin (*not actually verified)", () => ({
+reg("get", "/api/coin-flip", "$0.001", "Games", "Flip a blockchain-verified* coin (*not actually verified)", () => ({
   result: pick(["Heads 🪙", "Tails 🪙"]),
   fairness: "Provably fair* (*we promise)",
   blockNumber: Math.floor(Math.random() * 20000000 + 15000000),
   luckyMessage: pick(["The blockchain has spoken!", "Satoshi approves this flip.", "This cost you $0.10 and you could have used Math.random(). Worth it."]),
 }));
 
-reg("get", "/api/magic-8ball/:question", "$0.10", "Games", "Ask the crypto magic 8-ball", (req) => ({
+reg("get", "/api/magic-8ball/:question", "$0.001", "Games", "Ask the crypto magic 8-ball", (req) => ({
   question: req.params.question.replace(/-/g, " "),
   answer: pick([
     "The charts say yes, but the charts also said LUNA was fine.",
@@ -1059,7 +1059,7 @@ reg("get", "/api/magic-8ball/:question", "$0.10", "Games", "Ask the crypto magic
   ]),
 }));
 
-reg("get", "/api/would-you-rather", "$0.10", "Games", "Crypto 'Would You Rather' scenarios", () => {
+reg("get", "/api/would-you-rather", "$0.001", "Games", "Crypto 'Would You Rather' scenarios", () => {
   const scenarios = [
     ["Have bought 100 BTC in 2010", "Know exactly when the next bull run peaks"],
     ["Paper hand at 2x profit guaranteed", "Diamond hand with 50% chance of 100x or zero"],
@@ -1074,7 +1074,7 @@ reg("get", "/api/would-you-rather", "$0.10", "Games", "Crypto 'Would You Rather'
   return { optionA: s[0], optionB: s[1], communityChoice: `${Math.floor(Math.random() * 60 + 20)}% chose A` };
 });
 
-reg("get", "/api/two-truths-one-lie", "$0.10", "Games", "Two truths and a lie about crypto", () => {
+reg("get", "/api/two-truths-one-lie", "$0.001", "Games", "Two truths and a lie about crypto", () => {
   const sets = [
     { statements: ["Satoshi Nakamoto's Bitcoin wallet holds over 1 million BTC", "The first Bitcoin transaction was for two pizzas", "Ethereum was originally written in Python"], lie: 0, explanation: "Satoshi's wallet is estimated at ~1.1M BTC - but that first one is slightly misleading. The pizza transaction was 10,000 BTC for two pizzas." },
     { statements: ["A man threw away a hard drive with 7,500 BTC in a landfill", "Dogecoin was created as a joke in 2 hours", "Bitcoin mining uses more energy than Sweden"], lie: 2, explanation: "Bitcoin mining energy comparisons vary, but it doesn't currently use more than Sweden." },
@@ -1084,7 +1084,7 @@ reg("get", "/api/two-truths-one-lie", "$0.10", "Games", "Two truths and a lie ab
   return { statements: s.statements, hint: "One of these is false...", answer_hidden: "Call /api/two-truths-reveal for the answer (just kidding, here it is)", lie_index: s.lie, explanation: s.explanation };
 });
 
-reg("get", "/api/this-or-that", "$0.10", "Games", "Quick crypto this-or-that preference poll", () => {
+reg("get", "/api/this-or-that", "$0.001", "Games", "Quick crypto this-or-that preference poll", () => {
   const pairs = [
     ["Bitcoin", "Ethereum"], ["Uniswap", "SushiSwap"], ["Aave", "Compound"], ["Layer 1", "Layer 2"],
     ["NFTs", "DeFi"], ["PoW", "PoS"], ["CEX", "DEX"], ["Hot Wallet", "Cold Wallet"],
@@ -1094,7 +1094,7 @@ reg("get", "/api/this-or-that", "$0.10", "Games", "Quick crypto this-or-that pre
   return { option1: p[0], option2: p[1], popular_choice: pick(p), vote_split: `${Math.floor(Math.random() * 40 + 30)}/${Math.floor(Math.random() * 40 + 30)}` };
 });
 
-reg("get", "/api/rekt-leaderboard", "$0.25", "Games", "Hall of fame for biggest crypto disasters", () => ({
+reg("get", "/api/rekt-leaderboard", "$0.003", "Games", "Hall of fame for biggest crypto disasters", () => ({
   leaderboard: [
     { rank: 1, event: "FTX Collapse", loss: "$8.7B", year: 2022, oof_rating: "10/10" },
     { rank: 2, event: "LUNA/UST Death Spiral", loss: "$40B+ market cap wiped", year: 2022, oof_rating: "11/10" },
@@ -1107,7 +1107,7 @@ reg("get", "/api/rekt-leaderboard", "$0.25", "Games", "Hall of fame for biggest 
   lesson: "Not your keys, not your crypto. Also, if it sounds too good to be true...",
 }));
 
-reg("get", "/api/degen-dice", "$0.10", "Games", "Roll the degen dice — what happens to your portfolio today?", () => {
+reg("get", "/api/degen-dice", "$0.001", "Games", "Roll the degen dice — what happens to your portfolio today?", () => {
   const outcomes = [
     { roll: 1, result: "📉 Liquidated. Your leverage was too spicy.", change: "-100%" },
     { roll: 2, result: "🦀 Crab market. Nothing happens. How boring.", change: "+0.1%" },
@@ -1119,7 +1119,7 @@ reg("get", "/api/degen-dice", "$0.10", "Games", "Roll the degen dice — what ha
   return outcomes[Math.floor(Math.random() * 6)];
 });
 
-reg("get", "/api/crypto-trivia", "$0.10", "Games", "Random crypto trivia question", () => {
+reg("get", "/api/crypto-trivia", "$0.001", "Games", "Random crypto trivia question", () => {
   const questions = [
     { q: "What was the first item purchased with Bitcoin?", a: "Two pizzas from Papa John's (10,000 BTC)", difficulty: "Easy" },
     { q: "What is the maximum supply of Bitcoin?", a: "21 million", difficulty: "Easy" },
@@ -1135,10 +1135,10 @@ reg("get", "/api/crypto-trivia", "$0.10", "Games", "Random crypto trivia questio
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 🔮 PREDICTIONS & VIBES ($0.15 - $0.50)
+// 🔮 PREDICTIONS & VIBES ($0.002 - $0.005)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/when-moon/:token", "$0.25", "Predictions", "Predict when a token will moon (not financial advice)", (req) => {
+reg("get", "/api/when-moon/:token", "$0.003", "Predictions", "Predict when a token will moon (not financial advice)", (req) => {
   const t = req.params.token.toUpperCase();
   return {
     token: t,
@@ -1154,14 +1154,14 @@ reg("get", "/api/when-moon/:token", "$0.25", "Predictions", "Predict when a toke
   };
 });
 
-reg("get", "/api/vibe-check", "$0.15", "Predictions", "Get the current crypto vibe check", () => ({
+reg("get", "/api/vibe-check", "$0.002", "Predictions", "Get the current crypto vibe check", () => ({
   vibe: pick(["We're so early 🌅", "It's over 💀", "Cautiously optimistic 🤔", "Full degen mode 🎰", "Touch grass season 🌿", "Accumulation phase 🧊", "Everyone's a genius 🧠", "Nobody knows anything 🤷"]),
   confidence: `${pct()}%`,
   playlist: pick(["Lofi beats to lose money to", "Pump it up workout mix", "Sad violin for your portfolio", "Moon landing soundtrack", "Hold the line — Toto on repeat"]),
   snack: pick(["Copium cookies", "Hopium smoothie", "Ramen (bearish)", "Wagyu (bullish)", "Instant noodles (realistic)"]),
 }));
 
-reg("get", "/api/bottom-signal", "$0.25", "Predictions", "Check if we've hit the bottom", () => ({
+reg("get", "/api/bottom-signal", "$0.003", "Predictions", "Check if we've hit the bottom", () => ({
   date: day(),
   isBottom: pick([true, false, false, false]),
   signals: [
@@ -1175,7 +1175,7 @@ reg("get", "/api/bottom-signal", "$0.25", "Predictions", "Check if we've hit the
   verdict: pick(["Not the bottom yet. More pain needed.", "Close to bottom. DCA territory.", "We're at the bottom! (said for the 47th time)", "Bottom was last week. You missed it again."]),
 }));
 
-reg("get", "/api/top-signal", "$0.25", "Predictions", "Check if we've hit the top", () => ({
+reg("get", "/api/top-signal", "$0.003", "Predictions", "Check if we've hit the top", () => ({
   date: day(),
   isTop: pick([true, false, false, false]),
   signals: [
@@ -1189,7 +1189,7 @@ reg("get", "/api/top-signal", "$0.25", "Predictions", "Check if we've hit the to
   verdict: pick(["SELL EVERYTHING (or don't, I'm not your financial advisor)", "Not the top yet. Euphoria insufficient.", "Classic top signal. But calling tops is impossible.", "We have room to run. The normies aren't here yet."]),
 }));
 
-reg("get", "/api/zodiac-portfolio/:sign", "$0.35", "Predictions", "Portfolio allocation based on your zodiac sign", (req) => {
+reg("get", "/api/zodiac-portfolio/:sign", "$0.005", "Predictions", "Portfolio allocation based on your zodiac sign", (req) => {
   const sign = req.params.sign.charAt(0).toUpperCase() + req.params.sign.slice(1).toLowerCase();
   const allocations = {
     Aries: { BTC: 20, SOL: 25, memecoins: 30, leverage: 25, personality: "All gas no brakes. You use 100x leverage for fun." },
@@ -1210,10 +1210,10 @@ reg("get", "/api/zodiac-portfolio/:sign", "$0.35", "Predictions", "Portfolio all
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 🏗️ BUILDER / DEV TOOLS ($0.25 - $0.50)
+// 🏗️ BUILDER / DEV TOOLS ($0.003 - $0.005)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/solidity-roast/:code", "$0.25", "Dev", "Roast a Solidity function name", (req) => {
+reg("get", "/api/solidity-roast/:code", "$0.005", "Dev", "Roast a Solidity function name", (req) => {
   const code = decodeURIComponent(req.params.code);
   return {
     code,
@@ -1229,7 +1229,7 @@ reg("get", "/api/solidity-roast/:code", "$0.25", "Dev", "Roast a Solidity functi
   };
 });
 
-reg("get", "/api/smart-contract-idea", "$0.25", "Dev", "Generate a random smart contract idea", () => ({
+reg("get", "/api/smart-contract-idea", "$0.005", "Dev", "Generate a random smart contract idea", () => ({
   idea: pick([
     "A DAO where the only proposal that ever passes is 'extend voting period'",
     "An NFT that changes artwork based on the holder's on-chain activity",
@@ -1247,7 +1247,7 @@ reg("get", "/api/smart-contract-idea", "$0.25", "Dev", "Generate a random smart 
   vc_fundable: pick([true, false, false, "Only if you add AI to the name"]),
 }));
 
-reg("get", "/api/gas-golfing-tip", "$0.25", "Dev", "Random Solidity gas optimization tip", () => ({
+reg("get", "/api/gas-golfing-tip", "$0.005", "Dev", "Random Solidity gas optimization tip", () => ({
   tip: pick([
     "Use `uint256` instead of smaller types — the EVM works in 32-byte words anyway. Smaller types cost MORE gas for conversions.",
     "Pack your struct variables! Put `uint128` next to `uint128`, not `uint128, address, uint128`.",
@@ -1264,7 +1264,7 @@ reg("get", "/api/gas-golfing-tip", "$0.25", "Dev", "Random Solidity gas optimiza
   source: "Battle-tested optimization patterns",
 }));
 
-reg("get", "/api/audit-bingo", "$0.25", "Dev", "Generate an audit bingo card of common vulnerabilities", () => ({
+reg("get", "/api/audit-bingo", "$0.005", "Dev", "Generate an audit bingo card of common vulnerabilities", () => ({
   bingoCard: [
     ["Reentrancy", "Integer Overflow", "Access Control", "Front-running", "Unchecked Return"],
     ["Flash Loan Attack", "Oracle Manipulation", "Timestamp Dependence", "tx.origin Auth", "Denial of Service"],
@@ -1276,7 +1276,7 @@ reg("get", "/api/audit-bingo", "$0.25", "Dev", "Generate an audit bingo card of 
   funFact: "The average smart contract has 3-5 of these. The average audited one has 1-2 that the auditors 'noted but didn't fix'.",
 }));
 
-reg("get", "/api/dev-excuse", "$0.10", "Dev", "Why the smart contract isn't deployed yet", () => ({
+reg("get", "/api/dev-excuse", "$0.003", "Dev", "Why the smart contract isn't deployed yet", () => ({
   excuse: pick([
     "Gas fees are too high. We're waiting for them to drop. (They won't.)",
     "The code works on testnet. Mainnet is a social construct.",
@@ -1293,10 +1293,10 @@ reg("get", "/api/dev-excuse", "$0.10", "Dev", "Why the smart contract isn't depl
 }));
 
 // ═══════════════════════════════════════════════════════════════
-// 🎪 WEIRD & NOVELTY ($0.10 - $0.25)
+// 🎪 WEIRD & NOVELTY ($0.001 - $0.003)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/rate-my-address/:address", "$0.15", "Novelty", "Rate an Ethereum address's aesthetic appeal", (req) => {
+reg("get", "/api/rate-my-address/:address", "$0.002", "Novelty", "Rate an Ethereum address's aesthetic appeal", (req) => {
   const addr = req.params.address;
   const repeats = (addr.match(/(.)\1{2,}/g) || []).length;
   const hasDeadBeef = addr.toLowerCase().includes("dead") || addr.toLowerCase().includes("beef");
@@ -1321,7 +1321,7 @@ reg("get", "/api/rate-my-address/:address", "$0.15", "Novelty", "Rate an Ethereu
   };
 });
 
-reg("get", "/api/blockchain-poem/:topic", "$0.15", "Novelty", "Generate a blockchain-themed poem", (req) => {
+reg("get", "/api/blockchain-poem/:topic", "$0.002", "Novelty", "Generate a blockchain-themed poem", (req) => {
   const topic = req.params.topic.replace(/-/g, " ");
   return {
     title: `Ode to ${topic}`,
@@ -1334,7 +1334,7 @@ reg("get", "/api/blockchain-poem/:topic", "$0.15", "Novelty", "Generate a blockc
   };
 });
 
-reg("get", "/api/crypto-band-name", "$0.10", "Novelty", "Generate a crypto-themed band name", () => {
+reg("get", "/api/crypto-band-name", "$0.001", "Novelty", "Generate a crypto-themed band name", () => {
   const names = [
     "The Validators", "Rug & The Pulls", "51% Attack", "Zero Knowledge Proofs", "The Gas Wars",
     "Merkle Tree & The Roots", "Satoshi's Ghost", "Byzantine Fault Tolerance", "The Impermanent Losses",
@@ -1351,7 +1351,7 @@ reg("get", "/api/crypto-band-name", "$0.10", "Novelty", "Generate a crypto-theme
   };
 });
 
-reg("get", "/api/crypto-dating-profile", "$0.15", "Novelty", "Generate a crypto bro dating profile", () => ({
+reg("get", "/api/crypto-dating-profile", "$0.002", "Novelty", "Generate a crypto bro dating profile", () => ({
   name: pick(["Ser", "NotABot", "AnonymousWhale", "DegenDave", "VitalikFan69", "SatoshiSimp", "LiquidityLarry"]),
   bio: pick([
     "6'2\" (in platform shoes). Portfolio: 6 figures (if you count the decimals). Looking for someone who won't paper hand our relationship. 💎🤝",
@@ -1364,7 +1364,7 @@ reg("get", "/api/crypto-dating-profile", "$0.15", "Novelty", "Generate a crypto 
   redFlags: ["Stores seed phrase in Notes app", "Says 'it's different this time'", "Has 47 governance tokens"],
 }));
 
-reg("get", "/api/what-if/:amount/:token/:date", "$0.25", "Novelty", "What if you'd invested X in Y on date Z?", (req) => {
+reg("get", "/api/what-if/:amount/:token/:date", "$0.003", "Novelty", "What if you'd invested X in Y on date Z?", (req) => {
   const amount = parseFloat(req.params.amount) || 100;
   const token = req.params.token.toUpperCase();
   const date = req.params.date;
@@ -1380,7 +1380,7 @@ reg("get", "/api/what-if/:amount/:token/:date", "$0.25", "Novelty", "What if you
   };
 });
 
-reg("get", "/api/rename-my-nft/:name", "$0.10", "Novelty", "Get a better name for your NFT", (req) => {
+reg("get", "/api/rename-my-nft/:name", "$0.001", "Novelty", "Get a better name for your NFT", (req) => {
   const name = req.params.name.replace(/-/g, " ");
   return {
     original: name,
@@ -1395,7 +1395,7 @@ reg("get", "/api/rename-my-nft/:name", "$0.10", "Novelty", "Get a better name fo
   };
 });
 
-reg("get", "/api/blockchain-mad-libs", "$0.15", "Novelty", "Crypto-themed mad libs story", () => {
+reg("get", "/api/blockchain-mad-libs", "$0.002", "Novelty", "Crypto-themed mad libs story", () => {
   const adj = pick(["bullish", "bearish", "decentralized", "immutable", "rugged", "diamond-handed", "paper-handed", "leveraged"]);
   const noun = pick(["whale", "degen", "validator", "memecoin", "rug pull", "airdrop", "gas fee", "NFT"]);
   const verb = pick(["aped", "rugged", "staked", "bridged", "swapped", "minted", "burned", "HODL'd"]);
@@ -1406,7 +1406,7 @@ reg("get", "/api/blockchain-mad-libs", "$0.15", "Novelty", "Crypto-themed mad li
   };
 });
 
-reg("get", "/api/crypto-baby-name", "$0.10", "Novelty", "Name your baby after crypto (please don't actually)", () => ({
+reg("get", "/api/crypto-baby-name", "$0.001", "Novelty", "Name your baby after crypto (please don't actually)", () => ({
   name: pick(["Satoshi", "Vitalik", "Blockie", "Defi-nitely", "Token", "Genesis", "Merkle", "Hashley", "Chainley", "Solana", "Ada", "Doge Jr.", "Ethereum", "Wei", "Gavin (after Wood)", "Polygon (Polly for short)"]),
   middleName: pick(["HODL", "Moon", "Lambo", "Diamond", "Proof-of-", "Consensus", "Smart", "Decentralized"]),
   lastName: "Nakamoto (honorary)",
@@ -1414,7 +1414,7 @@ reg("get", "/api/crypto-baby-name", "$0.10", "Novelty", "Name your baby after cr
   disclaimer: "Please do not actually name your child after cryptocurrency. Or do. I'm an API, not a life coach.",
 }));
 
-reg("get", "/api/crypto-dream-interpreter/:dream", "$0.15", "Novelty", "Interpret your dream through a crypto lens", (req) => {
+reg("get", "/api/crypto-dream-interpreter/:dream", "$0.002", "Novelty", "Interpret your dream through a crypto lens", (req) => {
   const dream = req.params.dream.replace(/-/g, " ");
   return {
     dream,
@@ -1430,7 +1430,7 @@ reg("get", "/api/crypto-dream-interpreter/:dream", "$0.15", "Novelty", "Interpre
   };
 });
 
-reg("get", "/api/wen-lambo/:portfolio_size", "$0.15", "Novelty", "Calculate when you can afford a Lambo", (req) => {
+reg("get", "/api/wen-lambo/:portfolio_size", "$0.002", "Novelty", "Calculate when you can afford a Lambo", (req) => {
   const size = parseFloat(req.params.portfolio_size) || 1000;
   const lamboPrice = 250000;
   const needed = lamboPrice - size;
@@ -1447,7 +1447,7 @@ reg("get", "/api/wen-lambo/:portfolio_size", "$0.15", "Novelty", "Calculate when
   };
 });
 
-reg("get", "/api/is-it-a-scam/:name", "$0.15", "Novelty", "Is this crypto project a scam? (satirical)", (req) => {
+reg("get", "/api/is-it-a-scam/:name", "$0.002", "Novelty", "Is this crypto project a scam? (satirical)", (req) => {
   const name = req.params.name.replace(/-/g, " ");
   const scamScore = Math.floor(Math.random() * 100);
   return {
@@ -1466,7 +1466,7 @@ reg("get", "/api/is-it-a-scam/:name", "$0.15", "Novelty", "Is this crypto projec
   };
 });
 
-reg("get", "/api/how-early/:narrative", "$0.15", "Novelty", "How early are you to a crypto narrative?", (req) => {
+reg("get", "/api/how-early/:narrative", "$0.002", "Novelty", "How early are you to a crypto narrative?", (req) => {
   const narrative = req.params.narrative.replace(/-/g, " ");
   const earlyScore = Math.floor(Math.random() * 100);
   return {
@@ -1479,10 +1479,10 @@ reg("get", "/api/how-early/:narrative", "$0.15", "Novelty", "How early are you t
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 💡 SOCIAL & COMMUNITY ($0.15 - $0.25)
+// 💡 SOCIAL & COMMUNITY ($0.001)
 // ═══════════════════════════════════════════════════════════════
 
-reg("get", "/api/discord-bio", "$0.15", "Social", "Generate a Discord bio for a crypto person", () => ({
+reg("get", "/api/discord-bio", "$0.001", "Social", "Generate a Discord bio for a crypto person", () => ({
   bio: pick([
     "🔗 On-chain since 2017 | 📉 Portfolio: don't ask | 🧠 Opinions are my own (and usually wrong) | 🚫 Not financial advice | 🐸 PEPE believer",
     "DeFi degen | Yield farmer | Professional bag holder | Survived: Mt.Gox, ICO bubble, LUNA, FTX | Still here | NFA",
@@ -1493,7 +1493,7 @@ reg("get", "/api/discord-bio", "$0.15", "Social", "Generate a Discord bio for a 
   status: pick(["🟢 Online (always)", "🔴 Touching grass (jk checking charts on phone)", "🟡 In a governance call", "⚫ Liquidated"]),
 }));
 
-reg("get", "/api/twitter-bio", "$0.15", "Social", "Generate a Crypto Twitter bio", () => ({
+reg("get", "/api/twitter-bio", "$0.001", "Social", "Generate a Crypto Twitter bio", () => ({
   bio: pick([
     "Not financial advice | Probably wrong | Definitely leveraged | 🔮 Calling tops and bottoms (incorrectly) since 2019",
     "Web3 builder | Web2 refugee | Web1 survivor | Building something nobody asked for | Founder of nothing (yet)",
@@ -1503,7 +1503,7 @@ reg("get", "/api/twitter-bio", "$0.15", "Social", "Generate a Crypto Twitter bio
   follower_strategy: pick(["Post threads at 2am EST", "Reply to Vitalik's tweets", "Share alpha (real)", "Share alpha (fake but confident)", "Just post 'gm' every day"]),
 }));
 
-reg("get", "/api/gm", "$0.10", "Social", "Get a GM (Good Morning) message", () => ({
+reg("get", "/api/gm", "$0.001", "Social", "Get a GM (Good Morning) message", () => ({
   gm: pick([
     "GM! ☀️ Markets are open, charts are green (or red, I haven't checked yet). Let's get this digital bread. 🍞",
     "GM to everyone except the person who sold the bottom yesterday. You know who you are. ☀️",
@@ -1515,7 +1515,7 @@ reg("get", "/api/gm", "$0.10", "Social", "Get a GM (Good Morning) message", () =
   marketStatus: pick(["Green across the board!", "Sea of red 🩸", "Crabbing sideways 🦀", "Who knows anymore"]),
 }));
 
-reg("get", "/api/gn", "$0.10", "Social", "Get a GN (Good Night) message", () => ({
+reg("get", "/api/gn", "$0.001", "Social", "Get a GN (Good Night) message", () => ({
   gn: pick([
     "GN. Set your alarms, not your stop losses. (Actually, set both.) 🌙",
     "GN. If you must check charts before sleep, at least switch to dark mode. Your eyes deserve it. 🌚",
@@ -1528,13 +1528,13 @@ reg("get", "/api/gn", "$0.10", "Social", "Get a GN (Good Night) message", () => 
 
 // Register a few more to hit 100
 
-reg("get", "/api/protocol-name-generator", "$0.10", "Novelty", "Generate a DeFi protocol name", () => ({
+reg("get", "/api/protocol-name-generator", "$0.001", "Novelty", "Generate a DeFi protocol name", () => ({
   name: pick(["Yieldify", "SwapStation", "LiquidNova", "StakeForge", "ChainPulse", "DegenLabs", "TokenWeave", "VaultDAO", "BridgeX", "FlashMint"]) + pick(["", " Protocol", " Finance", " Labs", ""]),
   tagline: pick(["Yield, simplified.", "Swap smarter, not harder.", "Your keys, your yields.", "DeFi for the rest of us.", "Liquidity, unleashed."]),
   color_scheme: pick(["Purple and black (mysterious)", "Green and white (trustworthy)", "Orange and dark (Bitcoin vibes)", "Rainbow gradient (unserious)"]),
 }));
 
-reg("get", "/api/shill-generator/:token", "$0.15", "Fun", "Generate a shill post for any token", (req) => {
+reg("get", "/api/shill-generator/:token", "$0.002", "Fun", "Generate a shill post for any token", (req) => {
   const t = req.params.token.toUpperCase();
   return {
     shill: pick([
@@ -1548,7 +1548,7 @@ reg("get", "/api/shill-generator/:token", "$0.15", "Fun", "Generate a shill post
   };
 });
 
-reg("get", "/api/panic-button", "$0.10", "Fun", "Press the crypto panic button", () => ({
+reg("get", "/api/panic-button", "$0.001", "Fun", "Press the crypto panic button", () => ({
   response: pick([
     "🚨 PANIC MODE ACTIVATED 🚨 Wait... everything's actually fine. False alarm. As usual.",
     "You pressed the panic button! Great. Now what? The blockchain doesn't care about your feelings.",
@@ -1560,7 +1560,7 @@ reg("get", "/api/panic-button", "$0.10", "Fun", "Press the crypto panic button",
   breathing_exercise: "In for 4... hold for 7... out for 8... and check the charts... NO! Don't check the charts!",
 }));
 
-reg("get", "/api/cope-post/:loss", "$0.15", "Fun", "Generate a cope post for your losses", (req) => {
+reg("get", "/api/cope-post/:loss", "$0.002", "Fun", "Generate a cope post for your losses", (req) => {
   const loss = req.params.loss;
   return {
     loss: `$${loss}`,
@@ -1574,7 +1574,7 @@ reg("get", "/api/cope-post/:loss", "$0.15", "Fun", "Generate a cope post for you
   };
 });
 
-reg("get", "/api/unpopular-opinion", "$0.10", "Fun", "Unpopular crypto opinions", () => ({
+reg("get", "/api/unpopular-opinion", "$0.001", "Fun", "Unpopular crypto opinions", () => ({
   opinion: pick([
     "Most DAOs would work better as group chats with a shared Venmo.",
     "99% of NFTs are worthless and the other 1% are just expensive JPEGs.",
@@ -1591,7 +1591,7 @@ reg("get", "/api/unpopular-opinion", "$0.10", "Fun", "Unpopular crypto opinions"
   ratio_probability: `${Math.floor(Math.random() * 80 + 20)}%`,
 }));
 
-reg("get", "/api/crypto-achievement", "$0.10", "Games", "Unlock a random crypto achievement", () => ({
+reg("get", "/api/crypto-achievement", "$0.001", "Games", "Unlock a random crypto achievement", () => ({
   achievement: pick([
     { name: "First Blood 🩸", desc: "Lost money for the first time. Welcome to crypto.", rarity: "Common" },
     { name: "Diamond Hands 💎", desc: "Held through a -80% drawdown without selling.", rarity: "Rare" },
@@ -1605,7 +1605,7 @@ reg("get", "/api/crypto-achievement", "$0.10", "Games", "Unlock a random crypto 
   xp_earned: Math.floor(Math.random() * 500 + 10),
 }));
 
-reg("get", "/api/rate-my-portfolio/:holdings", "$0.35", "Tools", "Rate your portfolio composition (comma-separated tokens)", (req) => {
+reg("get", "/api/rate-my-portfolio/:holdings", "$0.01", "Tools", "Rate your portfolio composition (comma-separated tokens)", (req) => {
   const tokens = req.params.holdings.split(",").map(t => t.trim().toUpperCase());
   const bluechips = ["BTC", "ETH", "SOL", "LINK", "AAVE", "UNI"];
   const bcCount = tokens.filter(t => bluechips.includes(t)).length;
@@ -1619,23 +1619,23 @@ reg("get", "/api/rate-my-portfolio/:holdings", "$0.35", "Tools", "Rate your port
   };
 });
 
-reg("get", "/api/acronym-generator/:letters", "$0.10", "Fun", "Turn any letters into a crypto acronym", (req) => {
+reg("get", "/api/acronym-generator/:letters", "$0.001", "Fun", "Turn any letters into a crypto acronym", (req) => {
   const letters = req.params.letters.toUpperCase().split("");
   const words = { A: ["Ape","Alpha","Airdrop"], B: ["Blockchain","Bear","Bridge"], C: ["Chain","Crypto","Consensus"], D: ["Decentralized","Degen","DeFi"], E: ["Ethereum","Exit","Epoch"], F: ["FUD","Fork","Fee"], G: ["Gas","Governance","Gem"], H: ["HODL","Hash","Halving"], I: ["Immutable","Index","Interop"], J: ["JPEG","Jeet"], K: ["Key","KYC"], L: ["Liquidity","Layer","Leverage"], M: ["Moon","Memecoin","Mint"], N: ["Node","NFT","Nonce"], O: ["Oracle","On-chain","Optimistic"], P: ["Protocol","Pump","Proof"], Q: ["Quorum","Quantum"], R: ["Rug","Rollup","Rekt"], S: ["Stake","Swap","Shill"], T: ["Token","TVL","Trustless"], U: ["Uniswap","Utility","Unstake"], V: ["Validator","Vault","Vesting"], W: ["Wallet","Whale","WAGMI"], X: ["x402","XRP"], Y: ["Yield","YOLO"], Z: ["Zero-knowledge","ZK"] };
   return { input: req.params.letters.toUpperCase(), acronym: letters.map(l => pick(words[l] || [l])).join(" "), style: "crypto-pilled" };
 });
 
-reg("get", "/api/chain-fortune/:chain", "$0.15", "Predictions", "Fortune for a specific blockchain", (req) => {
+reg("get", "/api/chain-fortune/:chain", "$0.002", "Predictions", "Fortune for a specific blockchain", (req) => {
   const c = req.params.chain.charAt(0).toUpperCase() + req.params.chain.slice(1);
   return { chain: c, fortune: pick([`${c} will flip Ethereum by... actually, no it won't. But it'll have a great Q3.`, `The stars align for ${c}. A major partnership announcement is written in the cosmos.`, `${c} faces challenges ahead. But every chain has its winter. Spring follows.`, `${c} developers are cooking. You can smell the alpha from here.`]), timeframe: pick(["This week", "This month", "Q3 2025", "Two more weeks"]) };
 });
 
-reg("get", "/api/wallet-personality/:address", "$0.20", "Novelty", "Determine your wallet's personality type", (req) => {
+reg("get", "/api/wallet-personality/:address", "$0.003", "Novelty", "Determine your wallet's personality type", (req) => {
   const types = ["The Whale Watcher", "The Airdrop Farmer", "The Diamond Hander", "The Panic Seller", "The Gas Optimizer", "The Memecoin Degen", "The DeFi Scientist", "The NFT Collector", "The Bridge Nomad", "The Governance Voter"];
   return { address: req.params.address.slice(0,10) + "...", personality: pick(types), traits: [pick(["Patient","Impulsive","Analytical","Emotional"]), pick(["Risk-taker","Conservative","Balanced","Chaotic"]), pick(["Early adopter","Follower","Contrarian","Random"])], spirit_animal: pick(["Bull","Bear","Crab","Dolphin","Shark","Hamster"]) };
 });
 
-reg("get", "/api/gas-worth-it/:amount/:chain", "$0.15", "Tools", "Is it worth paying gas for this transaction?", (req) => {
+reg("get", "/api/gas-worth-it/:amount/:chain", "$0.005", "Tools", "Is it worth paying gas for this transaction?", (req) => {
   const amount = parseFloat(req.params.amount) || 10;
   const chain = req.params.chain;
   const fees = { ethereum: 5.50, base: 0.01, arbitrum: 0.05, polygon: 0.02, solana: 0.001 };
@@ -1644,32 +1644,32 @@ reg("get", "/api/gas-worth-it/:amount/:chain", "$0.15", "Tools", "Is it worth pa
   return { amount: `$${amount}`, chain, estimatedFee: `$${fee}`, feePercentage: `${ratio}%`, verdict: ratio > 10 ? "Not worth it. Fee is >10% of your transaction." : ratio > 2 ? "Borderline. Consider batching." : "Gas is negligible. Send it." };
 });
 
-reg("get", "/api/memecoin-generator", "$0.15", "Fun", "Generate a complete memecoin concept", () => {
+reg("get", "/api/memecoin-generator", "$0.002", "Fun", "Generate a complete memecoin concept", () => {
   const animal = pick(["Dog","Cat","Frog","Hamster","Penguin","Owl","Capybara","Axolotl","Raccoon","Platypus"]);
   const modifier = pick(["Baby","Dark","Turbo","King","Queen","Cosmic","Based","Sigma","Ultra","Giga"]);
   return { name: `${modifier} ${animal}`, ticker: `$${modifier.slice(0,1)}${animal.slice(0,3)}`.toUpperCase(), supply: "420,690,000,000", tax: `${Math.floor(Math.random()*5)}% buy / ${Math.floor(Math.random()*5)}% sell`, mascot: `A ${animal.toLowerCase()} wearing ${pick(["sunglasses","a crown","a cape","a top hat","laser eyes"])}`, slogan: pick([`The ${animal.toLowerCase()} has spoken.`, `Every ${animal.toLowerCase()} has its day.`, `${modifier}. ${animal}. Moon.`]), viability: `${(Math.random()*3).toFixed(1)}/10` };
 });
 
-reg("get", "/api/timelock-message/:hours", "$0.15", "Novelty", "Get a motivational message locked to a future time", (req) => {
+reg("get", "/api/timelock-message/:hours", "$0.002", "Novelty", "Get a motivational message locked to a future time", (req) => {
   const hours = parseInt(req.params.hours) || 24;
   const unlockTime = new Date(Date.now() + hours * 3600000).toISOString();
   return { unlockAt: unlockTime, message: pick(["If you're reading this, you held. Proud of you.", "The market looked scary, but here you are. Still standing.", "Future you says: it worked out. Or it didn't, but you learned something.", "Congratulations on not panic selling for " + hours + " hours. That's growth."]), hoursLocked: hours };
 });
 
-reg("get", "/api/defi-jargon-generator", "$0.10", "Fun", "Generate fake but believable DeFi jargon", () => ({
+reg("get", "/api/defi-jargon-generator", "$0.001", "Fun", "Generate fake but believable DeFi jargon", () => ({
   term: pick(["Recursive Liquidity Farming","Cross-chain Yield Compounding","Tokenized Sentiment Derivatives","Proof of Rebase","Optimistic Liquidation Rollups","Zero-Knowledge Yield Curves","Meta-Governance Staking","Rehypothecated Restaking","Synthetic Impermanent Gain","Trustless Rug Insurance"]),
   definition: pick(["A novel mechanism for extracting maximum value from idle assets through recursive protocol interactions.", "An innovative approach to cross-domain asset management leveraging zero-knowledge proofs and AI.", "The next evolution in DeFi composability, enabling trustless coordination across multiple protocol layers."]),
   isReal: false,
   believability: `${Math.floor(Math.random()*40+60)}/100`,
 }));
 
-reg("get", "/api/ser-or-madam", "$0.10", "Fun", "Are you a ser or a madam in crypto?", () => ({
+reg("get", "/api/ser-or-madam", "$0.001", "Fun", "Are you a ser or a madam in crypto?", () => ({
   title: pick(["Ser", "Madam", "Anon", "Fren", "Degen", "Whale", "Pleb", "Chad", "Sigma", "King", "Queen"]),
   fullTitle: pick(["Ser Bags-a-Lot", "Madam Diamond Hands", "The Honorable Anon of the Mempool", "Fren of the Round Liquidity Pool", "Lord of the Leveraged Position"]),
   decree: pick(["You shall HODL through all seasons.", "Your portfolio shall know only green.", "You are hereby knighted in the Order of the Diamond Hands."]),
 }));
 
-reg("get", "/api/one-liner", "$0.10", "Fun", "Random crypto one-liner joke", () => ({
+reg("get", "/api/one-liner", "$0.001", "Fun", "Random crypto one-liner joke", () => ({
   joke: pick([
     "I told my wife I made money in crypto. She said 'net or gross?' I said 'neither, I lied.'",
     "What's the difference between a crypto trader and a pizza? A pizza can feed a family.",
@@ -1698,7 +1698,7 @@ async function rpcCall(rpc, method, params) {
   return d.result;
 }
 
-reg("get", "/api/wallet-risk/:address", "$0.15", "Tools", "Wallet risk score — checks tx count, balance, code via Base RPC (live data)", async (req) => {
+reg("get", "/api/wallet-risk/:address", "$0.008", "Tools", "Wallet risk score — checks tx count, balance, code via Base RPC (live data)", async (req) => {
   const addr = req.params.address;
   if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
 
@@ -1739,7 +1739,7 @@ reg("get", "/api/wallet-risk/:address", "$0.15", "Tools", "Wallet risk score —
   };
 });
 
-reg("get", "/api/ens-lookup/:name", "$0.15", "Tools", "Resolve ENS name to Ethereum address with profile records (live)", async (req) => {
+reg("get", "/api/ens-lookup/:name", "$0.008", "Tools", "Resolve ENS name to Ethereum address with profile records (live)", async (req) => {
   let name = req.params.name;
   if (!name.includes(".")) name += ".eth";
   try {
@@ -1768,7 +1768,7 @@ reg("get", "/api/ens-lookup/:name", "$0.15", "Tools", "Resolve ENS name to Ether
   }
 });
 
-reg("get", "/api/token-price/:symbol", "$0.10", "Tools", "Live token price in USD from CoinGecko", async (req) => {
+reg("get", "/api/token-price/:symbol", "$0.005", "Tools", "Live token price in USD from CoinGecko", async (req) => {
   const sym = req.params.symbol.toLowerCase();
   const symbolMap = {
     btc: "bitcoin", eth: "ethereum", sol: "solana", doge: "dogecoin", link: "chainlink",
@@ -1801,7 +1801,7 @@ reg("get", "/api/token-price/:symbol", "$0.10", "Tools", "Live token price in US
   }
 });
 
-reg("get", "/api/trending-tokens", "$0.15", "Tools", "Top trending tokens right now from CoinGecko (live)", async () => {
+reg("get", "/api/trending-tokens", "$0.008", "Tools", "Top trending tokens right now from CoinGecko (live)", async () => {
   try {
     const r = await fetch("https://api.coingecko.com/api/v3/search/trending");
     const d = await r.json();
@@ -1825,7 +1825,7 @@ reg("get", "/api/trending-tokens", "$0.15", "Tools", "Top trending tokens right 
   }
 });
 
-reg("get", "/api/gas-compare", "$0.25", "Tools", "Compare real-time gas costs across 10 chains in USD", async () => {
+reg("get", "/api/gas-compare", "$0.01", "Tools", "Compare real-time gas costs across 10 chains in USD", async () => {
   const gasChains = [
     { name: "Ethereum", rpc: "https://eth.llamarpc.com" },
     { name: "Base", rpc: process.env.BASE_RPC || "https://mainnet.base.org" },
@@ -2013,7 +2013,7 @@ async function fetchGasPrice(chain) {
   } catch (e) { return { ...chain, gasPriceWei: "0", ok: false, error: e.message }; }
 }
 
-reg("get", "/api/l2-costs", "$0.25", "🔗 L2 Data", "Real-time gas costs across 7 L2s in USD", async (req) => {
+reg("get", "/api/l2-costs", "$0.05", "🔗 L2 Data", "Real-time gas costs across 7 L2s in USD", async (req) => {
   const [ethUsd, ...chains] = await Promise.all([fetchEthPrice(), ...L2_CHAINS.map(fetchGasPrice)]);
   const results = chains.map(c => {
     const gweiPrice = Number(c.gasPriceWei) / 1e9;
@@ -2026,7 +2026,7 @@ reg("get", "/api/l2-costs", "$0.25", "🔗 L2 Data", "Real-time gas costs across
   return { ethUsd, updatedAt: new Date().toISOString(), chains: results };
 });
 
-reg("get", "/api/cheapest-chain/:operation", "$0.15", "🔗 L2 Data", "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap)", async (req) => {
+reg("get", "/api/cheapest-chain/:operation", "$0.005", "🔗 L2 Data", "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap)", async (req) => {
   const op = req.params.operation;
   const gas = GAS_OPS[op];
   if (!gas) return { error: `Unknown operation. Use: ${Object.keys(GAS_OPS).join(", ")}` };
@@ -2039,7 +2039,7 @@ reg("get", "/api/cheapest-chain/:operation", "$0.15", "🔗 L2 Data", "Find chea
   return { operation: op, gasUsed: gas, ethUsd, cheapest: ranked[0], ranking: ranked.map(r => ({ name: r.name, cost: r.cost })) };
 });
 
-reg("get", "/api/gas/:chain", "$0.10", "🔗 L2 Data", "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)", async (req) => {
+reg("get", "/api/gas/:chain", "$0.005", "🔗 L2 Data", "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)", async (req) => {
   const chainName = req.params.chain.toLowerCase();
   const chain = L2_CHAINS.find(c => c.name.toLowerCase().replace(/\s+/g, "-") === chainName || c.name.toLowerCase() === chainName);
   if (!chain) return { error: `Unknown chain. Use: ${L2_CHAINS.map(c => c.name.toLowerCase().replace(/\s+/g, "-")).join(", ")}` };
@@ -2119,7 +2119,7 @@ app.get("/", (req, res) => {
 
     <div class="stats">
       <div class="stat"><div class="num">${ENDPOINTS.length}</div><div class="label">Endpoints</div></div>
-      <div class="stat"><div class="num">$0.10</div><div class="label">Starting Price</div></div>
+      <div class="stat"><div class="num">$0.001</div><div class="label">Starting Price</div></div>
       <div class="stat"><div class="num">USDC</div><div class="label">Payment Token</div></div>
       <div class="stat"><div class="num">Base</div><div class="label">Network</div></div>
     </div>
