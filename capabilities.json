@@ -1,0 +1,866 @@
+{
+  "service": {
+    "name": "httpay.xyz",
+    "url": "https://httpay.xyz",
+    "agentId": "ERC-8004 #18032",
+    "protocol": "x402",
+    "version": "1.0.0"
+  },
+  "network": {
+    "chain": "Base",
+    "chainId": 8453,
+    "settlement": "USDC",
+    "payToAddress": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359"
+  },
+  "summary": {
+    "totalEndpoints": 121,
+    "categories": 10,
+    "priceRange": {
+      "min": "$0.001",
+      "max": "$0.05"
+    },
+    "freeEndpoints": 2
+  },
+  "discovery": {
+    "bazaar": "https://httpay.xyz/.well-known/x402-bazaar.json",
+    "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json",
+    "mcp": "mcp-server.js"
+  },
+  "differentiators": [
+    "Demo mode (2 free endpoints)",
+    "Proprietary x402 ecosystem data",
+    "MCP server for AI agents",
+    "ERC-8004 registered on Base",
+    "Live data from CoinGecko, DeFiLlama, Basescan, Base RPC"
+  ],
+  "integrationMethods": [
+    "HTTP (x402-axios, x402-fetch)",
+    "MCP (Model Context Protocol)",
+    "Bazaar discovery (.well-known)",
+    "Agent-to-agent (ERC-8004)"
+  ],
+  "rateLimits": {
+    "requestsPerWindow": 100,
+    "windowMinutes": 15
+  },
+  "categories": {
+    "Fun": {
+      "count": 34,
+      "priceRange": {
+        "min": "$0.001",
+        "max": "$0.005"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/fortune",
+          "price": "$0.001",
+          "description": "Crypto fortune cookie"
+        },
+        {
+          "method": "GET",
+          "path": "/api/pickup-line",
+          "price": "$0.001",
+          "description": "Crypto/web3 themed pickup lines"
+        },
+        {
+          "method": "GET",
+          "path": "/api/roast",
+          "price": "$0.001",
+          "description": "Get roasted by the blockchain (no wallet needed)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/roast-my-wallet/:address",
+          "price": "$0.002",
+          "description": "Roast someone's on-chain activity"
+        },
+        {
+          "method": "GET",
+          "path": "/api/explain-like-im-5/:topic",
+          "price": "$0.001",
+          "description": "ELI5 any crypto concept"
+        },
+        {
+          "method": "GET",
+          "path": "/api/rap-battle/:token1/:token2",
+          "price": "$0.003",
+          "description": "Rap battle between two tokens"
+        },
+        {
+          "method": "GET",
+          "path": "/api/horoscope/:sign",
+          "price": "$0.001",
+          "description": "Crypto-themed daily horoscope"
+        },
+        {
+          "method": "GET",
+          "path": "/api/name-my-token",
+          "price": "$0.001",
+          "description": "Generate creative token names"
+        },
+        {
+          "method": "GET",
+          "path": "/api/write-whitepaper/:idea",
+          "price": "$0.005",
+          "description": "Generate a parody whitepaper"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-excuse",
+          "price": "$0.001",
+          "description": "Excuse for why you lost money in crypto"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-haiku",
+          "price": "$0.001",
+          "description": "Generate a crypto-themed haiku"
+        },
+        {
+          "method": "GET",
+          "path": "/api/shower-thought",
+          "price": "$0.001",
+          "description": "Crypto shower thoughts"
+        },
+        {
+          "method": "GET",
+          "path": "/api/token-obituary/:token",
+          "price": "$0.002",
+          "description": "Write an obituary for a dead/dying token"
+        },
+        {
+          "method": "GET",
+          "path": "/api/wojak-moment",
+          "price": "$0.001",
+          "description": "Which Wojak are you today?"
+        },
+        {
+          "method": "GET",
+          "path": "/api/vc-pitch/:idea",
+          "price": "$0.005",
+          "description": "Generate a VC pitch for any dumb idea"
+        },
+        {
+          "method": "GET",
+          "path": "/api/exit-strategy",
+          "price": "$0.001",
+          "description": "Generate a random crypto exit strategy"
+        },
+        {
+          "method": "GET",
+          "path": "/api/fud-generator/:token",
+          "price": "$0.001",
+          "description": "Generate FUD about any token"
+        },
+        {
+          "method": "GET",
+          "path": "/api/apology-letter/:token",
+          "price": "$0.002",
+          "description": "Write an apology to a token you paper-handed"
+        },
+        {
+          "method": "GET",
+          "path": "/api/blockchain-pickup/:chain",
+          "price": "$0.001",
+          "description": "Pickup lines for specific blockchains"
+        },
+        {
+          "method": "GET",
+          "path": "/api/degen-name",
+          "price": "$0.001",
+          "description": "Generate your degen alter ego name"
+        },
+        {
+          "method": "GET",
+          "path": "/api/motivational-degen",
+          "price": "$0.001",
+          "description": "Motivational quotes for degens"
+        },
+        {
+          "method": "GET",
+          "path": "/api/conspiracy/:topic",
+          "price": "$0.002",
+          "description": "Crypto conspiracy theories"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-insult",
+          "price": "$0.001",
+          "description": "Get roasted by the blockchain"
+        },
+        {
+          "method": "GET",
+          "path": "/api/breakup-text/:token",
+          "price": "$0.002",
+          "description": "Write a breakup text to a token"
+        },
+        {
+          "method": "GET",
+          "path": "/api/tweet-generator/:topic",
+          "price": "$0.001",
+          "description": "Generate a crypto Twitter banger"
+        },
+        {
+          "method": "GET",
+          "path": "/api/shill-generator/:token",
+          "price": "$0.002",
+          "description": "Generate a shill post for any token"
+        },
+        {
+          "method": "GET",
+          "path": "/api/panic-button",
+          "price": "$0.001",
+          "description": "Press the crypto panic button"
+        },
+        {
+          "method": "GET",
+          "path": "/api/cope-post/:loss",
+          "price": "$0.002",
+          "description": "Generate a cope post for your losses"
+        },
+        {
+          "method": "GET",
+          "path": "/api/unpopular-opinion",
+          "price": "$0.001",
+          "description": "Unpopular crypto opinions"
+        },
+        {
+          "method": "GET",
+          "path": "/api/acronym-generator/:letters",
+          "price": "$0.001",
+          "description": "Turn any letters into a crypto acronym"
+        },
+        {
+          "method": "GET",
+          "path": "/api/memecoin-generator",
+          "price": "$0.002",
+          "description": "Generate a complete memecoin concept"
+        },
+        {
+          "method": "GET",
+          "path": "/api/defi-jargon-generator",
+          "price": "$0.001",
+          "description": "Generate fake but believable DeFi jargon"
+        },
+        {
+          "method": "GET",
+          "path": "/api/ser-or-madam",
+          "price": "$0.001",
+          "description": "Are you a ser or a madam in crypto?"
+        },
+        {
+          "method": "GET",
+          "path": "/api/one-liner",
+          "price": "$0.001",
+          "description": "Random crypto one-liner joke"
+        }
+      ]
+    },
+    "Tools": {
+      "count": 28,
+      "priceRange": {
+        "min": "$0.001",
+        "max": "$0.010"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/gas-oracle",
+          "price": "$0.005",
+          "description": "Current gas prices across chains (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/token-lookup/:symbol",
+          "price": "$0.005",
+          "description": "Token info and stats (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/ens-whois/:name",
+          "price": "$0.005",
+          "description": "ENS name availability and info"
+        },
+        {
+          "method": "GET",
+          "path": "/api/contract-explain/:address",
+          "price": "$0.01",
+          "description": "Explain what a contract does (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/tx-decode/:hash",
+          "price": "$0.008",
+          "description": "Decode and explain a transaction (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/portfolio-grade/:address",
+          "price": "$0.01",
+          "description": "Grade a wallet's portfolio (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/airdrop-check/:address",
+          "price": "$0.008",
+          "description": "Check potential airdrop eligibility (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/whale-alert",
+          "price": "$0.005",
+          "description": "Recent large transactions (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/wallet-age/:address",
+          "price": "$0.005",
+          "description": "Estimate wallet age and activity level"
+        },
+        {
+          "method": "GET",
+          "path": "/api/fee-calculator/:amount/:chain",
+          "price": "$0.005",
+          "description": "Calculate transaction fees for a transfer"
+        },
+        {
+          "method": "GET",
+          "path": "/api/impermanent-loss/:change",
+          "price": "$0.008",
+          "description": "Calculate impermanent loss for a given price change"
+        },
+        {
+          "method": "GET",
+          "path": "/api/unit-converter/:amount/:unit",
+          "price": "$0.005",
+          "description": "Convert between crypto units (wei, gwei, ETH, etc)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/address-checksum/:address",
+          "price": "$0.005",
+          "description": "Validate and checksum an Ethereum address"
+        },
+        {
+          "method": "GET",
+          "path": "/api/epoch-converter/:timestamp",
+          "price": "$0.005",
+          "description": "Convert between epoch and human-readable timestamps"
+        },
+        {
+          "method": "GET",
+          "path": "/api/hex-converter/:value",
+          "price": "$0.005",
+          "description": "Convert between hex, decimal, and other formats"
+        },
+        {
+          "method": "GET",
+          "path": "/api/rate-my-portfolio/:holdings",
+          "price": "$0.01",
+          "description": "Rate your portfolio composition (comma-separated tokens)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/gas-worth-it/:amount/:chain",
+          "price": "$0.005",
+          "description": "Is it worth paying gas for this transaction?"
+        },
+        {
+          "method": "GET",
+          "path": "/api/wallet-risk/:address",
+          "price": "$0.008",
+          "description": "Wallet risk score — checks tx count, balance, code via Base RPC (live data)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/ens-lookup/:name",
+          "price": "$0.008",
+          "description": "Resolve ENS name to Ethereum address with profile records (live)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/token-price/:symbol",
+          "price": "$0.005",
+          "description": "Live token price in USD from CoinGecko"
+        },
+        {
+          "method": "GET",
+          "path": "/api/trending-tokens",
+          "price": "$0.008",
+          "description": "Top trending tokens right now from CoinGecko (live)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/gas-compare",
+          "price": "$0.01",
+          "description": "Compare real-time gas costs across 10 chains in USD"
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-scrape",
+          "price": "$0.01",
+          "description": "Fetch and return readable content from any URL"
+        },
+        {
+          "method": "GET",
+          "path": "/api/news/crypto",
+          "price": "$0.005",
+          "description": "Latest crypto headlines from aggregated RSS feeds"
+        },
+        {
+          "method": "GET",
+          "path": "/api/contract-info/:address",
+          "price": "$0.01",
+          "description": "Get contract name, verified status, ABI summary from Basescan"
+        },
+        {
+          "method": "GET",
+          "path": "/api/weather",
+          "price": "$0.002",
+          "description": "Weather forecast for any location via Open-Meteo (lat/lon)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/translate",
+          "price": "$0.003",
+          "description": "Translate text between languages via LibreTranslate"
+        },
+        {
+          "method": "GET",
+          "path": "/api/dns/:domain",
+          "price": "$0.001",
+          "description": "DNS lookup — returns A, AAAA, MX, TXT records"
+        }
+      ]
+    },
+    "Analysis": {
+      "count": 14,
+      "priceRange": {
+        "min": "$0.010",
+        "max": "$0.050"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/market-mood",
+          "price": "$0.02",
+          "description": "Current crypto market sentiment analysis"
+        },
+        {
+          "method": "GET",
+          "path": "/api/alpha-report",
+          "price": "$0.05",
+          "description": "Daily alpha/opportunity report"
+        },
+        {
+          "method": "GET",
+          "path": "/api/compare/:token1/:token2",
+          "price": "$0.02",
+          "description": "Compare two tokens head-to-head"
+        },
+        {
+          "method": "GET",
+          "path": "/api/risk-score/:protocol",
+          "price": "$0.02",
+          "description": "DeFi protocol risk assessment"
+        },
+        {
+          "method": "GET",
+          "path": "/api/meme-potential/:token",
+          "price": "$0.02",
+          "description": "Rate a token's meme potential"
+        },
+        {
+          "method": "GET",
+          "path": "/api/yield-finder",
+          "price": "$0.02",
+          "description": "Find the best yield opportunities (simulated)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/narrative-tracker",
+          "price": "$0.02",
+          "description": "Track hot crypto narratives"
+        },
+        {
+          "method": "GET",
+          "path": "/api/portfolio-builder/:amount",
+          "price": "$0.05",
+          "description": "Build a portfolio for a given budget"
+        },
+        {
+          "method": "GET",
+          "path": "/api/chain-compare/:chain1/:chain2",
+          "price": "$0.02",
+          "description": "Compare two blockchains"
+        },
+        {
+          "method": "GET",
+          "path": "/api/defi-health-check",
+          "price": "$0.02",
+          "description": "Overall DeFi ecosystem health check"
+        },
+        {
+          "method": "GET",
+          "path": "/api/nft-roast/:collection",
+          "price": "$0.02",
+          "description": "Roast an NFT collection"
+        },
+        {
+          "method": "GET",
+          "path": "/api/twitter-sentiment",
+          "price": "$0.02",
+          "description": "Approximate Twitter/X sentiment for a query via web search"
+        },
+        {
+          "method": "GET",
+          "path": "/api/defi-yields",
+          "price": "$0.01",
+          "description": "Top DeFi yields across protocols on Base via DeFiLlama"
+        },
+        {
+          "method": "GET",
+          "path": "/api/x402-recent-txns",
+          "price": "$0.05",
+          "description": "Real-time x402 transaction monitor — fetches recent USDC transfers facilitated by known x402 facilitators on Base"
+        }
+      ]
+    },
+    "Games": {
+      "count": 9,
+      "priceRange": {
+        "min": "$0.001",
+        "max": "$0.003"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/coin-flip",
+          "price": "$0.001",
+          "description": "Flip a blockchain-verified* coin (*not actually verified)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/magic-8ball/:question",
+          "price": "$0.001",
+          "description": "Ask the crypto magic 8-ball"
+        },
+        {
+          "method": "GET",
+          "path": "/api/would-you-rather",
+          "price": "$0.001",
+          "description": "Crypto 'Would You Rather' scenarios"
+        },
+        {
+          "method": "GET",
+          "path": "/api/two-truths-one-lie",
+          "price": "$0.001",
+          "description": "Two truths and a lie about crypto"
+        },
+        {
+          "method": "GET",
+          "path": "/api/this-or-that",
+          "price": "$0.001",
+          "description": "Quick crypto this-or-that preference poll"
+        },
+        {
+          "method": "GET",
+          "path": "/api/rekt-leaderboard",
+          "price": "$0.003",
+          "description": "Hall of fame for biggest crypto disasters"
+        },
+        {
+          "method": "GET",
+          "path": "/api/degen-dice",
+          "price": "$0.001",
+          "description": "Roll the degen dice — what happens to your portfolio today?"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-trivia",
+          "price": "$0.001",
+          "description": "Random crypto trivia question"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-achievement",
+          "price": "$0.001",
+          "description": "Unlock a random crypto achievement"
+        }
+      ]
+    },
+    "Predictions": {
+      "count": 6,
+      "priceRange": {
+        "min": "$0.002",
+        "max": "$0.005"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/when-moon/:token",
+          "price": "$0.003",
+          "description": "Predict when a token will moon (not financial advice)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/vibe-check",
+          "price": "$0.002",
+          "description": "Get the current crypto vibe check"
+        },
+        {
+          "method": "GET",
+          "path": "/api/bottom-signal",
+          "price": "$0.003",
+          "description": "Check if we've hit the bottom"
+        },
+        {
+          "method": "GET",
+          "path": "/api/top-signal",
+          "price": "$0.003",
+          "description": "Check if we've hit the top"
+        },
+        {
+          "method": "GET",
+          "path": "/api/zodiac-portfolio/:sign",
+          "price": "$0.005",
+          "description": "Portfolio allocation based on your zodiac sign"
+        },
+        {
+          "method": "GET",
+          "path": "/api/chain-fortune/:chain",
+          "price": "$0.002",
+          "description": "Fortune for a specific blockchain"
+        }
+      ]
+    },
+    "Dev": {
+      "count": 5,
+      "priceRange": {
+        "min": "$0.003",
+        "max": "$0.005"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/solidity-roast/:code",
+          "price": "$0.005",
+          "description": "Roast a Solidity function name"
+        },
+        {
+          "method": "GET",
+          "path": "/api/smart-contract-idea",
+          "price": "$0.005",
+          "description": "Generate a random smart contract idea"
+        },
+        {
+          "method": "GET",
+          "path": "/api/gas-golfing-tip",
+          "price": "$0.005",
+          "description": "Random Solidity gas optimization tip"
+        },
+        {
+          "method": "GET",
+          "path": "/api/audit-bingo",
+          "price": "$0.005",
+          "description": "Generate an audit bingo card of common vulnerabilities"
+        },
+        {
+          "method": "GET",
+          "path": "/api/dev-excuse",
+          "price": "$0.003",
+          "description": "Why the smart contract isn't deployed yet"
+        }
+      ]
+    },
+    "Novelty": {
+      "count": 15,
+      "priceRange": {
+        "min": "$0.001",
+        "max": "$0.003"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/rate-my-address/:address",
+          "price": "$0.002",
+          "description": "Rate an Ethereum address's aesthetic appeal"
+        },
+        {
+          "method": "GET",
+          "path": "/api/blockchain-poem/:topic",
+          "price": "$0.002",
+          "description": "Generate a blockchain-themed poem"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-band-name",
+          "price": "$0.001",
+          "description": "Generate a crypto-themed band name"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-dating-profile",
+          "price": "$0.002",
+          "description": "Generate a crypto bro dating profile"
+        },
+        {
+          "method": "GET",
+          "path": "/api/what-if/:amount/:token/:date",
+          "price": "$0.003",
+          "description": "What if you'd invested X in Y on date Z?"
+        },
+        {
+          "method": "GET",
+          "path": "/api/rename-my-nft/:name",
+          "price": "$0.001",
+          "description": "Get a better name for your NFT"
+        },
+        {
+          "method": "GET",
+          "path": "/api/blockchain-mad-libs",
+          "price": "$0.002",
+          "description": "Crypto-themed mad libs story"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-baby-name",
+          "price": "$0.001",
+          "description": "Name your baby after crypto (please don't actually)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/crypto-dream-interpreter/:dream",
+          "price": "$0.002",
+          "description": "Interpret your dream through a crypto lens"
+        },
+        {
+          "method": "GET",
+          "path": "/api/wen-lambo/:portfolio_size",
+          "price": "$0.002",
+          "description": "Calculate when you can afford a Lambo"
+        },
+        {
+          "method": "GET",
+          "path": "/api/is-it-a-scam/:name",
+          "price": "$0.002",
+          "description": "Is this crypto project a scam? (satirical)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/how-early/:narrative",
+          "price": "$0.002",
+          "description": "How early are you to a crypto narrative?"
+        },
+        {
+          "method": "GET",
+          "path": "/api/protocol-name-generator",
+          "price": "$0.001",
+          "description": "Generate a DeFi protocol name"
+        },
+        {
+          "method": "GET",
+          "path": "/api/wallet-personality/:address",
+          "price": "$0.003",
+          "description": "Determine your wallet's personality type"
+        },
+        {
+          "method": "GET",
+          "path": "/api/timelock-message/:hours",
+          "price": "$0.002",
+          "description": "Get a motivational message locked to a future time"
+        }
+      ]
+    },
+    "Social": {
+      "count": 4,
+      "priceRange": {
+        "min": "$0.001",
+        "max": "$0.001"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/discord-bio",
+          "price": "$0.001",
+          "description": "Generate a Discord bio for a crypto person"
+        },
+        {
+          "method": "GET",
+          "path": "/api/twitter-bio",
+          "price": "$0.001",
+          "description": "Generate a Crypto Twitter bio"
+        },
+        {
+          "method": "GET",
+          "path": "/api/gm",
+          "price": "$0.001",
+          "description": "Get a GM (Good Morning) message"
+        },
+        {
+          "method": "GET",
+          "path": "/api/gn",
+          "price": "$0.001",
+          "description": "Get a GN (Good Night) message"
+        }
+      ]
+    },
+    "🏆 Proprietary": {
+      "count": 3,
+      "priceRange": {
+        "min": "$0.010",
+        "max": "$0.050"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/x402-stats",
+          "price": "$0.05",
+          "description": "Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz."
+        },
+        {
+          "method": "GET",
+          "path": "/api/x402-services",
+          "price": "$0.01",
+          "description": "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz."
+        },
+        {
+          "method": "GET",
+          "path": "/api/erc8004-lookup/:agentId",
+          "price": "$0.01",
+          "description": "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data."
+        }
+      ]
+    },
+    "🔗 L2 Data": {
+      "count": 3,
+      "priceRange": {
+        "min": "$0.005",
+        "max": "$0.050"
+      },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/l2-costs",
+          "price": "$0.05",
+          "description": "Real-time gas costs across 7 L2s in USD"
+        },
+        {
+          "method": "GET",
+          "path": "/api/cheapest-chain/:operation",
+          "price": "$0.005",
+          "description": "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap)"
+        },
+        {
+          "method": "GET",
+          "path": "/api/gas/:chain",
+          "price": "$0.005",
+          "description": "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)"
+        }
+      ]
+    }
+  },
+  "lastUpdated": "2026-02-19",
+  "author": "Alfred Zhang"
+}
