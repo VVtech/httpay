@@ -2190,6 +2190,87 @@ for (const ep of ENDPOINTS) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// 🌐 SAAS WRAPPERS — Real utility APIs wrapped for x402
+// ═══════════════════════════════════════════════════════════════
+
+const dns = require("node:dns").promises;
+
+reg("get", "/api/weather", "$0.002", "Tools", "Weather forecast for any location via Open-Meteo (lat/lon)", async (req) => {
+  const lat = req.query.lat;
+  const lon = req.query.lon;
+  if (!lat || !lon) return { error: "Missing ?lat= and ?lon= parameters" };
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&temperature_unit=celsius&wind_speed_unit=kmh`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return { error: `Open-Meteo returned HTTP ${r.status}` };
+    const d = await r.json();
+    const c = d.current;
+    const weatherCodes = {0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",45:"Foggy",48:"Rime fog",51:"Light drizzle",53:"Moderate drizzle",55:"Dense drizzle",61:"Slight rain",63:"Moderate rain",65:"Heavy rain",71:"Slight snow",73:"Moderate snow",75:"Heavy snow",80:"Slight showers",81:"Moderate showers",82:"Violent showers",95:"Thunderstorm",96:"Thunderstorm w/ hail",99:"Thunderstorm w/ heavy hail"};
+    return {
+      latitude: d.latitude,
+      longitude: d.longitude,
+      temperature: `${c.temperature_2m}°C`,
+      humidity: `${c.relative_humidity_2m}%`,
+      windSpeed: `${c.wind_speed_10m} km/h`,
+      conditions: weatherCodes[c.weather_code] || `Code ${c.weather_code}`,
+      weatherCode: c.weather_code,
+      updatedAt: c.time,
+      source: "Open-Meteo",
+    };
+  } catch (e) {
+    return { error: e.message };
+  }
+});
+
+reg("get", "/api/translate", "$0.003", "Tools", "Translate text between languages via LibreTranslate", async (req) => {
+  const { text, from, to } = req.query;
+  if (!text) return { error: "Missing ?text= parameter" };
+  const source = from || "en";
+  const target = to || "es";
+  try {
+    const r = await fetch("https://libretranslate.com/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q: text, source, target, format: "text" }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) {
+      const errBody = await r.text().catch(() => "");
+      return { error: `LibreTranslate returned HTTP ${r.status}`, detail: errBody.slice(0, 200) };
+    }
+    const d = await r.json();
+    return {
+      original: text,
+      translated: d.translatedText,
+      from: source,
+      to: target,
+      source: "LibreTranslate",
+    };
+  } catch (e) {
+    return { error: e.message };
+  }
+});
+
+reg("get", "/api/dns/:domain", "$0.001", "Tools", "DNS lookup — returns A, AAAA, MX, TXT records", async (req) => {
+  const domain = req.params.domain;
+  if (!domain) return { error: "Missing domain parameter" };
+  const results = {};
+  const lookups = [
+    dns.resolve4(domain).then(r => results.A = r).catch(() => results.A = []),
+    dns.resolve6(domain).then(r => results.AAAA = r).catch(() => results.AAAA = []),
+    dns.resolveMx(domain).then(r => results.MX = r.sort((a,b) => a.priority - b.priority)).catch(() => results.MX = []),
+    dns.resolveTxt(domain).then(r => results.TXT = r.map(t => t.join(""))).catch(() => results.TXT = []),
+  ];
+  await Promise.all(lookups);
+  return {
+    domain,
+    records: results,
+    totalRecords: results.A.length + results.AAAA.length + results.MX.length + results.TXT.length,
+    source: "Node.js DNS",
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
 // PAYMENT MIDDLEWARE - configure all routes
 // ═══════════════════════════════════════════════════════════════
 // 🔗 L2 Gas Cost APIs — Real-time data from 12+ chains
