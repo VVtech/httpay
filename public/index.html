@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>httpay.xyz — Pay-Per-Call APIs via x402</title>
+<meta name="description" content="117+ API endpoints. No API keys. No subscriptions. Pay per call with stablecoins via the x402 protocol.">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0a;color:#e0e0e0;line-height:1.6}
+a{color:#58a6ff;text-decoration:none}
+a:hover{text-decoration:underline}
+.container{max-width:960px;margin:0 auto;padding:48px 24px}
+
+/* Hero */
+.hero{text-align:center;margin-bottom:64px}
+.badge{display:inline-block;background:rgba(88,166,255,0.15);color:#58a6ff;padding:4px 14px;border-radius:20px;font-size:13px;font-weight:600;margin-bottom:16px}
+.badge.mcp{background:rgba(188,140,255,0.15);color:#bc8cff;margin-left:8px;cursor:pointer}
+h1{font-size:56px;font-weight:800;background:linear-gradient(135deg,#58a6ff,#bc8cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-2px;margin-bottom:8px}
+.tagline{font-size:20px;color:#8b949e;font-weight:500}
+
+/* Stats row */
+.stats{display:flex;justify-content:center;gap:48px;margin:40px 0}
+.stat .num{font-size:36px;font-weight:800;color:#58a6ff}
+.stat .label{font-size:13px;color:#8b949e;text-transform:uppercase;letter-spacing:1px}
+.stat{text-align:center}
+
+/* Pricing */
+.pricing{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:48px 0}
+.tier{text-align:center;padding:24px 16px;border-radius:12px;border:1px solid #21262d;background:rgba(255,255,255,0.02)}
+.tier.highlight{border-color:rgba(88,166,255,0.4);background:rgba(88,166,255,0.05)}
+.tier .price{font-size:28px;font-weight:800;color:#58a6ff;margin-bottom:4px}
+.tier .tier-name{font-size:15px;font-weight:700;margin-bottom:6px;color:#e0e0e0}
+.tier .tier-desc{font-size:13px;color:#8b949e}
+
+/* Featured endpoints */
+.section-title{font-size:24px;font-weight:700;margin-bottom:24px;text-align:center}
+.featured{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:64px}
+.feat{padding:20px;border-radius:12px;border:1px solid #30363d;background:linear-gradient(135deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01))}
+.feat .label-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.feat .emoji{font-size:22px}
+.feat h3{font-size:16px;font-weight:700}
+.feat .price-tag{margin-left:auto;font-size:12px;font-weight:600;color:#58a6ff;background:rgba(88,166,255,0.12);padding:2px 8px;border-radius:10px}
+.feat p{font-size:14px;color:#8b949e}
+.feat code{font-size:12px;color:#bc8cff;background:rgba(188,140,255,0.1);padding:1px 6px;border-radius:4px}
+.new-badge{font-size:10px;font-weight:700;color:#0a0a0a;background:#58a6ff;padding:1px 6px;border-radius:6px;text-transform:uppercase}
+
+/* Try it */
+.try-section{margin-bottom:64px}
+.try-step{margin-bottom:24px}
+.try-step .step-num{display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:#58a6ff;color:#0a0a0a;font-weight:700;font-size:14px;margin-right:10px}
+.try-step .step-label{font-size:16px;font-weight:600}
+.try-step .step-desc{font-size:14px;color:#8b949e;margin:4px 0 8px 38px}
+pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;overflow-x:auto;font-size:13px;line-height:1.5;color:#c9d1d9;margin-left:38px}
+pre .comment{color:#8b949e}
+
+/* How it works */
+.how{display:flex;gap:24px;margin-bottom:64px}
+.how-card{flex:1;padding:24px;border-radius:12px;border:1px solid #30363d;text-align:center}
+.how-card.machines{border-color:rgba(88,166,255,0.3);background:rgba(88,166,255,0.04)}
+.how-card.humans{border-color:rgba(188,140,255,0.3);background:rgba(188,140,255,0.04)}
+.how-card .icon{font-size:36px;margin-bottom:8px}
+.how-card h3{font-size:18px;font-weight:700;margin-bottom:4px}
+.how-card .proto{font-size:14px;font-weight:600;color:#58a6ff;margin-bottom:8px}
+.how-card.humans .proto{color:#bc8cff}
+.how-card p{font-size:14px;color:#8b949e}
+
+/* Categories */
+.categories{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:64px}
+.cat{display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(255,255,255,0.03);border:1px solid #21262d;border-radius:8px;font-size:14px;font-weight:500}
+.cat .emoji{font-size:18px}
+
+/* Footer */
+.footer{text-align:center;padding-top:32px;border-top:1px solid #21262d;color:#8b949e;font-size:14px}
+.footer a{color:#58a6ff}
+
+@media(max-width:700px){
+  .pricing{grid-template-columns:repeat(2,1fr)}
+  .featured{grid-template-columns:1fr}
+  .how{flex-direction:column}
+  .categories{grid-template-columns:1fr 1fr}
+  h1{font-size:36px}
+  .stats{gap:24px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Hero -->
+  <div class="hero">
+    <span class="badge">x402 Protocol</span>
+    <a href="https://www.npmjs.com/package/httpay-mcp" target="_blank"><span class="badge mcp">🔌 MCP Server</span></a>
+    <h1>httpay.xyz</h1>
+    <p class="tagline">Pay per call. No API keys. No subscriptions.</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat"><div class="num">117+</div><div class="label">Endpoints</div></div>
+    <div class="stat"><div class="num">9</div><div class="label">Categories</div></div>
+    <div class="stat"><div class="num">$0.001</div><div class="label">Starting Price</div></div>
+  </div>
+
+  <!-- Pricing Tiers -->
+  <div class="pricing">
+    <div class="tier">
+      <div class="tier-name">Fun</div>
+      <div class="price">$0.001</div>
+      <div class="tier-desc">Jokes, generators, roasts, memes</div>
+    </div>
+    <div class="tier">
+      <div class="tier-name">Utility</div>
+      <div class="price">$0.005</div>
+      <div class="tier-desc">DNS, geo, crypto prices, news</div>
+    </div>
+    <div class="tier highlight">
+      <div class="tier-name">Data</div>
+      <div class="price">$0.01</div>
+      <div class="tier-desc">Web scrape, contract analysis</div>
+    </div>
+    <div class="tier">
+      <div class="tier-name">Premium</div>
+      <div class="price">$0.05</div>
+      <div class="tier-desc">AI models, image gen, sentiment</div>
+    </div>
+  </div>
+
+  <!-- Featured Endpoints -->
+  <h2 class="section-title">⚡ High-Value Endpoints</h2>
+  <div class="featured">
+    <div class="feat">
+      <div class="label-row">
+        <span class="emoji">🌐</span>
+        <h3>/api/web-scrape</h3>
+        <span class="new-badge">New</span>
+        <span class="price-tag">$0.01</span>
+      </div>
+      <p>Fetch readable content from any URL. Returns clean text — perfect for AI agents.</p>
+      <code>?url=https://example.com</code>
+    </div>
+    <div class="feat">
+      <div class="label-row">
+        <span class="emoji">📰</span>
+        <h3>/api/news/crypto</h3>
+        <span class="new-badge">New</span>
+        <span class="price-tag">$0.005</span>
+      </div>
+      <p>Aggregated crypto headlines from CoinDesk, The Defiant, and more. Live RSS feeds.</p>
+    </div>
+    <div class="feat">
+      <div class="label-row">
+        <span class="emoji">🏦</span>
+        <h3>/api/yield-finder</h3>
+        <span class="new-badge">New</span>
+        <span class="price-tag">$0.02</span>
+      </div>
+      <p>Find the best DeFi yield opportunities across protocols and chains.</p>
+    </div>
+    <div class="feat">
+      <div class="label-row">
+        <span class="emoji">📊</span>
+        <h3>/api/twitter-sentiment</h3>
+        <span class="new-badge">New</span>
+        <span class="price-tag">$0.02</span>
+      </div>
+      <p>Approximate Twitter/X sentiment for any query. Great for market mood analysis.</p>
+      <code>?query=ethereum</code>
+    </div>
+  </div>
+
+  <!-- Try It -->
+  <h2 class="section-title">🚀 Try It — The 402 Flow</h2>
+  <div class="try-section">
+    <div class="try-step">
+      <span class="step-num">1</span>
+      <span class="step-label">Call any endpoint</span>
+      <div class="step-desc">You'll get back HTTP 402 with payment details.</div>
+<pre>curl -s https://httpay.xyz/api/news/crypto
+<span class="comment"># → 402 { "x402Version": 1, "accepts": [{ "maxAmountRequired": "5000", ... }] }</span></pre>
+    </div>
+    <div class="try-step">
+      <span class="step-num">2</span>
+      <span class="step-label">Pay with the x402 header</span>
+      <div class="step-desc">Sign a USDC payment and include it as a header. The x402 SDK handles this.</div>
+<pre><span class="comment"># Using the x402 SDK (Node.js):</span>
+import { withPayment } from "x402-fetch";
+const response = await withPayment(
+  fetch("https://httpay.xyz/api/news/crypto"),
+  wallet
+);</pre>
+    </div>
+    <div class="try-step">
+      <span class="step-num">3</span>
+      <span class="step-label">Get your data</span>
+      <div class="step-desc">Payment settles on Base L2. You get the response instantly.</div>
+<pre><span class="comment"># → 200 { headlines: [...], source: "CoinDesk, The Defiant, ..." }</span></pre>
+    </div>
+  </div>
+
+  <!-- How It Works -->
+  <div class="how">
+    <div class="how-card machines">
+      <div class="icon">🤖</div>
+      <h3>For Machines</h3>
+      <div class="proto">x402 Protocol</div>
+      <p>HTTP 402 + crypto payments. Agents pay per API call with USDC on Base. No keys, no OAuth.</p>
+    </div>
+    <div class="how-card humans">
+      <div class="icon">👤</div>
+      <h3>For Humans</h3>
+      <div class="proto">OpenPubkey (OPK)</div>
+      <p>Sign in with Google → get a wallet. Pay the same APIs without touching crypto directly.</p>
+    </div>
+  </div>
+
+  <!-- All Categories -->
+  <h2 class="section-title">All Categories</h2>
+  <div class="categories">
+    <div class="cat"><span class="emoji">🧠</span> AI & Language Models</div>
+    <div class="cat"><span class="emoji">🖼️</span> Image Generation</div>
+    <div class="cat"><span class="emoji">🔍</span> Web Search & Scraping</div>
+    <div class="cat"><span class="emoji">💱</span> Crypto & Finance</div>
+    <div class="cat"><span class="emoji">🌐</span> DNS & Domains</div>
+    <div class="cat"><span class="emoji">📍</span> Geo & Location</div>
+    <div class="cat"><span class="emoji">🔐</span> Identity & Auth</div>
+    <div class="cat"><span class="emoji">🛠️</span> Utilities</div>
+    <div class="cat"><span class="emoji">📊</span> Data & Analytics</div>
+  </div>
+
+  <!-- MCP Section -->
+  <div style="text-align:center;margin-bottom:48px;padding:24px;border:1px solid rgba(188,140,255,0.3);border-radius:12px;background:rgba(188,140,255,0.04)">
+    <h3 style="font-size:18px;margin-bottom:8px">🔌 MCP Server Available</h3>
+    <p style="font-size:14px;color:#8b949e;margin-bottom:12px">Connect httpay.xyz to Claude, Cursor, or any MCP-compatible AI assistant.</p>
+    <code style="font-size:13px;color:#bc8cff;background:rgba(188,140,255,0.1);padding:6px 14px;border-radius:6px">npx httpay-mcp</code>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <p>The API economy, without the friction.</p>
+    <p style="margin-top:8px"><a href="https://github.com/pippinlovesyou/httpay" target="_blank">GitHub</a> · <a href="https://httpay.xyz/api" target="_blank">API Catalog</a> · Built by <a href="https://twitter.com/pippinlovesyou" target="_blank">@pippinlovesyou</a></p>
+  </div>
+
+</div>
+</body>
+</html>
