@@ -6,6 +6,9 @@ const { paymentMiddleware } = require("x402-express");
 
 const app = express();
 
+// Trust proxy (Vercel) so req.protocol returns "https" instead of "http"
+app.set("trust proxy", true);
+
 // Security headers
 app.use(helmet({ contentSecurityPolicy: false }));
 
