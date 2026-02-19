@@ -60,11 +60,12 @@ app.get("/.well-known/x402-bazaar.json", (req, res) => {
           resource,
           description: ep.description,
           mimeType: "application/json",
-          outputSchema: {
-            input: {
-              type: "http",
-              method: ep.method.toUpperCase(),
-            },
+          outputSchema: ep.discovery?.bazaar ? {
+            ...ep.discovery.bazaar.schema,
+            input: ep.discovery.bazaar.info?.input || { type: "http", method: ep.method.toUpperCase() },
+            output: ep.discovery.bazaar.info?.output || null,
+          } : {
+            input: { type: "http", method: ep.method.toUpperCase() },
             output: null,
           },
           extra: {
@@ -115,6 +116,8 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
   });
 });
 
+const { declareDiscoveryExtension } = require("@x402/extensions/bazaar");
+
 const PAY_TO = "0x5f5d6FcB315871c26F720dc6fEf17052dD984359";
 const META = { poweredBy: "Alfred Zhang 🫡", x402: true };
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -131,9 +134,9 @@ const day = () => new Date().toISOString().slice(0, 10);
 const ENDPOINTS = [];
 const HANDLERS = {};
 const FREE_ROUTES = new Set(["/api/cheapest-chain/:operation", "/api/gas/:chain"]);
-function reg(method, path, price, category, description, handler) {
+function reg(method, path, price, category, description, handler, discovery) {
   const free = FREE_ROUTES.has(path);
-  ENDPOINTS.push({ method, path, price: free ? "FREE" : price, category, description, free });
+  ENDPOINTS.push({ method, path, price: free ? "FREE" : price, category, description, free, discovery: discovery || null });
   HANDLERS[`${method}:${path}`] = async (req, res) => {
     try {
       const result = await handler(req);
@@ -1878,6 +1881,99 @@ reg("get", "/api/gas-compare", "$0.25", "Tools", "Compare real-time gas costs ac
 });
 
 // ═══════════════════════════════════════════════════════════════
+// x402 Bazaar Discovery Schemas — input/output metadata for key endpoints
+// Used by @x402/extensions/bazaar for agent discovery via facilitators
+// ═══════════════════════════════════════════════════════════════
+
+const DISCOVERY_SCHEMAS = {
+  "/api/wallet-risk/:address": declareDiscoveryExtension({
+    method: "GET",
+    input: {
+      address: { type: "string", description: "EVM wallet address (0x...)" },
+    },
+    output: {
+      example: {
+        address: "0x1234...abcd",
+        chain: "Base",
+        balanceETH: "0.150000",
+        transactionCount: 42,
+        isContract: false,
+        riskScore: "35/100",
+        riskLevel: "🟢 Low",
+        factors: { txHistory: "Moderate activity", balance: "Some balance", type: "EOA (externally owned)" },
+      },
+    },
+  }),
+  "/api/ens-lookup/:name": declareDiscoveryExtension({
+    method: "GET",
+    input: {
+      name: { type: "string", description: "ENS name to resolve (e.g. vitalik.eth)" },
+    },
+    output: {
+      example: {
+        name: "vitalik.eth",
+        resolved: true,
+        address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+        avatar: "https://...",
+        records: { twitter: "VitalikButerin", github: "vbuterin", url: "https://vitalik.eth.limo" },
+        source: "ensdata.net",
+      },
+    },
+  }),
+  "/api/token-price/:symbol": declareDiscoveryExtension({
+    method: "GET",
+    input: {
+      symbol: { type: "string", description: "Token ticker symbol (e.g. ETH, BTC, SOL)" },
+    },
+    output: {
+      example: {
+        symbol: "ETH",
+        price: "$3200.50",
+        change24h: "-1.25%",
+        marketCap: "$384,000,000,000",
+        volume24h: "$12,500,000,000",
+        source: "CoinGecko",
+      },
+    },
+  }),
+  "/api/trending-tokens": declareDiscoveryExtension({
+    method: "GET",
+    output: {
+      example: {
+        trendingCoins: [
+          { rank: 1, name: "Pepe", symbol: "PEPE", marketCapRank: 30, priceBTC: "0.000000000300" },
+        ],
+        trendingNFTs: [
+          { name: "Pudgy Penguins", symbol: "PPG", floorPriceETH: 11.5, change24h: "5.2%" },
+        ],
+        source: "CoinGecko",
+      },
+    },
+  }),
+  "/api/gas-compare": declareDiscoveryExtension({
+    method: "GET",
+    output: {
+      example: {
+        ethPriceUSD: 3200,
+        cheapestForTransfer: "Base",
+        cheapestForSwap: "Base",
+        chains: [
+          { name: "Base", gasPriceGwei: "0.0050", ethTransferUSD: "$0.000336", swapUSD: "$0.003200", ok: true },
+          { name: "Ethereum", gasPriceGwei: "15.0000", ethTransferUSD: "$1.008000", swapUSD: "$9.600000", ok: true },
+        ],
+      },
+    },
+  }),
+};
+
+// Merge discovery schemas into ENDPOINTS
+for (const ep of ENDPOINTS) {
+  if (DISCOVERY_SCHEMAS[ep.path]) {
+    ep.discovery = DISCOVERY_SCHEMAS[ep.path];
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
 // PAYMENT MIDDLEWARE - configure all routes
 // ═══════════════════════════════════════════════════════════════
 // 🔗 L2 Gas Cost APIs — Real-time data from 12+ chains
@@ -2065,12 +2161,17 @@ for (const ep of ENDPOINTS) {
   } else {
     // x402's computeRoutePatterns uses [param] bracket notation, not Express :param
     const x402Path = ep.path.replace(/:([^/]+)/g, '[$1]');
+    const routeConfig = {
+      price: ep.price,
+      network: "base",
+      config: { description: ep.description },
+    };
+    // Attach bazaar discovery extension to 402 response if available
+    if (ep.discovery) {
+      routeConfig.config.extensions = ep.discovery;
+    }
     const mw = paymentMiddleware(PAY_TO, {
-      [x402Path]: {
-        price: ep.price,
-        network: "base",
-        config: { description: ep.description },
-      },
+      [x402Path]: routeConfig,
     });
     app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
   }
