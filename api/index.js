@@ -2,51 +2,63 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-const { SignJWT, importPKCS8 } = require("jose");
 const crypto = require("crypto");
 
 // CDP facilitator for Base mainnet (x402.org only supports testnets)
 const CDP_FACILITATOR_URL = "https://api.cdp.coinbase.com/platform/v2/x402";
 const CDP_HOST = "api.cdp.coinbase.com";
 
+// Pure Node.js JWT signing — no external deps
+function base64url(buf) {
+  return Buffer.from(buf).toString("base64url");
+}
+
+function signJwtEd25519(header, payload, privateKey) {
+  const h = base64url(JSON.stringify(header));
+  const p = base64url(JSON.stringify(payload));
+  const sigInput = `${h}.${p}`;
+  const sig = crypto.sign(null, Buffer.from(sigInput), privateKey);
+  return `${sigInput}.${base64url(sig)}`;
+}
+
 async function cdpAuthHeader(method, path) {
   const apiKeyId = process.env.CDP_API_KEY_ID;
   const apiKeySecret = process.env.CDP_API_KEY_SECRET;
   if (!apiKeyId || !apiKeySecret) return null;
 
-  // CDP uses Ed25519 keys (64 bytes base64) — decode and build JWK
   const decoded = Buffer.from(apiKeySecret, "base64");
   const nonce = crypto.randomBytes(16).toString("hex");
   const now = Math.floor(Date.now() / 1000);
 
   if (decoded.length === 64) {
-    // Ed25519: first 32 bytes = seed, last 32 = public
-    const { importJWK } = require("jose");
-    const jwk = {
-      kty: "OKP", crv: "Ed25519",
-      d: decoded.subarray(0, 32).toString("base64url"),
-      x: decoded.subarray(32).toString("base64url"),
+    // Ed25519: first 32 bytes = seed (private), last 32 = public
+    const seed = decoded.subarray(0, 32);
+    const privateKey = crypto.createPrivateKey({
+      key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]),
+      format: "der",
+      type: "pkcs8"
+    });
+    const header = { alg: "EdDSA", kid: apiKeyId, typ: "JWT", nonce };
+    const payload = {
+      sub: apiKeyId, iss: "cdp",
+      uris: [`${method} ${CDP_HOST}${path}`],
+      iat: now, nbf: now, exp: now + 120
     };
-    const key = await importJWK(jwk, "EdDSA");
-    const jwt = await new SignJWT({
-      sub: apiKeyId, iss: "cdp",
-      uris: [`${method} ${CDP_HOST}${path}`],
-    })
-      .setProtectedHeader({ alg: "EdDSA", kid: apiKeyId, typ: "JWT", nonce })
-      .setIssuedAt(now).setNotBefore(now).setExpirationTime(now + 120)
-      .sign(key);
-    return `Bearer ${jwt}`;
+    return `Bearer ${signJwtEd25519(header, payload, privateKey)}`;
   } else {
-    // EC key (PEM)
-    const ecKey = await importPKCS8(apiKeySecret, "ES256");
-    const jwt = await new SignJWT({
+    // EC key (PEM) — use crypto.sign with ES256
+    const privateKey = crypto.createPrivateKey(apiKeySecret);
+    const header = { alg: "ES256", kid: apiKeyId, typ: "JWT", nonce };
+    const payload = {
       sub: apiKeyId, iss: "cdp",
       uris: [`${method} ${CDP_HOST}${path}`],
-    })
-      .setProtectedHeader({ alg: "ES256", kid: apiKeyId, typ: "JWT", nonce })
-      .setIssuedAt(now).setNotBefore(now).setExpirationTime(now + 120)
-      .sign(ecKey);
-    return `Bearer ${jwt}`;
+      iat: now, nbf: now, exp: now + 120
+    };
+    const h = base64url(JSON.stringify(header));
+    const p = base64url(JSON.stringify(payload));
+    const sigInput = `${h}.${p}`;
+    const sig = crypto.sign("SHA256", Buffer.from(sigInput), privateKey);
+    return `Bearer ${sigInput}.${base64url(sig)}`;
   }
 }
 
