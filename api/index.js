@@ -3,6 +3,13 @@ const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const { paymentMiddleware } = require("x402-express");
+const { createFacilitatorConfig } = require("@coinbase/x402");
+
+// CDP facilitator for Base mainnet (x402.org only supports testnets)
+const facilitator = createFacilitatorConfig(
+  process.env.CDP_API_KEY_ID,
+  process.env.CDP_API_KEY_SECRET
+);
 
 const app = express();
 
@@ -2865,7 +2872,7 @@ for (const ep of ENDPOINTS) {
     }
     const mw = paymentMiddleware(PAY_TO, {
       [x402Path]: routeConfig,
-    });
+    }, facilitator);
     app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
   }
 }
