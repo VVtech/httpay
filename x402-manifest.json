@@ -1,0 +1,1110 @@
+{
+  "$schema": "https://x402.org/schemas/manifest-v2.json",
+  "version": 2,
+  "provider": {
+    "name": "httpay.xyz",
+    "description": "~121 AI-powered micro-APIs on Base. Pay with USDC, no signup.",
+    "url": "https://httpay.xyz",
+    "contact": "alfredzhang0201@gmail.com"
+  },
+  "network": "eip155:8453",
+  "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "payTo": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+  "facilitator": "https://api.cdp.coinbase.com/platform/v2/x402",
+  "discovery": {
+    "bazaar": "https://httpay.xyz/.well-known/x402-bazaar.json",
+    "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json"
+  },
+  "totalEndpoints": 121,
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/fortune",
+      "url": "https://httpay.xyz/api/fortune",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Crypto fortune cookie"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pickup-line",
+      "url": "https://httpay.xyz/api/pickup-line",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Crypto/web3 themed pickup lines"
+    },
+    {
+      "method": "GET",
+      "path": "/api/roast",
+      "url": "https://httpay.xyz/api/roast",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Get roasted by the blockchain (no wallet needed)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/roast-my-wallet/:address",
+      "url": "https://httpay.xyz/api/roast-my-wallet/:address",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Roast someone's on-chain activity"
+    },
+    {
+      "method": "GET",
+      "path": "/api/explain-like-im-5/:topic",
+      "url": "https://httpay.xyz/api/explain-like-im-5/:topic",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "ELI5 any crypto concept"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rap-battle/:token1/:token2",
+      "url": "https://httpay.xyz/api/rap-battle/:token1/:token2",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Fun",
+      "description": "Rap battle between two tokens"
+    },
+    {
+      "method": "GET",
+      "path": "/api/horoscope/:sign",
+      "url": "https://httpay.xyz/api/horoscope/:sign",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Crypto-themed daily horoscope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/name-my-token",
+      "url": "https://httpay.xyz/api/name-my-token",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate creative token names"
+    },
+    {
+      "method": "GET",
+      "path": "/api/write-whitepaper/:idea",
+      "url": "https://httpay.xyz/api/write-whitepaper/:idea",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Fun",
+      "description": "Generate a parody whitepaper"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-excuse",
+      "url": "https://httpay.xyz/api/crypto-excuse",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Excuse for why you lost money in crypto"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-haiku",
+      "url": "https://httpay.xyz/api/crypto-haiku",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate a crypto-themed haiku"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shower-thought",
+      "url": "https://httpay.xyz/api/shower-thought",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Crypto shower thoughts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/token-obituary/:token",
+      "url": "https://httpay.xyz/api/token-obituary/:token",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Write an obituary for a dead/dying token"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wojak-moment",
+      "url": "https://httpay.xyz/api/wojak-moment",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Which Wojak are you today?"
+    },
+    {
+      "method": "GET",
+      "path": "/api/vc-pitch/:idea",
+      "url": "https://httpay.xyz/api/vc-pitch/:idea",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Fun",
+      "description": "Generate a VC pitch for any dumb idea"
+    },
+    {
+      "method": "GET",
+      "path": "/api/exit-strategy",
+      "url": "https://httpay.xyz/api/exit-strategy",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate a random crypto exit strategy"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fud-generator/:token",
+      "url": "https://httpay.xyz/api/fud-generator/:token",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate FUD about any token"
+    },
+    {
+      "method": "GET",
+      "path": "/api/apology-letter/:token",
+      "url": "https://httpay.xyz/api/apology-letter/:token",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Write an apology to a token you paper-handed"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blockchain-pickup/:chain",
+      "url": "https://httpay.xyz/api/blockchain-pickup/:chain",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Pickup lines for specific blockchains"
+    },
+    {
+      "method": "GET",
+      "path": "/api/degen-name",
+      "url": "https://httpay.xyz/api/degen-name",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate your degen alter ego name"
+    },
+    {
+      "method": "GET",
+      "path": "/api/motivational-degen",
+      "url": "https://httpay.xyz/api/motivational-degen",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Motivational quotes for degens"
+    },
+    {
+      "method": "GET",
+      "path": "/api/conspiracy/:topic",
+      "url": "https://httpay.xyz/api/conspiracy/:topic",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Crypto conspiracy theories"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-insult",
+      "url": "https://httpay.xyz/api/crypto-insult",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Get roasted by the blockchain"
+    },
+    {
+      "method": "GET",
+      "path": "/api/breakup-text/:token",
+      "url": "https://httpay.xyz/api/breakup-text/:token",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Write a breakup text to a token"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tweet-generator/:topic",
+      "url": "https://httpay.xyz/api/tweet-generator/:topic",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate a crypto Twitter banger"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shill-generator/:token",
+      "url": "https://httpay.xyz/api/shill-generator/:token",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Generate a shill post for any token"
+    },
+    {
+      "method": "GET",
+      "path": "/api/panic-button",
+      "url": "https://httpay.xyz/api/panic-button",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Press the crypto panic button"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cope-post/:loss",
+      "url": "https://httpay.xyz/api/cope-post/:loss",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Generate a cope post for your losses"
+    },
+    {
+      "method": "GET",
+      "path": "/api/unpopular-opinion",
+      "url": "https://httpay.xyz/api/unpopular-opinion",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Unpopular crypto opinions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/acronym-generator/:letters",
+      "url": "https://httpay.xyz/api/acronym-generator/:letters",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Turn any letters into a crypto acronym"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memecoin-generator",
+      "url": "https://httpay.xyz/api/memecoin-generator",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Fun",
+      "description": "Generate a complete memecoin concept"
+    },
+    {
+      "method": "GET",
+      "path": "/api/defi-jargon-generator",
+      "url": "https://httpay.xyz/api/defi-jargon-generator",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Generate fake but believable DeFi jargon"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ser-or-madam",
+      "url": "https://httpay.xyz/api/ser-or-madam",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Are you a ser or a madam in crypto?"
+    },
+    {
+      "method": "GET",
+      "path": "/api/one-liner",
+      "url": "https://httpay.xyz/api/one-liner",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Fun",
+      "description": "Random crypto one-liner joke"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas-oracle",
+      "url": "https://httpay.xyz/api/gas-oracle",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Current gas prices across chains (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/token-lookup/:symbol",
+      "url": "https://httpay.xyz/api/token-lookup/:symbol",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Token info and stats (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ens-whois/:name",
+      "url": "https://httpay.xyz/api/ens-whois/:name",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "ENS name availability and info"
+    },
+    {
+      "method": "GET",
+      "path": "/api/contract-explain/:address",
+      "url": "https://httpay.xyz/api/contract-explain/:address",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Tools",
+      "description": "Explain what a contract does (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tx-decode/:hash",
+      "url": "https://httpay.xyz/api/tx-decode/:hash",
+      "price": "$0.008",
+      "priceAtomic": "8000",
+      "category": "Tools",
+      "description": "Decode and explain a transaction (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/portfolio-grade/:address",
+      "url": "https://httpay.xyz/api/portfolio-grade/:address",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Tools",
+      "description": "Grade a wallet's portfolio (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/airdrop-check/:address",
+      "url": "https://httpay.xyz/api/airdrop-check/:address",
+      "price": "$0.008",
+      "priceAtomic": "8000",
+      "category": "Tools",
+      "description": "Check potential airdrop eligibility (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/whale-alert",
+      "url": "https://httpay.xyz/api/whale-alert",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Recent large transactions (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet-age/:address",
+      "url": "https://httpay.xyz/api/wallet-age/:address",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Estimate wallet age and activity level"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fee-calculator/:amount/:chain",
+      "url": "https://httpay.xyz/api/fee-calculator/:amount/:chain",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Calculate transaction fees for a transfer"
+    },
+    {
+      "method": "GET",
+      "path": "/api/impermanent-loss/:change",
+      "url": "https://httpay.xyz/api/impermanent-loss/:change",
+      "price": "$0.008",
+      "priceAtomic": "8000",
+      "category": "Tools",
+      "description": "Calculate impermanent loss for a given price change"
+    },
+    {
+      "method": "GET",
+      "path": "/api/unit-converter/:amount/:unit",
+      "url": "https://httpay.xyz/api/unit-converter/:amount/:unit",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Convert between crypto units (wei, gwei, ETH, etc)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/address-checksum/:address",
+      "url": "https://httpay.xyz/api/address-checksum/:address",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Validate and checksum an Ethereum address"
+    },
+    {
+      "method": "GET",
+      "path": "/api/epoch-converter/:timestamp",
+      "url": "https://httpay.xyz/api/epoch-converter/:timestamp",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Convert between epoch and human-readable timestamps"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hex-converter/:value",
+      "url": "https://httpay.xyz/api/hex-converter/:value",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Convert between hex, decimal, and other formats"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rate-my-portfolio/:holdings",
+      "url": "https://httpay.xyz/api/rate-my-portfolio/:holdings",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Tools",
+      "description": "Rate your portfolio composition (comma-separated tokens)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas-worth-it/:amount/:chain",
+      "url": "https://httpay.xyz/api/gas-worth-it/:amount/:chain",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Is it worth paying gas for this transaction?"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet-risk/:address",
+      "url": "https://httpay.xyz/api/wallet-risk/:address",
+      "price": "$0.008",
+      "priceAtomic": "8000",
+      "category": "Tools",
+      "description": "Wallet risk score — checks tx count, balance, code via Base RPC (live data)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ens-lookup/:name",
+      "url": "https://httpay.xyz/api/ens-lookup/:name",
+      "price": "$0.008",
+      "priceAtomic": "8000",
+      "category": "Tools",
+      "description": "Resolve ENS name to Ethereum address with profile records (live)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/token-price/:symbol",
+      "url": "https://httpay.xyz/api/token-price/:symbol",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Live token price in USD from CoinGecko"
+    },
+    {
+      "method": "GET",
+      "path": "/api/trending-tokens",
+      "url": "https://httpay.xyz/api/trending-tokens",
+      "price": "$0.008",
+      "priceAtomic": "8000",
+      "category": "Tools",
+      "description": "Top trending tokens right now from CoinGecko (live)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas-compare",
+      "url": "https://httpay.xyz/api/gas-compare",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Tools",
+      "description": "Compare real-time gas costs across 10 chains in USD"
+    },
+    {
+      "method": "GET",
+      "path": "/api/web-scrape",
+      "url": "https://httpay.xyz/api/web-scrape",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Tools",
+      "description": "Fetch and return readable content from any URL"
+    },
+    {
+      "method": "GET",
+      "path": "/api/news/crypto",
+      "url": "https://httpay.xyz/api/news/crypto",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Tools",
+      "description": "Latest crypto headlines from aggregated RSS feeds"
+    },
+    {
+      "method": "GET",
+      "path": "/api/contract-info/:address",
+      "url": "https://httpay.xyz/api/contract-info/:address",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Tools",
+      "description": "Get contract name, verified status, ABI summary from Basescan"
+    },
+    {
+      "method": "GET",
+      "path": "/api/weather",
+      "url": "https://httpay.xyz/api/weather",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Tools",
+      "description": "Weather forecast for any location via Open-Meteo (lat/lon)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/translate",
+      "url": "https://httpay.xyz/api/translate",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Tools",
+      "description": "Translate text between languages via LibreTranslate"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dns/:domain",
+      "url": "https://httpay.xyz/api/dns/:domain",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Tools",
+      "description": "DNS lookup — returns A, AAAA, MX, TXT records"
+    },
+    {
+      "method": "GET",
+      "path": "/api/market-mood",
+      "url": "https://httpay.xyz/api/market-mood",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Current crypto market sentiment analysis"
+    },
+    {
+      "method": "GET",
+      "path": "/api/alpha-report",
+      "url": "https://httpay.xyz/api/alpha-report",
+      "price": "$0.05",
+      "priceAtomic": "50000",
+      "category": "Analysis",
+      "description": "Daily alpha/opportunity report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/compare/:token1/:token2",
+      "url": "https://httpay.xyz/api/compare/:token1/:token2",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Compare two tokens head-to-head"
+    },
+    {
+      "method": "GET",
+      "path": "/api/risk-score/:protocol",
+      "url": "https://httpay.xyz/api/risk-score/:protocol",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "DeFi protocol risk assessment"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meme-potential/:token",
+      "url": "https://httpay.xyz/api/meme-potential/:token",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Rate a token's meme potential"
+    },
+    {
+      "method": "GET",
+      "path": "/api/yield-finder",
+      "url": "https://httpay.xyz/api/yield-finder",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Find the best yield opportunities (simulated)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/narrative-tracker",
+      "url": "https://httpay.xyz/api/narrative-tracker",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Track hot crypto narratives"
+    },
+    {
+      "method": "GET",
+      "path": "/api/portfolio-builder/:amount",
+      "url": "https://httpay.xyz/api/portfolio-builder/:amount",
+      "price": "$0.05",
+      "priceAtomic": "50000",
+      "category": "Analysis",
+      "description": "Build a portfolio for a given budget"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chain-compare/:chain1/:chain2",
+      "url": "https://httpay.xyz/api/chain-compare/:chain1/:chain2",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Compare two blockchains"
+    },
+    {
+      "method": "GET",
+      "path": "/api/defi-health-check",
+      "url": "https://httpay.xyz/api/defi-health-check",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Overall DeFi ecosystem health check"
+    },
+    {
+      "method": "GET",
+      "path": "/api/nft-roast/:collection",
+      "url": "https://httpay.xyz/api/nft-roast/:collection",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Roast an NFT collection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/twitter-sentiment",
+      "url": "https://httpay.xyz/api/twitter-sentiment",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "Analysis",
+      "description": "Approximate Twitter/X sentiment for a query via web search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/defi-yields",
+      "url": "https://httpay.xyz/api/defi-yields",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "Analysis",
+      "description": "Top DeFi yields across protocols on Base via DeFiLlama"
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-recent-txns",
+      "url": "https://httpay.xyz/api/x402-recent-txns",
+      "price": "$0.05",
+      "priceAtomic": "50000",
+      "category": "Analysis",
+      "description": "Real-time x402 transaction monitor — fetches recent USDC transfers facilitated by known x402 facilitators on Base"
+    },
+    {
+      "method": "GET",
+      "path": "/api/coin-flip",
+      "url": "https://httpay.xyz/api/coin-flip",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Flip a blockchain-verified* coin (*not actually verified)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/magic-8ball/:question",
+      "url": "https://httpay.xyz/api/magic-8ball/:question",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Ask the crypto magic 8-ball"
+    },
+    {
+      "method": "GET",
+      "path": "/api/would-you-rather",
+      "url": "https://httpay.xyz/api/would-you-rather",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Crypto 'Would You Rather' scenarios"
+    },
+    {
+      "method": "GET",
+      "path": "/api/two-truths-one-lie",
+      "url": "https://httpay.xyz/api/two-truths-one-lie",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Two truths and a lie about crypto"
+    },
+    {
+      "method": "GET",
+      "path": "/api/this-or-that",
+      "url": "https://httpay.xyz/api/this-or-that",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Quick crypto this-or-that preference poll"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rekt-leaderboard",
+      "url": "https://httpay.xyz/api/rekt-leaderboard",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Games",
+      "description": "Hall of fame for biggest crypto disasters"
+    },
+    {
+      "method": "GET",
+      "path": "/api/degen-dice",
+      "url": "https://httpay.xyz/api/degen-dice",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Roll the degen dice — what happens to your portfolio today?"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-trivia",
+      "url": "https://httpay.xyz/api/crypto-trivia",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Random crypto trivia question"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-achievement",
+      "url": "https://httpay.xyz/api/crypto-achievement",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Games",
+      "description": "Unlock a random crypto achievement"
+    },
+    {
+      "method": "GET",
+      "path": "/api/when-moon/:token",
+      "url": "https://httpay.xyz/api/when-moon/:token",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Predictions",
+      "description": "Predict when a token will moon (not financial advice)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/vibe-check",
+      "url": "https://httpay.xyz/api/vibe-check",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Predictions",
+      "description": "Get the current crypto vibe check"
+    },
+    {
+      "method": "GET",
+      "path": "/api/bottom-signal",
+      "url": "https://httpay.xyz/api/bottom-signal",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Predictions",
+      "description": "Check if we've hit the bottom"
+    },
+    {
+      "method": "GET",
+      "path": "/api/top-signal",
+      "url": "https://httpay.xyz/api/top-signal",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Predictions",
+      "description": "Check if we've hit the top"
+    },
+    {
+      "method": "GET",
+      "path": "/api/zodiac-portfolio/:sign",
+      "url": "https://httpay.xyz/api/zodiac-portfolio/:sign",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Predictions",
+      "description": "Portfolio allocation based on your zodiac sign"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chain-fortune/:chain",
+      "url": "https://httpay.xyz/api/chain-fortune/:chain",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Predictions",
+      "description": "Fortune for a specific blockchain"
+    },
+    {
+      "method": "GET",
+      "path": "/api/solidity-roast/:code",
+      "url": "https://httpay.xyz/api/solidity-roast/:code",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Dev",
+      "description": "Roast a Solidity function name"
+    },
+    {
+      "method": "GET",
+      "path": "/api/smart-contract-idea",
+      "url": "https://httpay.xyz/api/smart-contract-idea",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Dev",
+      "description": "Generate a random smart contract idea"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas-golfing-tip",
+      "url": "https://httpay.xyz/api/gas-golfing-tip",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Dev",
+      "description": "Random Solidity gas optimization tip"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit-bingo",
+      "url": "https://httpay.xyz/api/audit-bingo",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "Dev",
+      "description": "Generate an audit bingo card of common vulnerabilities"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dev-excuse",
+      "url": "https://httpay.xyz/api/dev-excuse",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Dev",
+      "description": "Why the smart contract isn't deployed yet"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rate-my-address/:address",
+      "url": "https://httpay.xyz/api/rate-my-address/:address",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Rate an Ethereum address's aesthetic appeal"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blockchain-poem/:topic",
+      "url": "https://httpay.xyz/api/blockchain-poem/:topic",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Generate a blockchain-themed poem"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-band-name",
+      "url": "https://httpay.xyz/api/crypto-band-name",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Novelty",
+      "description": "Generate a crypto-themed band name"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-dating-profile",
+      "url": "https://httpay.xyz/api/crypto-dating-profile",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Generate a crypto bro dating profile"
+    },
+    {
+      "method": "GET",
+      "path": "/api/what-if/:amount/:token/:date",
+      "url": "https://httpay.xyz/api/what-if/:amount/:token/:date",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Novelty",
+      "description": "What if you'd invested X in Y on date Z?"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rename-my-nft/:name",
+      "url": "https://httpay.xyz/api/rename-my-nft/:name",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Novelty",
+      "description": "Get a better name for your NFT"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blockchain-mad-libs",
+      "url": "https://httpay.xyz/api/blockchain-mad-libs",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Crypto-themed mad libs story"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-baby-name",
+      "url": "https://httpay.xyz/api/crypto-baby-name",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Novelty",
+      "description": "Name your baby after crypto (please don't actually)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/crypto-dream-interpreter/:dream",
+      "url": "https://httpay.xyz/api/crypto-dream-interpreter/:dream",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Interpret your dream through a crypto lens"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wen-lambo/:portfolio_size",
+      "url": "https://httpay.xyz/api/wen-lambo/:portfolio_size",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Calculate when you can afford a Lambo"
+    },
+    {
+      "method": "GET",
+      "path": "/api/is-it-a-scam/:name",
+      "url": "https://httpay.xyz/api/is-it-a-scam/:name",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Is this crypto project a scam? (satirical)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/how-early/:narrative",
+      "url": "https://httpay.xyz/api/how-early/:narrative",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "How early are you to a crypto narrative?"
+    },
+    {
+      "method": "GET",
+      "path": "/api/protocol-name-generator",
+      "url": "https://httpay.xyz/api/protocol-name-generator",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Novelty",
+      "description": "Generate a DeFi protocol name"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet-personality/:address",
+      "url": "https://httpay.xyz/api/wallet-personality/:address",
+      "price": "$0.003",
+      "priceAtomic": "3000",
+      "category": "Novelty",
+      "description": "Determine your wallet's personality type"
+    },
+    {
+      "method": "GET",
+      "path": "/api/timelock-message/:hours",
+      "url": "https://httpay.xyz/api/timelock-message/:hours",
+      "price": "$0.002",
+      "priceAtomic": "2000",
+      "category": "Novelty",
+      "description": "Get a motivational message locked to a future time"
+    },
+    {
+      "method": "GET",
+      "path": "/api/discord-bio",
+      "url": "https://httpay.xyz/api/discord-bio",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Social",
+      "description": "Generate a Discord bio for a crypto person"
+    },
+    {
+      "method": "GET",
+      "path": "/api/twitter-bio",
+      "url": "https://httpay.xyz/api/twitter-bio",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Social",
+      "description": "Generate a Crypto Twitter bio"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gm",
+      "url": "https://httpay.xyz/api/gm",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Social",
+      "description": "Get a GM (Good Morning) message"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gn",
+      "url": "https://httpay.xyz/api/gn",
+      "price": "$0.001",
+      "priceAtomic": "1000",
+      "category": "Social",
+      "description": "Get a GN (Good Night) message"
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-stats",
+      "url": "https://httpay.xyz/api/x402-stats",
+      "price": "$0.05",
+      "priceAtomic": "50000",
+      "category": "🏆 Proprietary",
+      "description": "Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz."
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-services",
+      "url": "https://httpay.xyz/api/x402-services",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🏆 Proprietary",
+      "description": "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz."
+    },
+    {
+      "method": "GET",
+      "path": "/api/erc8004-lookup/:agentId",
+      "url": "https://httpay.xyz/api/erc8004-lookup/:agentId",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🏆 Proprietary",
+      "description": "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data."
+    },
+    {
+      "method": "GET",
+      "path": "/api/l2-costs",
+      "url": "https://httpay.xyz/api/l2-costs",
+      "price": "$0.05",
+      "priceAtomic": "50000",
+      "category": "🔗 L2 Data",
+      "description": "Real-time gas costs across 7 L2s in USD"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cheapest-chain/:operation",
+      "url": "https://httpay.xyz/api/cheapest-chain/:operation",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "🔗 L2 Data",
+      "description": "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas/:chain",
+      "url": "https://httpay.xyz/api/gas/:chain",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "🔗 L2 Data",
+      "description": "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)"
+    }
+  ]
+}

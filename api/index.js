@@ -260,31 +260,8 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
   });
 });
 
-// Inline replacement for @x402/extensions/bazaar
-function declareDiscoveryExtension(opts) {
-  return {
-    bazaar: {
-      info: { input: { type: "http", queryParams: {} } },
-      schema: {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        type: "object",
-        properties: {
-          input: {
-            type: "object",
-            properties: {
-              type: { type: "string", const: "http" },
-              method: { type: "string", enum: ["GET", "HEAD", "DELETE"] },
-              queryParams: { type: "object", properties: {} }
-            },
-            required: ["type"],
-            additionalProperties: false
-          }
-        },
-        required: ["input"]
-      }
-    }
-  };
-}
+// Official Bazaar extension from @x402/extensions
+const { declareDiscoveryExtension, bazaarResourceServerExtension } = require("@x402/extensions/bazaar");
 
 const PAY_TO = "0x5f5d6FcB315871c26F720dc6fEf17052dD984359";
 const META = { poweredBy: "Alfred Zhang 🫡", x402: true };
