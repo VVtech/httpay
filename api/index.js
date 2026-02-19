@@ -2712,6 +2712,105 @@ function demoMiddleware(req, res, next) {
 // Apply demo middleware to all /api/ routes
 app.use("/api", demoMiddleware);
 
+// ═══════════════════════════════════════════════════════════════
+// 🎁 FREE TIER — First 50 API calls free per wallet/IP
+// No payment required for your first 50 requests!
+// ═══════════════════════════════════════════════════════════════
+
+const FREE_TIER_LIMIT = 50;
+const freeTierStore = new Map(); // key (wallet or IP) -> { count, firstSeen, lastSeen }
+
+function getFreeTierKey(req) {
+  // Check for wallet address in headers (x402 clients may send it)
+  const wallet = req.header("X-Wallet") || req.header("X-Payer") || req.header("X-Address");
+  if (wallet && /^0x[0-9a-fA-F]{40}$/.test(wallet)) {
+    return { key: wallet.toLowerCase(), type: "wallet" };
+  }
+  // Try to extract wallet from X-PAYMENT header without full decode
+  const payment = req.header("X-PAYMENT");
+  if (payment) {
+    try {
+      const decoded = JSON.parse(Buffer.from(payment, "base64").toString());
+      if (decoded.payload?.authorization?.[0]) {
+        const from = decoded.payload.authorization[0].from;
+        if (from && /^0x[0-9a-fA-F]{40}$/.test(from)) {
+          return { key: from.toLowerCase(), type: "wallet" };
+        }
+      }
+    } catch {}
+  }
+  // Fall back to IP
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || "unknown";
+  return { key: `ip:${ip}`, type: "ip" };
+}
+
+function checkFreeTier(req) {
+  const { key, type } = getFreeTierKey(req);
+  const entry = freeTierStore.get(key) || { count: 0, firstSeen: Date.now(), lastSeen: Date.now() };
+  return {
+    key, type,
+    used: entry.count,
+    remaining: Math.max(0, FREE_TIER_LIMIT - entry.count),
+    eligible: entry.count < FREE_TIER_LIMIT,
+  };
+}
+
+function consumeFreeTierCall(req) {
+  const { key } = getFreeTierKey(req);
+  const now = Date.now();
+  const entry = freeTierStore.get(key) || { count: 0, firstSeen: now, lastSeen: now };
+  entry.count++;
+  entry.lastSeen = now;
+  freeTierStore.set(key, entry);
+  return entry.count;
+}
+
+// Free tier status endpoint (free, no payment required)
+app.get("/api/free-tier-status/:address", (req, res) => {
+  const addr = req.params.address.toLowerCase();
+  const key = /^0x[0-9a-fA-F]{40}$/.test(addr) ? addr : `ip:${addr}`;
+  const entry = freeTierStore.get(key);
+  const used = entry ? entry.count : 0;
+  res.json({
+    address: req.params.address,
+    type: /^0x[0-9a-fA-F]{40}$/.test(addr) ? "wallet" : "ip",
+    used,
+    remaining: Math.max(0, FREE_TIER_LIMIT - used),
+    limit: FREE_TIER_LIMIT,
+    eligible: used < FREE_TIER_LIMIT,
+    firstSeen: entry?.firstSeen ? new Date(entry.firstSeen).toISOString() : null,
+    lastSeen: entry?.lastSeen ? new Date(entry.lastSeen).toISOString() : null,
+    meta: META,
+  });
+});
+
+// Free tier middleware — wraps payment middleware to bypass x402 for first N calls
+function createFreeTierMiddleware(paymentMiddleware) {
+  return async function freeTierMw(req, res, next) {
+    const status = checkFreeTier(req);
+    if (status.eligible) {
+      // Free call! Bypass payment, just run the handler
+      const callNum = consumeFreeTierCall(req);
+      res.setHeader("X-Free-Tier", "true");
+      res.setHeader("X-Free-Tier-Remaining", String(FREE_TIER_LIMIT - callNum));
+      if (FREE_TIER_LIMIT - callNum <= 10) {
+        res.setHeader("X-Free-Tier-Warning", `${FREE_TIER_LIMIT - callNum} free calls remaining`);
+      }
+      return next();
+    }
+    // Free tier exhausted — fall through to normal x402 payment
+    return paymentMiddleware(req, res, next);
+  };
+}
+
+// Clean up stale free tier entries (older than 30 days) every hour
+setInterval(() => {
+  const cutoff = Date.now() - 30 * 24 * 3600000;
+  for (const [key, entry] of freeTierStore) {
+    if (entry.lastSeen < cutoff) freeTierStore.delete(key);
+  }
+}, 3600000);
+
 // Clean up demo rate limit map periodically (every 10 min)
 setInterval(() => {
   const now = Date.now();
@@ -2959,6 +3058,22 @@ app.get("/", (req, res) => {
       <div class="stat"><div class="num">Base</div><div class="label">Network</div></div>
     </div>
 
+    <div class="info-box" style="border-color:#50fa7b;background:linear-gradient(135deg,#1a2e1a,#1a1a2e);">
+      <h2 style="color:#50fa7b;">🎁 Free Tier — First ${FREE_TIER_LIMIT} Calls Free!</h2>
+      <p>No wallet needed to get started. Your first <strong>${FREE_TIER_LIMIT} API calls are completely free</strong> — no x402 payment, no signup, no credit card. Just start making requests!</p>
+      <p style="margin-top:8px;">After ${FREE_TIER_LIMIT} calls, the standard x402 micropayment flow kicks in (pennies per call).</p>
+      <p style="margin-top:8px;">Check your remaining free calls: <code>GET /api/free-tier-status/YOUR_WALLET_OR_IP</code></p>
+    </div>
+
+    <div class="info-box" style="border-color:#f1fa8c;">
+      <h2 style="color:#f1fa8c;">🎪 Demo Mode — Try Any Endpoint Instantly</h2>
+      <p>Add <code>?demo=true</code> to any endpoint to get sample data without payment. Perfect for testing your integration!</p>
+      <pre style="margin-top:8px;">curl https://httpay.xyz/api/fortune?demo=true
+curl https://httpay.xyz/api/market-mood?demo=true
+curl https://httpay.xyz/api/roast?demo=true</pre>
+      <p style="margin-top:8px;color:#888;">Demo mode is rate limited to 10 calls/hour per IP. Returns mock data.</p>
+    </div>
+
     <div class="info-box">
       <h2>🔧 How It Works</h2>
       <p>Every endpoint below is paywalled using the <a href="https://www.x402.org/" target="_blank">x402 HTTP Payment Protocol</a>. When you make a request, the server responds with <code>402 Payment Required</code> and payment details. Your x402-compatible client handles the payment automatically on Base (USDC), then retries the request with proof of payment.</p>
@@ -3110,13 +3225,14 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
   };
 }
 
-// Register all routes with inline payment middleware
+// Register all routes with free tier + inline payment middleware
 for (const ep of ENDPOINTS) {
   if (ep.free) {
     app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
   } else {
-    const mw = createPaymentMiddleware(PAY_TO, ep.price, "base", ep.description, facilitator);
-    app[ep.method](ep.path, mw, HANDLERS[`${ep.method}:${ep.path}`]);
+    const paymentMw = createPaymentMiddleware(PAY_TO, ep.price, "base", ep.description, facilitator);
+    const freeTierMw = createFreeTierMiddleware(paymentMw);
+    app[ep.method](ep.path, freeTierMw, HANDLERS[`${ep.method}:${ep.path}`]);
   }
 }
 
