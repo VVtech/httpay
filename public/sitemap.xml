@@ -1,13 +1,135 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <!-- Core pages -->
   <url>
     <loc>https://httpay.xyz/</loc>
+    <lastmod>2026-02-20</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://httpay.xyz/api</loc>
-    <changefreq>weekly</changefreq>
+    <loc>https://httpay.xyz/_stats</loc>
+    <lastmod>2026-02-20</lastmod>
+    <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://httpay.xyz/llms.txt</loc>
+    <lastmod>2026-02-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://httpay.xyz/api</loc>
+    <lastmod>2026-02-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- 🔥 Agent Essentials -->
+  <url><loc>https://httpay.xyz/api/web-search</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/screenshot</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/pdf-extract</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/news</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/scrape</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/currency-convert</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/email-validate</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/weather</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+
+  <!-- Tools -->
+  <url><loc>https://httpay.xyz/api/gas-oracle</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/gas-compare</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/gas-optimizer</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/trending-tokens</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/trending-tokens-base</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/whale-alert</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/whale-alert-base</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/web-scrape</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/news/crypto</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/dns</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/defi-yields</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+
+  <!-- 🧠 Agent Decision Data -->
+  <url><loc>https://httpay.xyz/api/bridge-rates</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/l2-costs</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/agent-directory</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+
+  <!-- 🏆 Proprietary -->
+  <url><loc>https://httpay.xyz/api/x402-stats</loc><lastmod>2026-02-20</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/x402-services</loc><lastmod>2026-02-20</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://httpay.xyz/api/x402-index</loc><lastmod>2026-02-20</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>
+
+  <!-- Analysis -->
+  <url><loc>https://httpay.xyz/api/market-mood</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/alpha-report</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/twitter-sentiment</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/yield-finder</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/narrative-tracker</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/defi-health-check</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+
+  <!-- Fun -->
+  <url><loc>https://httpay.xyz/api/fortune</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/pickup-line</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/roast</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-excuse</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-haiku</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/shower-thought</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/wojak-moment</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/exit-strategy</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/panic-button</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/unpopular-opinion</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/name-my-token</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-insult</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/degen-name</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/motivational-degen</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/memecoin-generator</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/defi-jargon-generator</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/ser-or-madam</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/one-liner</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-band-name</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-baby-name</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-dating-profile</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/protocol-name-generator</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/blockchain-mad-libs</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/tweet-generator</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+
+  <!-- Games -->
+  <url><loc>https://httpay.xyz/api/coin-flip</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/would-you-rather</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/two-truths-one-lie</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/this-or-that</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/rekt-leaderboard</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/degen-dice</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-trivia</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/crypto-achievement</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+
+  <!-- Predictions -->
+  <url><loc>https://httpay.xyz/api/vibe-check</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/bottom-signal</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/top-signal</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+
+  <!-- Dev -->
+  <url><loc>https://httpay.xyz/api/smart-contract-idea</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/gas-golfing-tip</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/audit-bingo</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/dev-excuse</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+
+  <!-- Social -->
+  <url><loc>https://httpay.xyz/api/discord-bio</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/twitter-bio</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/gm</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/gn</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+
+  <!-- Novelty -->
+  <url><loc>https://httpay.xyz/api/blockchain-poem</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/rate-my-address</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/rename-my-nft</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/blockchain-mad-libs</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/is-it-a-scam</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/how-early</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://httpay.xyz/api/timelock-message</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+
+  <!-- GitHub -->
+  <url><loc>https://httpay.xyz/api/github-profile</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://httpay.xyz/api/ip-lookup</loc><lastmod>2026-02-20</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
 </urlset>

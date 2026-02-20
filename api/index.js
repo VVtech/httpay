@@ -240,7 +240,7 @@ app.use((req, _res, next) => {
 // 📝 Request log middleware — writes every request to JSON log file
 app.use((req, res, next) => {
   // Skip static/favicon/robots paths
-  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/og-render.html"];
+  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/og-render.html", "/llms.txt", "/llms-full.txt", "/openapi.yaml"];
   if (req.path === "/" || skip.some(p => req.path.startsWith(p))) {
     return next();
   }
@@ -5168,6 +5168,27 @@ app.get('/sitemap.xml', (req, res) => {
   res.status(404).send('Not found');
 });
 
+app.get('/llms.txt', (req, res) => {
+  res.type('text/plain');
+  const p = path.join(__dirname, '..', 'public', 'llms.txt');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/llms-full.txt', (req, res) => {
+  res.type('text/plain');
+  const p = path.join(__dirname, '..', 'public', 'llms-full.txt');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/openapi.yaml', (req, res) => {
+  res.type('text/yaml');
+  const p = path.join(__dirname, '..', 'public', 'openapi.yaml');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
 app.get('/', (req, res) => {
   const p = path.join(__dirname, '..', 'public', 'index.html');
   if (fs.existsSync(p)) return res.sendFile(p);
@@ -5376,6 +5397,24 @@ app.get("/.well-known/x402-manifest.json", (req, res) => {
   } catch (e) {
     res.status(404).json({ error: "Manifest not found" });
   }
+});
+
+// Serve OpenAI plugin manifest
+app.get("/.well-known/ai-plugin.json", (req, res) => {
+  const pluginPath = path.join(__dirname, "..", "public", ".well-known", "ai-plugin.json");
+  if (fs.existsSync(pluginPath)) {
+    res.type("application/json");
+    return res.sendFile(pluginPath);
+  }
+  res.json({
+    schema_version: "v1",
+    name_for_human: "httpay.xyz",
+    name_for_model: "httpay",
+    description_for_human: "143 pay-per-call APIs on Base. Crypto, DeFi, web tools. Pay with USDC via x402.",
+    description_for_model: "Access 143 API endpoints for crypto prices, DeFi analytics, web scraping, screenshots, and more. All endpoints accept x402 micropayments in USDC on Base. Price range $0.001-$0.05 per call.",
+    auth: { type: "none" },
+    api: { type: "openapi", url: "https://httpay.xyz/openapi.json" }
+  });
 });
 
 // The x402-index endpoint — full ecosystem index ($0.01/call)

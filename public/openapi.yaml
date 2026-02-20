@@ -1,0 +1,1228 @@
+openapi: 3.0.3
+info:
+  title: httpay.xyz API
+  description: |
+    httpay.xyz is a pay-per-call API marketplace with 143+ endpoints.
+    Built on the x402 HTTP payment protocol — pay with USDC on Base, no signup or API keys required.
+    
+    ## Payment
+    Every paid endpoint returns HTTP 402 with payment details. Use an x402-compatible client
+    (x402-fetch, x402-axios, or the MCP server) to handle payment automatically.
+    
+    **Free demo endpoints:** `/api/fortune` and `/api/gm` require no payment.
+    
+    ## Network
+    - Chain: Base (8453)
+    - Asset: USDC (0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)
+    - Pay-to: 0x5f5d6FcB315871c26F720dc6fEf17052dD984359
+    
+    ## MCP Integration
+    ```
+    npx @alfredz0x/httpay-mcp
+    ```
+  version: "1.0.0"
+  contact:
+    email: alfredzhang0201@gmail.com
+  x-x402-facilitator: https://api.cdp.coinbase.com/platform/v2/x402
+  x-x402-chain: 8453
+  x-x402-asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+  x-x402-pay-to: "0x5f5d6FcB315871c26F720dc6fEf17052dD984359"
+  x-erc8004-agent-id: "18032"
+
+servers:
+  - url: https://httpay.xyz
+    description: Production
+
+tags:
+  - name: fun
+    description: Entertainment and humor endpoints
+  - name: tools
+    description: Crypto utilities and live data tools
+  - name: analysis
+    description: Market analysis and DeFi data
+  - name: games
+    description: Mini-games and interactive endpoints
+  - name: predictions
+    description: Satirical market predictions
+  - name: dev
+    description: Developer tools and Solidity helpers
+  - name: novelty
+    description: Creative and novelty endpoints
+  - name: social
+    description: Social media content generation
+  - name: proprietary
+    description: Exclusive x402 ecosystem data
+  - name: l2data
+    description: L2 gas and cost comparison
+  - name: agent-tools
+    description: AI agent infrastructure tools
+  - name: agent-decision
+    description: Live on-chain data for agent decision-making
+  - name: essentials
+    description: General utility APIs for agents
+  - name: system
+    description: Free system and discovery endpoints
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    PaymentRequired:
+      type: object
+      description: x402 payment details (returned with HTTP 402)
+      properties:
+        x402Version:
+          type: integer
+          example: 1
+        accepts:
+          type: array
+          items:
+            type: object
+            properties:
+              scheme:
+                type: string
+                example: "exact"
+              network:
+                type: string
+                example: "base"
+              maxAmountRequired:
+                type: string
+                example: "1000"
+              resource:
+                type: string
+              description:
+                type: string
+              mimeType:
+                type: string
+              payTo:
+                type: string
+                example: "0x5f5d6FcB315871c26F720dc6fEf17052dD984359"
+              maxTimeoutSeconds:
+                type: integer
+              asset:
+                type: string
+                example: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              extra:
+                type: object
+
+  responses:
+    PaymentRequired:
+      description: |
+        HTTP 402 Payment Required. Include an X-PAYMENT header with a valid
+        EIP-3009 signed USDC transfer authorization to proceed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PaymentRequired'
+    OK:
+      description: Successful response
+      content:
+        application/json:
+          schema:
+            type: object
+
+paths:
+  /health:
+    get:
+      summary: Server health check
+      tags: [system]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /_stats:
+    get:
+      summary: Public usage analytics
+      tags: [system]
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+
+  /capabilities:
+    get:
+      summary: Full capability manifest
+      tags: [system]
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+
+  /x402-manifest.json:
+    get:
+      summary: x402 protocol manifest with all endpoint pricing
+      tags: [system]
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+
+  /.well-known/x402-bazaar.json:
+    get:
+      summary: Bazaar discovery JSON
+      tags: [system]
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+
+  /.well-known/agent-registration.json:
+    get:
+      summary: ERC-8004 agent registration
+      tags: [system]
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+
+  # ── FUN ──────────────────────────────────────────────────────
+
+  /api/fortune:
+    get:
+      summary: Crypto fortune cookie
+      description: "FREE DEMO — no payment required. Price: $0.001"
+      tags: [fun]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/pickup-line:
+    get:
+      summary: Crypto/web3 themed pickup lines
+      tags: [fun]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/roast:
+    get:
+      summary: Get roasted by the blockchain
+      tags: [fun]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/roast-my-wallet/{address}:
+    get:
+      summary: Roast someone's on-chain activity
+      tags: [fun]
+      x-price: "$0.002"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/explain-like-im-5/{topic}:
+    get:
+      summary: ELI5 any crypto concept
+      tags: [fun]
+      x-price: "$0.001"
+      parameters:
+        - name: topic
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "DeFi"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/rap-battle/{token1}/{token2}:
+    get:
+      summary: Rap battle between two tokens
+      tags: [fun]
+      x-price: "$0.003"
+      parameters:
+        - name: token1
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "ETH"
+        - name: token2
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "BTC"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/horoscope/{sign}:
+    get:
+      summary: Crypto-themed daily horoscope
+      tags: [fun]
+      x-price: "$0.001"
+      parameters:
+        - name: sign
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "aries"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/write-whitepaper/{idea}:
+    get:
+      summary: Generate a parody whitepaper
+      tags: [fun]
+      x-price: "$0.005"
+      parameters:
+        - name: idea
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/crypto-haiku:
+    get:
+      summary: Generate a crypto-themed haiku
+      tags: [fun]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/memecoin-generator:
+    get:
+      summary: Generate a complete memecoin concept
+      tags: [fun]
+      x-price: "$0.002"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/tweet-generator/{topic}:
+    get:
+      summary: Generate a crypto Twitter banger
+      tags: [fun]
+      x-price: "$0.001"
+      parameters:
+        - name: topic
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── TOOLS ──────────────────────────────────────────────────
+
+  /api/token-price/{symbol}:
+    get:
+      summary: Live token price in USD from CoinGecko
+      tags: [tools]
+      x-price: "$0.005"
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "ETH"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/trending-tokens:
+    get:
+      summary: Top trending tokens right now from CoinGecko (live)
+      tags: [tools]
+      x-price: "$0.008"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/wallet-risk/{address}:
+    get:
+      summary: Wallet risk score via Base RPC (live)
+      description: Checks tx count, balance, code via Base RPC. Live on-chain data.
+      tags: [tools]
+      x-price: "$0.008"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/ens-lookup/{name}:
+    get:
+      summary: Resolve ENS name to Ethereum address with profile records (live)
+      tags: [tools]
+      x-price: "$0.008"
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "vitalik.eth"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/gas-compare:
+    get:
+      summary: Compare real-time gas costs across 10 chains in USD
+      tags: [tools]
+      x-price: "$0.010"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/web-scrape:
+    get:
+      summary: Fetch and return readable content from any URL
+      tags: [tools]
+      x-price: "$0.010"
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "https://example.com"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/news/crypto:
+    get:
+      summary: Latest crypto headlines from aggregated RSS feeds
+      tags: [tools]
+      x-price: "$0.005"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/contract-info/{address}:
+    get:
+      summary: Contract name, verified status, ABI summary from Basescan
+      tags: [tools]
+      x-price: "$0.010"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/weather:
+    get:
+      summary: Weather forecast via Open-Meteo
+      tags: [tools]
+      x-price: "$0.002"
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+          example: 37.7749
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+          example: -122.4194
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/translate:
+    get:
+      summary: Translate text between languages via LibreTranslate
+      tags: [tools]
+      x-price: "$0.003"
+      parameters:
+        - name: text
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: target
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "es"
+        - name: source
+          in: query
+          schema:
+            type: string
+          example: "en"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/dns/{domain}:
+    get:
+      summary: DNS lookup — A, AAAA, MX, TXT records
+      tags: [tools]
+      x-price: "$0.001"
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "example.com"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/unit-converter/{amount}/{unit}:
+    get:
+      summary: Convert between crypto units (wei, gwei, ETH, etc)
+      tags: [tools]
+      x-price: "$0.005"
+      parameters:
+        - name: amount
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "1000000000"
+        - name: unit
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "wei"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── ANALYSIS ────────────────────────────────────────────────
+
+  /api/market-mood:
+    get:
+      summary: Current crypto market sentiment analysis
+      tags: [analysis]
+      x-price: "$0.020"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/alpha-report:
+    get:
+      summary: Daily alpha/opportunity report
+      tags: [analysis]
+      x-price: "$0.050"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/defi-yields:
+    get:
+      summary: Top DeFi yields on Base via DeFiLlama (live)
+      tags: [analysis]
+      x-price: "$0.010"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/x402-recent-txns:
+    get:
+      summary: Real-time x402 USDC transaction monitor on Base
+      tags: [analysis]
+      x-price: "$0.050"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/twitter-sentiment:
+    get:
+      summary: Approximate Twitter/X sentiment for a query
+      tags: [analysis]
+      x-price: "$0.020"
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "bitcoin"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/compare/{token1}/{token2}:
+    get:
+      summary: Compare two tokens head-to-head
+      tags: [analysis]
+      x-price: "$0.020"
+      parameters:
+        - name: token1
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: token2
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/portfolio-builder/{amount}:
+    get:
+      summary: Build a portfolio for a given budget
+      tags: [analysis]
+      x-price: "$0.050"
+      parameters:
+        - name: amount
+          in: path
+          required: true
+          schema:
+            type: number
+          example: 1000
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── PROPRIETARY ─────────────────────────────────────────────
+
+  /api/x402-stats:
+    get:
+      summary: "x402 ecosystem stats — EXCLUSIVE to httpay.xyz"
+      description: Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics.
+      tags: [proprietary]
+      x-price: "$0.050"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/x402-services:
+    get:
+      summary: Complete directory of all known x402-enabled services
+      tags: [proprietary]
+      x-price: "$0.010"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/x402-index:
+    get:
+      summary: Master x402 discovery endpoint — all services, endpoints, prices, facilitators
+      tags: [proprietary]
+      x-price: "$0.010"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/erc8004-lookup/{agentId}:
+    get:
+      summary: ERC-8004 registered agent details from Base registry (on-chain)
+      tags: [proprietary]
+      x-price: "$0.010"
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "18032"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── L2 DATA ─────────────────────────────────────────────────
+
+  /api/l2-costs:
+    get:
+      summary: Real-time gas costs across 7 L2s in USD
+      tags: [l2data]
+      x-price: "$0.050"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/cheapest-chain/{operation}:
+    get:
+      summary: Find cheapest L2 for an operation
+      tags: [l2data]
+      x-price: "$0.005"
+      parameters:
+        - name: operation
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [ethTransfer, erc20Transfer, nftMint, swap]
+          example: "swap"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/gas/{chain}:
+    get:
+      summary: Gas cost for a specific chain
+      tags: [l2data]
+      x-price: "$0.005"
+      parameters:
+        - name: chain
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [base, optimism, arbitrum, ethereum, zksync, linea, polygon-zkevm]
+          example: "base"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── AGENT DECISION DATA ────────────────────────────────────
+
+  /api/wallet-profiler/{address}:
+    get:
+      summary: Comprehensive wallet profile (live on-chain + CoinGecko)
+      description: Token holdings, recent activity, PnL estimate, risk score.
+      tags: [agent-decision]
+      x-price: "$0.020"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/token-scanner/{address}:
+    get:
+      summary: Token safety scanner — honeypot detection, LP check, safety score (live Base)
+      tags: [agent-decision]
+      x-price: "$0.020"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/dex-price/{token}:
+    get:
+      summary: Real-time token price from multiple DEXes on Base via GeckoTerminal
+      tags: [agent-decision]
+      x-price: "$0.005"
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "USDC"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/defi-positions/{address}:
+    get:
+      summary: All DeFi positions on Base (Aave, Morpho, Aerodrome LP) — live
+      tags: [agent-decision]
+      x-price: "$0.020"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/trending-tokens-base:
+    get:
+      summary: Top trending tokens on Base by volume/liquidity via GeckoTerminal
+      tags: [agent-decision]
+      x-price: "$0.010"
+      parameters:
+        - name: timeframe
+          in: query
+          schema:
+            type: string
+            enum: [h1, h6, h24]
+            default: h24
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/protocol-tvl/{protocol}:
+    get:
+      summary: TVL, yield, and risk metrics via DeFiLlama
+      tags: [agent-decision]
+      x-price: "$0.010"
+      parameters:
+        - name: protocol
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "aave-v3"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/bridge-rates:
+    get:
+      summary: Compare bridge rates/fees/speeds (LI.FI, Stargate, Across, Hop)
+      tags: [agent-decision]
+      x-price: "$0.010"
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            default: ethereum
+        - name: to
+          in: query
+          schema:
+            type: string
+            default: base
+        - name: amount
+          in: query
+          schema:
+            type: number
+          example: 1000
+        - name: token
+          in: query
+          schema:
+            type: string
+            default: USDC
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/whale-alert-base:
+    get:
+      summary: Latest large transactions on Base (>$10K) in the last hour
+      tags: [agent-decision]
+      x-price: "$0.010"
+      parameters:
+        - name: minUsd
+          in: query
+          schema:
+            type: number
+            default: 10000
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/nft-floor/{collection}:
+    get:
+      summary: NFT collection floor price, volume, and stats via Reservoir
+      tags: [agent-decision]
+      x-price: "$0.010"
+      parameters:
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/airdrop-checker/{address}:
+    get:
+      summary: Check wallet eligibility for known upcoming airdrops
+      tags: [agent-decision]
+      x-price: "$0.020"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── AGENT ESSENTIALS ────────────────────────────────────────
+
+  /api/email-validate:
+    get:
+      summary: Email validation — format check, MX lookup, disposable domain detection
+      tags: [essentials]
+      x-price: "$0.005"
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+          example: "test@example.com"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/ip-lookup/{ip}:
+    get:
+      summary: IP geolocation, ISP, threat indicators
+      description: Pass an IPv4/IPv6 address or "me" for the caller's IP.
+      tags: [essentials]
+      x-price: "$0.005"
+      parameters:
+        - name: ip
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "me"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/github-profile/{username}:
+    get:
+      summary: GitHub public profile — bio, stats, top repos, languages
+      tags: [essentials]
+      x-price: "$0.005"
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "torvalds"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── AGENT TOOLS ─────────────────────────────────────────────
+
+  /api/gas-optimizer:
+    get:
+      summary: Gas optimizer for Base — current price, cost estimates, timing recommendation
+      tags: [agent-tools]
+      x-price: "$0.010"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/agent-directory:
+    get:
+      summary: AI agent directory — discover x402-enabled agents by capability
+      tags: [agent-tools]
+      x-price: "$0.030"
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── GAMES ───────────────────────────────────────────────────
+
+  /api/coin-flip:
+    get:
+      summary: Flip a blockchain-verified coin
+      tags: [games]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/magic-8ball/{question}:
+    get:
+      summary: Ask the crypto magic 8-ball
+      tags: [games]
+      x-price: "$0.001"
+      parameters:
+        - name: question
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/crypto-trivia:
+    get:
+      summary: Random crypto trivia question
+      tags: [games]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── PREDICTIONS ─────────────────────────────────────────────
+
+  /api/when-moon/{token}:
+    get:
+      summary: Predict when a token will moon (not financial advice)
+      tags: [predictions]
+      x-price: "$0.003"
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "DOGE"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/bottom-signal:
+    get:
+      summary: Check if we've hit the bottom
+      tags: [predictions]
+      x-price: "$0.003"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/top-signal:
+    get:
+      summary: Check if we've hit the top
+      tags: [predictions]
+      x-price: "$0.003"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── DEV ─────────────────────────────────────────────────────
+
+  /api/gas-golfing-tip:
+    get:
+      summary: Random Solidity gas optimization tip
+      tags: [dev]
+      x-price: "$0.005"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/smart-contract-idea:
+    get:
+      summary: Generate a random smart contract idea
+      tags: [dev]
+      x-price: "$0.005"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/audit-bingo:
+    get:
+      summary: Generate an audit bingo card of common vulnerabilities
+      tags: [dev]
+      x-price: "$0.005"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  # ── SOCIAL ──────────────────────────────────────────────────
+
+  /api/gm:
+    get:
+      summary: Get a GM (Good Morning) message
+      description: "FREE DEMO — no payment required. Price: $0.001"
+      tags: [social]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/gn:
+    get:
+      summary: Get a GN (Good Night) message
+      tags: [social]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/twitter-bio:
+    get:
+      summary: Generate a Crypto Twitter bio
+      tags: [social]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/discord-bio:
+    get:
+      summary: Generate a Discord bio for a crypto person
+      tags: [social]
+      x-price: "$0.001"
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
