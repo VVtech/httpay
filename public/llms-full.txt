@@ -1,6 +1,6 @@
 # httpay.xyz — Complete API Reference
 
-> httpay.xyz is a pay-per-call API marketplace with 149+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
+> httpay.xyz is a pay-per-call API marketplace with 162+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
 
 ## Service Details
 
@@ -82,7 +82,7 @@ Package: `@alfredz0x/httpay-mcp` on npm
 - [GET /api/ser-or-madam](https://httpay.xyz/api/ser-or-madam): Are you a ser or a madam in crypto? — **$0.001**
 - [GET /api/one-liner](https://httpay.xyz/api/one-liner): Random crypto one-liner joke — **$0.001**
 
-## Tools Category (28 endpoints, $0.001–$0.010)
+## Tools Category (35 endpoints, $0.001–$0.010)
 
 - [GET /api/gas-oracle](https://httpay.xyz/api/gas-oracle): Current gas prices across chains — **$0.005**
 - [GET /api/token-lookup/:symbol](https://httpay.xyz/api/token-lookup/:symbol): Token info and stats — **$0.005**
@@ -112,6 +112,13 @@ Package: `@alfredz0x/httpay-mcp` on npm
 - [GET /api/weather](https://httpay.xyz/api/weather?lat=37.7&lon=-122.4): Weather forecast via Open-Meteo (?lat=&lon= params) — **$0.002**
 - [GET /api/translate](https://httpay.xyz/api/translate?text=hello&target=es): Translate text via LibreTranslate (?text=&target= params) — **$0.003**
 - [GET /api/dns/:domain](https://httpay.xyz/api/dns/:domain): DNS lookup — A, AAAA, MX, TXT records — **$0.001**
+- [GET /api/http-headers](https://httpay.xyz/api/http-headers?url=https://example.com): Fetch and inspect HTTP response headers for any URL — **$0.002**
+- [GET /api/user-agent-parse](https://httpay.xyz/api/user-agent-parse?ua=Mozilla%2F5.0): Parse a User-Agent string into browser, OS, and device info — **$0.001**
+- [GET /api/hash](https://httpay.xyz/api/hash?text=hello&algo=sha256): Hash text with MD5, SHA1, SHA256, or SHA512 — **$0.001**
+- [GET /api/base64-encode](https://httpay.xyz/api/base64-encode?text=hello): Base64 encode a string — **$0.001**
+- [GET /api/base64-decode](https://httpay.xyz/api/base64-decode?text=aGVsbG8%3D): Base64 decode a string — **$0.001**
+- [GET /api/uuid](https://httpay.xyz/api/uuid): Generate a cryptographically random UUID v4 — **$0.001**
+- [GET /api/timestamp](https://httpay.xyz/api/timestamp): Current UTC timestamp in multiple formats (Unix, ISO 8601, RFC 2822) — **$0.001**
 
 ## Analysis Category (14 endpoints, $0.010–$0.050)
 
