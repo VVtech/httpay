@@ -23,6 +23,7 @@
     "pdf-parse": "^2.4.5",
     "qrcode": "^1.5.4",
     "rss-parser": "^3.13.0",
+    "ua-parser-js": "^2.0.9",
     "whois": "^2.16.1",
     "yahoo-finance2": "^3.13.0",
     "youtube-transcript": "^1.2.1",

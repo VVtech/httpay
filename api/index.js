@@ -6759,6 +6759,313 @@ reg("get", "/api/ssl-check/:domain", "$0.005", "🌐 Network Tools",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 🔧 UTILITY TOOLS — Lightweight agent-friendly helpers
+// ═══════════════════════════════════════════════════════════════
+
+// 1. GET /api/http-headers/:url — Fetch HTTP response headers for any URL ($0.002)
+// Pass encoded URL as path param: /api/http-headers/https%3A%2F%2Fgoogle.com
+// Also accepts ?url= query param as fallback
+reg("get", "/api/http-headers/:encodedUrl", "$0.002", "🔧 Utility",
+  "Fetch all HTTP response headers for any URL. Pass the URL encoded as a path param or use ?url=. Returns headers, status code, response time, and redirect chain. Uses Node fetch. Zero external dependencies.",
+  async (req) => {
+    const rawUrl = req.params.encodedUrl
+      ? decodeURIComponent(req.params.encodedUrl)
+      : req.query.url;
+    if (!rawUrl) return { error: "Missing URL. Pass as path param (encoded) or ?url= query param." };
+    let parsedUrl;
+    try { parsedUrl = new URL(rawUrl); } catch { return { error: "Invalid URL: " + rawUrl }; }
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+      return { error: "Only http/https URLs are supported." };
+    }
+
+    const startMs = Date.now();
+    let redirectChain = [];
+    let currentUrl = rawUrl;
+    let finalResponse = null;
+    let hops = 0;
+    const MAX_REDIRECTS = 10;
+
+    try {
+      // Follow redirects manually to capture the full chain
+      while (hops <= MAX_REDIRECTS) {
+        const r = await fetch(currentUrl, {
+          method: "HEAD",
+          redirect: "manual",
+          signal: AbortSignal.timeout(10000),
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; httpay/1.0; +https://httpay.xyz)" },
+        });
+        redirectChain.push({ url: currentUrl, status: r.status, statusText: r.statusText });
+        if (r.status >= 300 && r.status < 400) {
+          const loc = r.headers.get("location");
+          if (!loc) break;
+          // Resolve relative redirects
+          currentUrl = new URL(loc, currentUrl).href;
+          hops++;
+        } else {
+          finalResponse = r;
+          break;
+        }
+      }
+
+      if (!finalResponse) {
+        // Too many redirects — return last known
+        return {
+          url: rawUrl,
+          error: "Too many redirects (>10)",
+          redirectChain,
+          responseTimeMs: Date.now() - startMs,
+        };
+      }
+
+      // Convert headers to plain object
+      const headers = {};
+      finalResponse.headers.forEach((value, key) => { headers[key] = value; });
+
+      return {
+        url: rawUrl,
+        finalUrl: currentUrl,
+        status: finalResponse.status,
+        statusText: finalResponse.statusText,
+        headers,
+        headerCount: Object.keys(headers).length,
+        redirectChain: redirectChain.length > 1 ? redirectChain : undefined,
+        redirectCount: hops,
+        responseTimeMs: Date.now() - startMs,
+        checkedAt: new Date().toISOString(),
+        source: "Node fetch (built-in)",
+      };
+    } catch (e) {
+      return {
+        url: rawUrl,
+        error: e.message,
+        hint: "Check the URL is reachable and uses http/https. Timeouts after 10s.",
+        responseTimeMs: Date.now() - startMs,
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }
+);
+
+// 2. GET /api/user-agent-parse?ua=... — Parse a user agent string ($0.002)
+reg("get", "/api/user-agent-parse", "$0.002", "🔧 Utility",
+  "Parse any user agent string into device type, browser, OS, engine, and bot detection. Pass ?ua= query param. Uses ua-parser-js. Returns structured browser/device/OS breakdown.",
+  async (req) => {
+    const ua = req.query.ua || req.headers["user-agent"] || "";
+    if (!ua) return { error: "Missing ?ua= query param. Optionally falls back to request User-Agent header." };
+
+    const UAParser = require("ua-parser-js");
+    const parser = new UAParser(ua);
+    const result = parser.getResult();
+
+    // Bot detection heuristics
+    const botPatterns = [
+      /bot|crawl|spider|slurp|mediapartners|googlebot|bingbot|yandex|baidu|duckduck|ia_archiver/i,
+      /facebookexternalhit|twitterbot|linkedinbot|pinterest|slack|discord/i,
+      /curl|wget|python|java|ruby|php|go-http|axios|node-fetch|httpie/i,
+      /lighthouse|pagespeed|gtmetrix|pingdom|postman|insomnia/i,
+    ];
+    const isBot = botPatterns.some(p => p.test(ua));
+    const isMobile = result.device.type === "mobile";
+    const isTablet = result.device.type === "tablet";
+    const isDesktop = !isMobile && !isTablet && !isBot;
+
+    return {
+      ua,
+      browser: {
+        name: result.browser.name || null,
+        version: result.browser.version || null,
+        major: result.browser.major || null,
+      },
+      engine: {
+        name: result.engine.name || null,
+        version: result.engine.version || null,
+      },
+      os: {
+        name: result.os.name || null,
+        version: result.os.version || null,
+      },
+      device: {
+        type: result.device.type || "desktop",
+        vendor: result.device.vendor || null,
+        model: result.device.model || null,
+      },
+      flags: {
+        isBot,
+        isMobile,
+        isTablet,
+        isDesktop,
+      },
+      source: "ua-parser-js",
+      parsedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 3. POST /api/hash — Hash text with md5/sha1/sha256/sha512 ($0.001)
+reg("post", "/api/hash", "$0.001", "🔧 Utility",
+  "Hash any text using md5, sha1, sha256, or sha512. POST JSON body: {text, algorithm}. Returns hex hash. Uses Node.js built-in crypto module. Zero external dependencies.",
+  async (req) => {
+    const { text, algorithm = "sha256" } = req.body || {};
+    if (text === undefined || text === null) {
+      return { error: "Missing 'text' in request body. Send JSON: {text, algorithm}" };
+    }
+    const supported = ["md5", "sha1", "sha256", "sha512"];
+    const algo = (algorithm || "sha256").toLowerCase().trim();
+    if (!supported.includes(algo)) {
+      return { error: `Unsupported algorithm '${algo}'. Supported: ${supported.join(", ")}` };
+    }
+    const nodeCrypto = require("crypto");
+    const hash = nodeCrypto.createHash(algo).update(String(text), "utf8").digest("hex");
+    return {
+      algorithm: algo,
+      hash,
+      inputLength: String(text).length,
+      hashLength: hash.length,
+      note: `${algo.toUpperCase()} hash of the input text (hex-encoded)`,
+      source: "Node.js built-in crypto",
+      hashedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 4a. POST /api/base64-encode — Encode text to base64 ($0.001)
+reg("post", "/api/base64-encode", "$0.001", "🔧 Utility",
+  "Base64-encode any text or binary data. POST JSON body: {text}. Returns base64 string and URL-safe variant. Uses Node.js built-in Buffer. Zero external dependencies.",
+  async (req) => {
+    const { text } = req.body || {};
+    if (text === undefined || text === null) {
+      return { error: "Missing 'text' in request body. Send JSON: {text}" };
+    }
+    const encoded = Buffer.from(String(text), "utf8").toString("base64");
+    const urlSafe = encoded.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return {
+      input: String(text),
+      inputLength: String(text).length,
+      base64: encoded,
+      base64UrlSafe: urlSafe,
+      outputLength: encoded.length,
+      source: "Node.js built-in Buffer",
+      encodedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 4b. POST /api/base64-decode — Decode base64 to text ($0.001)
+reg("post", "/api/base64-decode", "$0.001", "🔧 Utility",
+  "Decode a base64-encoded string back to text. POST JSON body: {encoded}. Supports standard and URL-safe base64. Uses Node.js built-in Buffer. Zero external dependencies.",
+  async (req) => {
+    const { encoded } = req.body || {};
+    if (!encoded) {
+      return { error: "Missing 'encoded' in request body. Send JSON: {encoded: '<base64-string>'}" };
+    }
+    // Normalize URL-safe base64 → standard base64
+    const normalized = String(encoded)
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+    // Add padding if needed
+    const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+    try {
+      const decoded = Buffer.from(padded, "base64").toString("utf8");
+      return {
+        encoded: String(encoded),
+        decoded,
+        inputLength: String(encoded).length,
+        outputLength: decoded.length,
+        source: "Node.js built-in Buffer",
+        decodedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: "Failed to decode base64: " + e.message, hint: "Ensure the input is valid base64 or base64url." };
+    }
+  }
+);
+
+// 5a. GET /api/uuid — Generate a cryptographically random UUID v4 ($0.001)
+reg("get", "/api/uuid", "$0.001", "🔧 Utility",
+  "Generate one or more cryptographically random UUID v4 identifiers. Pass ?count=N (max 100) to get a batch. Uses Node.js built-in crypto.randomUUID(). Zero external dependencies.",
+  async (req) => {
+    const count = Math.min(100, Math.max(1, parseInt(req.query.count || "1") || 1));
+    const nodeCrypto = require("crypto");
+    const uuids = Array.from({ length: count }, () => nodeCrypto.randomUUID());
+    return {
+      uuid: count === 1 ? uuids[0] : uuids,
+      count,
+      version: 4,
+      source: "Node.js built-in crypto.randomUUID()",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 5b. GET /api/timestamp — UTC timestamp in various formats ($0.001)
+// ?format=iso|unix|relative|all  ?ts=<unix-seconds> to convert a specific timestamp
+reg("get", "/api/timestamp", "$0.001", "🔧 Utility",
+  "Get current UTC timestamp in multiple formats (ISO 8601, Unix, relative). Pass ?format=iso|unix|relative|all (default: all). Pass ?ts=<unix-seconds> to convert a specific Unix timestamp. Uses Node.js built-in Date.",
+  async (req) => {
+    const fmt = (req.query.format || "all").toLowerCase().trim();
+    const tsParam = req.query.ts;
+
+    let date;
+    let inputType = "now";
+    if (tsParam !== undefined) {
+      const unixSec = parseFloat(tsParam);
+      if (isNaN(unixSec)) return { error: "Invalid ?ts= value. Must be a Unix timestamp in seconds (e.g. 1700000000)." };
+      date = new Date(unixSec * 1000);
+      inputType = "provided";
+      if (isNaN(date.getTime())) return { error: "Timestamp out of range." };
+    } else {
+      date = new Date();
+    }
+
+    const unixSeconds = Math.floor(date.getTime() / 1000);
+    const unixMs = date.getTime();
+    const iso = date.toISOString();
+
+    // Relative time (relative to NOW)
+    const nowMs = Date.now();
+    const diffMs = nowMs - date.getTime();
+    const diffAbs = Math.abs(diffMs);
+    const isFuture = diffMs < 0;
+    let relative;
+    if (diffAbs < 5000) relative = "just now";
+    else if (diffAbs < 60000) relative = `${Math.round(diffAbs / 1000)}s ${isFuture ? "from now" : "ago"}`;
+    else if (diffAbs < 3600000) relative = `${Math.round(diffAbs / 60000)}m ${isFuture ? "from now" : "ago"}`;
+    else if (diffAbs < 86400000) relative = `${Math.round(diffAbs / 3600000)}h ${isFuture ? "from now" : "ago"}`;
+    else relative = `${Math.round(diffAbs / 86400000)}d ${isFuture ? "from now" : "ago"}`;
+
+    const parts = {
+      iso,
+      isoDate: iso.slice(0, 10),
+      isoTime: iso.slice(11, 19),
+      unix: unixSeconds,
+      unixMs,
+      relative,
+      utcString: date.toUTCString(),
+      year: date.getUTCFullYear(),
+      month: date.getUTCMonth() + 1,
+      day: date.getUTCDate(),
+      hour: date.getUTCHours(),
+      minute: date.getUTCMinutes(),
+      second: date.getUTCSeconds(),
+      dayOfWeek: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][date.getUTCDay()],
+      weekOfYear: Math.ceil((((date - new Date(date.getUTCFullYear(), 0, 1)) / 86400000) + 1) / 7),
+    };
+
+    if (fmt === "iso") return { format: "iso", timestamp: iso, inputType, source: "Node.js Date" };
+    if (fmt === "unix") return { format: "unix", timestamp: unixSeconds, timestampMs: unixMs, inputType, source: "Node.js Date" };
+    if (fmt === "relative") return { format: "relative", timestamp: relative, inputType, referenceIso: iso, source: "Node.js Date" };
+
+    return {
+      format: "all",
+      inputType,
+      ...parts,
+      source: "Node.js built-in Date",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
