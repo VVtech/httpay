@@ -3035,6 +3035,343 @@ reg("get", "/api/erc8004-lookup/:agentId", "$0.01", "🏆 Proprietary", "Look up
 });
 
 // ═══════════════════════════════════════════════════════════════
+// 🚀 V2 HIGH-DEMAND AGENT APIS — Wave 2
+// Code execution, YouTube transcripts, currency conversion
+// ═══════════════════════════════════════════════════════════════
+
+// 1. POST /api/code-run — Code execution via Judge0 CE
+// Accepts language_id + source_code + stdin, returns stdout/stderr/time/memory
+app.post("/api/code-run", async (req, res) => {
+  // Register for stats
+  recordRequest("/api/code-run");
+
+  const price = "$0.02";
+  const description = "Execute code via Judge0 CE. Accepts language_id, source_code, stdin. Returns stdout, stderr, time, memory.";
+
+  // Check for X-PAYMENT header — if absent, return 402
+  const paymentHeader = req.header("X-PAYMENT");
+  if (!paymentHeader) {
+    record402("/api/code-run");
+    res.setHeader("Content-Type", "application/json");
+    return res.status(402).json({
+      x402Version: 1,
+      error: "Payment Required",
+      accepts: [{
+        scheme: "exact",
+        network: "base",
+        maxAmountRequired: priceToAtomicUsdc(price),
+        resource: `${BASE_URL}/api/code-run`,
+        description,
+        mimeType: "application/json",
+        payTo: PAY_TO,
+        maxTimeoutSeconds: 60,
+        asset: USDC_BASE,
+        extra: { name: "USD Coin", version: "2" },
+      }],
+      meta: META,
+    });
+  }
+
+  // Verify + settle payment
+  try {
+    const decoded = JSON.parse(Buffer.from(paymentHeader, "base64").toString());
+    decoded.x402Version = 1;
+    const paymentRequirements = {
+      scheme: "exact", network: "base",
+      maxAmountRequired: priceToAtomicUsdc(price),
+      resource: `${req.protocol}://${req.headers.host}/api/code-run`,
+      description, mimeType: "application/json",
+      payTo: PAY_TO, maxTimeoutSeconds: 60,
+      asset: USDC_BASE,
+      extra: { name: "USD Coin", version: "2" },
+    };
+    const authHeaders = await facilitator.createAuthHeaders();
+    const vRes = await fetch(facilitator.url + "/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders.verify },
+      body: JSON.stringify({ x402Version: 1, paymentPayload: decoded, paymentRequirements }),
+    });
+    const vResult = await vRes.json();
+    if (!vResult.isValid) {
+      return res.status(402).json({ error: "Payment verification failed", details: vResult, meta: META });
+    }
+    // Settle
+    const sRes = await fetch(facilitator.url + "/settle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders.settle },
+      body: JSON.stringify({ x402Version: 1, paymentPayload: decoded, paymentRequirements }),
+    });
+    const sResult = await sRes.json();
+    const txHash = sResult.transaction || sResult.txHash || null;
+    const payerAddress = decoded.payload?.authorization?.from || decoded.from || null;
+    recordPayment("/api/code-run", parseFloat(price.replace("$", "")), txHash, payerAddress);
+    req._paymentInfo = { amountUsd: parseFloat(price.replace("$", "")), txHash, payerAddress };
+  } catch (payErr) {
+    return res.status(402).json({ error: "Payment processing failed: " + payErr.message, meta: META });
+  }
+
+  // Execute the code
+  try {
+    const { language_id, source_code, stdin = "" } = req.body;
+    if (!language_id || !source_code) {
+      return res.status(400).json({ error: "Missing required fields: language_id, source_code", meta: META });
+    }
+
+    // Submit to Judge0 CE (free, no auth required)
+    const submitRes = await fetch("https://ce.judge0.com/submissions?base64_encoded=false&wait=false", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        language_id: parseInt(language_id),
+        source_code,
+        stdin,
+        cpu_time_limit: 10,
+        memory_limit: 131072,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!submitRes.ok) {
+      const errText = await submitRes.text().catch(() => "");
+      return res.status(500).json({ error: `Judge0 submission failed: HTTP ${submitRes.status}`, details: errText.slice(0, 300), meta: META });
+    }
+
+    const { token } = await submitRes.json();
+    if (!token) return res.status(500).json({ error: "No submission token returned from Judge0", meta: META });
+
+    // Poll for result (up to 20s)
+    let result = null;
+    for (let i = 0; i < 10; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      const pollRes = await fetch(`https://ce.judge0.com/submissions/${token}?base64_encoded=false`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!pollRes.ok) continue;
+      const data = await pollRes.json();
+      // status.id: 1=In Queue, 2=Processing, 3=Accepted, 4+=various errors
+      if (data.status?.id >= 3) {
+        result = data;
+        break;
+      }
+    }
+
+    if (!result) return res.status(504).json({ error: "Code execution timed out waiting for Judge0 result", token, meta: META });
+
+    res.json({
+      token,
+      status: result.status?.description || "Unknown",
+      statusId: result.status?.id,
+      stdout: result.stdout || null,
+      stderr: result.stderr || null,
+      compileOutput: result.compile_output || null,
+      time: result.time ? `${result.time}s` : null,
+      memory: result.memory ? `${result.memory} KB` : null,
+      languageId: language_id,
+      meta: META,
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message, meta: META });
+  }
+});
+
+// Register /api/code-run in ENDPOINTS for bazaar discovery (manually handled POST route)
+ENDPOINTS.push({
+  method: "post",
+  path: "/api/code-run",
+  price: "$0.02",
+  category: "🔥 Agent Essentials",
+  description: "Execute code via Judge0 CE. Accepts language_id, source_code, stdin. Returns stdout, stderr, time, memory.",
+  free: false,
+  discovery: declareDiscoveryExtension({
+    method: "POST",
+    input: {
+      language_id: { type: "integer", description: "Judge0 language ID (e.g. 71=Python3, 62=Java, 63=JavaScript)" },
+      source_code: { type: "string", description: "Source code to execute" },
+      stdin: { type: "string", description: "Optional standard input" },
+    },
+    output: {
+      example: {
+        token: "abc123",
+        status: "Accepted",
+        statusId: 3,
+        stdout: "Hello, World!\n",
+        stderr: null,
+        time: "0.012s",
+        memory: "3912 KB",
+      },
+    },
+  }),
+});
+
+// 2. GET /api/youtube-transcript/:id — YouTube transcript extraction
+// Uses YouTube InnerTube ANDROID client API (robust, no npm packages needed)
+reg("get", "/api/youtube-transcript/:id", "$0.005", "🔥 Agent Essentials",
+  "Extract YouTube video transcript/captions by video ID. Returns full transcript with timestamps.",
+  async (req) => {
+    const videoId = req.params.id;
+    if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+      return { error: "Invalid YouTube video ID. Must be an 11-character alphanumeric string (e.g. dQw4w9WgXcQ)." };
+    }
+
+    try {
+      // Step 1: Use InnerTube ANDROID client to get player data (includes caption tracks)
+      const playerRes = await fetch("https://www.youtube.com/youtubei/v1/player", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
+        },
+        body: JSON.stringify({
+          context: { client: { clientName: "ANDROID", clientVersion: "20.10.38" } },
+          videoId,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (!playerRes.ok) {
+        return { error: `YouTube API returned HTTP ${playerRes.status}`, videoId };
+      }
+
+      const playerData = await playerRes.json();
+
+      // Check playability
+      const playabilityStatus = playerData.playabilityStatus?.status;
+      if (playabilityStatus && playabilityStatus !== "OK") {
+        const reason = playerData.playabilityStatus?.reason || playabilityStatus;
+        return { error: `Video unavailable: ${reason}`, videoId, playabilityStatus };
+      }
+
+      const captionTracks = playerData.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+      if (!captionTracks || captionTracks.length === 0) {
+        return { error: "No captions available for this video", videoId, hint: "The video may not have any captions/subtitles." };
+      }
+
+      // Pick best track: prefer manual English, then auto English, then first available
+      const enManual = captionTracks.find(t => t.languageCode === "en" && !t.kind);
+      const enAuto = captionTracks.find(t => t.languageCode === "en");
+      const selectedTrack = enManual || enAuto || captionTracks[0];
+
+      // Step 2: Fetch the caption XML
+      const xmlRes = await fetch(selectedTrack.baseUrl, {
+        headers: {
+          "User-Agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (!xmlRes.ok) {
+        return { error: `Failed to fetch captions: HTTP ${xmlRes.status}`, videoId };
+      }
+
+      const xmlText = await xmlRes.text();
+      if (!xmlText || xmlText.length === 0) {
+        return { error: "Caption file was empty", videoId };
+      }
+
+      // Step 3: Parse XML (format: <p t="start_ms" d="dur_ms">text</p>)
+      const segments = [];
+      const re = /<p t="(\d+)" d="(\d+)"[^>]*>([\s\S]*?)<\/p>/g;
+      let match;
+      while ((match = re.exec(xmlText)) !== null) {
+        const startMs = parseInt(match[1]);
+        const durMs = parseInt(match[2]);
+        // Decode HTML entities
+        const text = match[3]
+          .replace(/<[^>]+>/g, "")   // remove inner tags
+          .replace(/&#39;/g, "'")
+          .replace(/&quot;/g, '"')
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&nbsp;/g, " ")
+          .trim();
+        if (text) {
+          segments.push({ text, start: parseFloat((startMs / 1000).toFixed(2)), duration: parseFloat((durMs / 1000).toFixed(2)) });
+        }
+      }
+
+      if (segments.length === 0) {
+        return { error: "Parsed 0 caption segments from XML", videoId, xmlSample: xmlText.slice(0, 200) };
+      }
+
+      const fullText = segments.map(s => s.text).join(" ").replace(/\s+/g, " ").trim();
+      const truncated = fullText.length > 50000 || segments.length > 500;
+
+      return {
+        videoId,
+        videoUrl: `https://www.youtube.com/watch?v=${videoId}`,
+        language: selectedTrack.languageCode,
+        isAutoGenerated: selectedTrack.kind === "asr" || !!selectedTrack.kind,
+        transcriptLength: fullText.length,
+        segmentCount: segments.length,
+        fullText: fullText.slice(0, 50000),
+        segments: segments.slice(0, 500),
+        truncated,
+        extractedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: "Transcript extraction failed: " + e.message, videoId, hint: "Video may be private, age-restricted, or region-blocked." };
+    }
+  }
+);
+
+// 3. GET /api/currency-convert — Fiat currency conversion via Frankfurter (ECB rates)
+reg("get", "/api/currency-convert", "$0.002", "🔥 Agent Essentials",
+  "Fiat currency conversion using ECB exchange rates (via api.frankfurter.app). Params: from, to, amount.",
+  async (req) => {
+    const from = (req.query.from || "USD").toUpperCase().trim();
+    const to = (req.query.to || "EUR").toUpperCase().trim();
+    const amount = parseFloat(req.query.amount || "1");
+
+    if (isNaN(amount) || amount <= 0) {
+      return { error: "Invalid amount — must be a positive number" };
+    }
+    if (from === to) {
+      return { from, to, amount, result: amount, rate: 1, note: "Same currency, no conversion needed" };
+    }
+
+    try {
+      // Frankfurter API: free, no key, ECB rates, updated daily
+      const url = `https://api.frankfurter.app/latest?from=${from}&to=${to}&amount=${amount}`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+
+      if (!r.ok) {
+        const errText = await r.text().catch(() => "");
+        return { error: `Frankfurter API error: HTTP ${r.status}`, details: errText.slice(0, 200) };
+      }
+
+      const data = await r.json();
+      if (data.message) return { error: data.message, from, to, amount };
+
+      const result = data.rates?.[to];
+      if (result === undefined) {
+        return { error: `Currency "${to}" not supported. Try common ISO 4217 codes.`, from, to, amount };
+      }
+
+      // Also fetch the raw rate (amount=1) for display
+      const rateUrl = `https://api.frankfurter.app/latest?from=${from}&to=${to}`;
+      const rateRes = await fetch(rateUrl, { signal: AbortSignal.timeout(8000) });
+      const rateData = rateRes.ok ? await rateRes.json() : null;
+      const rate = rateData?.rates?.[to] || null;
+
+      return {
+        from,
+        to,
+        amount,
+        result: parseFloat(result.toFixed(6)),
+        rate: rate ? parseFloat(rate.toFixed(6)) : null,
+        date: data.date,
+        source: "api.frankfurter.app (European Central Bank)",
+        note: "Rates updated daily on ECB business days",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: "Currency conversion failed: " + e.message, from, to, amount };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // x402 Bazaar Discovery Schemas — input/output metadata for key endpoints
 // Used by @x402/extensions/bazaar for agent discovery via facilitators
 // ═══════════════════════════════════════════════════════════════
@@ -3146,6 +3483,36 @@ const DISCOVERY_SCHEMAS = {
           { name: "Base", gasPriceGwei: "0.0050", ethTransferUSD: "$0.000336", swapUSD: "$0.003200", ok: true },
           { name: "Ethereum", gasPriceGwei: "15.0000", ethTransferUSD: "$1.008000", swapUSD: "$9.600000", ok: true },
         ],
+      },
+    },
+  }),
+  "/api/youtube-transcript/:id": declareDiscoveryExtension({
+    method: "GET",
+    input: { id: { type: "string", description: "YouTube video ID (11-character string, e.g. dQw4w9WgXcQ)" } },
+    output: {
+      example: {
+        videoId: "dQw4w9WgXcQ",
+        videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        transcriptLength: 3421,
+        segmentCount: 120,
+        fullText: "Never gonna give you up...",
+        segments: [{ text: "Never gonna give you up", start: 18.56, duration: 2.5 }],
+      },
+    },
+  }),
+  "/api/currency-convert": declareDiscoveryExtension({
+    method: "GET",
+    input: {
+      from: { type: "string", description: "Source currency ISO code (e.g. USD)" },
+      to: { type: "string", description: "Target currency ISO code (e.g. EUR)" },
+      amount: { type: "number", description: "Amount to convert" },
+    },
+    output: {
+      example: {
+        from: "USD", to: "EUR", amount: 100,
+        result: 92.34, rate: 0.9234,
+        date: "2026-02-20",
+        source: "api.frankfurter.app (European Central Bank)",
       },
     },
   }),
@@ -5642,11 +6009,13 @@ app.get("/admin/dashboard", adminAuth, (req, res) => {
 
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
+  const handler = HANDLERS[`${ep.method}:${ep.path}`];
+  if (!handler) continue; // Skip manually-registered routes (e.g. POST /api/code-run)
   if (ep.free) {
-    app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
+    app[ep.method](ep.path, handler);
   } else {
     const paymentMw = createPaymentMiddleware(PAY_TO, ep.price, "base", ep.description, facilitator, ep.discovery);
-    app[ep.method](ep.path, paymentMw, HANDLERS[`${ep.method}:${ep.path}`]);
+    app[ep.method](ep.path, paymentMw, handler);
   }
 }
 
