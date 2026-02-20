@@ -21,7 +21,10 @@
     "helmet": "^8.1.0",
     "linkedom": "^0.18.12",
     "pdf-parse": "^2.4.5",
+    "qrcode": "^1.5.4",
     "rss-parser": "^3.13.0",
+    "whois": "^2.16.1",
+    "yahoo-finance2": "^3.13.0",
     "youtube-transcript": "^1.2.1",
     "youtube-transcript-api": "^3.0.6"
   }

@@ -1,5 +1,5 @@
 {
-  "name": "@alfredz0x/httpay-mcp",
+  "name": "httpay-mcp",
   "version": "1.0.0",
   "description": "MCP server for httpay.xyz — exposes 90+ crypto endpoints as MCP tools with x402 payment support",
   "type": "module",

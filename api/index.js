@@ -5874,6 +5874,170 @@ reg("get", "/api/github-profile/:username", "$0.005", "🔥 Agent Essentials",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 📈 WAVE 3 — Stock price, QR code, WHOIS
+// ═══════════════════════════════════════════════════════════════
+
+// 1. GET /api/stock-price/:symbol — Real-time stock/equity price via yahoo-finance2
+reg("get", "/api/stock-price/:symbol", "$0.005", "🔥 Agent Essentials",
+  "Real-time stock/equity price using Yahoo Finance. Returns price, change, changePercent, volume, marketCap, exchange, currency.",
+  async (req) => {
+    const symbol = req.params.symbol.toUpperCase();
+    try {
+      const YahooFinance = require("yahoo-finance2").default;
+      const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
+      const result = await yahooFinance.quote(symbol);
+      if (!result || !result.regularMarketPrice) {
+        return { error: `No data found for symbol "${symbol}". Ensure it is a valid ticker (e.g. AAPL, MSFT, TSLA).`, symbol };
+      }
+      return {
+        symbol: result.symbol || symbol,
+        name: result.shortName || result.longName || null,
+        price: result.regularMarketPrice,
+        change: result.regularMarketChange != null ? parseFloat(result.regularMarketChange.toFixed(4)) : null,
+        changePercent: result.regularMarketChangePercent != null ? parseFloat(result.regularMarketChangePercent.toFixed(4)) : null,
+        volume: result.regularMarketVolume || null,
+        marketCap: result.marketCap || null,
+        exchange: result.fullExchangeName || result.exchange || null,
+        currency: result.currency || null,
+        open: result.regularMarketOpen || null,
+        high: result.regularMarketDayHigh || null,
+        low: result.regularMarketDayLow || null,
+        previousClose: result.regularMarketPreviousClose || null,
+        marketState: result.marketState || null,
+        updatedAt: new Date().toISOString(),
+        source: "Yahoo Finance",
+      };
+    } catch (e) {
+      return { error: e.message, symbol, hint: "Check that the symbol is valid (e.g. AAPL, GOOGL, NVDA, SPY)." };
+    }
+  }
+);
+
+// 2. POST /api/qr-generate — QR code generation (local, no external API)
+reg("post", "/api/qr-generate", "$0.003", "🔥 Agent Essentials",
+  "Generate a QR code from any text or URL. Accepts: text (required), size (default 300), format (png|svg). Returns base64 image or SVG string.",
+  async (req) => {
+    const { text, url, size = 300, format = "png" } = req.body || {};
+    const content = text || url;
+    if (!content) {
+      return { error: "Missing required field: 'text' or 'url' in request body." };
+    }
+    const qrSize = Math.min(Math.max(parseInt(size) || 300, 50), 2000);
+    const fmt = (format || "png").toLowerCase();
+
+    try {
+      const QRCode = require("qrcode");
+      if (fmt === "svg") {
+        const svgString = await QRCode.toString(content, { type: "svg", width: qrSize, margin: 2 });
+        return {
+          format: "svg",
+          size: qrSize,
+          svg: svgString,
+          base64: Buffer.from(svgString).toString("base64"),
+          contentType: "image/svg+xml",
+          text: content,
+          generatedAt: new Date().toISOString(),
+        };
+      } else {
+        // PNG — returns data URL like "data:image/png;base64,..."
+        const dataUrl = await QRCode.toDataURL(content, {
+          width: qrSize,
+          margin: 2,
+          errorCorrectionLevel: "M",
+          type: "image/png",
+        });
+        const base64 = dataUrl.split(",")[1];
+        return {
+          format: "png",
+          size: qrSize,
+          base64,
+          dataUrl,
+          contentType: "image/png",
+          text: content,
+          generatedAt: new Date().toISOString(),
+        };
+      }
+    } catch (e) {
+      return { error: "QR generation failed: " + e.message, text: content };
+    }
+  }
+);
+
+// 3. GET /api/whois/:domain — Domain WHOIS lookup via whois npm package
+reg("get", "/api/whois/:domain", "$0.003", "🔥 Agent Essentials",
+  "Domain WHOIS lookup. Returns registrar, creation date, expiry date, nameservers, and status. Powered by the whois npm package (no external API).",
+  async (req) => {
+    const domain = req.params.domain.toLowerCase().trim();
+    if (!domain || !/^[a-z0-9][a-z0-9\-\.]{1,253}[a-z0-9]$/.test(domain)) {
+      return { error: "Invalid domain format. Provide a valid domain like 'example.com'.", domain };
+    }
+    try {
+      const whois = require("whois");
+      // Promisify whois.lookup
+      const raw = await new Promise((resolve, reject) => {
+        whois.lookup(domain, { timeout: 15000 }, (err, data) => {
+          if (err) reject(err);
+          else resolve(data || "");
+        });
+      });
+
+      if (!raw || raw.length < 20) {
+        return { error: "No WHOIS data returned for this domain.", domain, raw: raw || null };
+      }
+
+      // Parse key fields via regex (case-insensitive)
+      function parseField(text, ...patterns) {
+        for (const pattern of patterns) {
+          const re = new RegExp(`^\\s*${pattern}\\s*:\\s*(.+)`, "im");
+          const m = text.match(re);
+          if (m && m[1].trim()) return m[1].trim();
+        }
+        return null;
+      }
+
+      function parseMultiField(text, ...patterns) {
+        const results = [];
+        for (const pattern of patterns) {
+          const re = new RegExp(`^\\s*${pattern}\\s*:\\s*(.+)`, "gim");
+          let m;
+          while ((m = re.exec(text)) !== null) {
+            const val = m[1].trim();
+            if (val && !results.includes(val)) results.push(val);
+          }
+        }
+        return results.length > 0 ? results : null;
+      }
+
+      const registrar = parseField(raw, "Registrar", "Registrar Name");
+      const createdDate = parseField(raw, "Creation Date", "Created Date", "Created On", "Domain Registration Date", "Registration Date", "created");
+      const expiryDate = parseField(raw, "Registry Expiry Date", "Expiry Date", "Expiration Date", "Registrar Registration Expiration Date", "expires", "Expiry");
+      const updatedDate = parseField(raw, "Updated Date", "Last Modified", "Last Updated On");
+      const nameservers = parseMultiField(raw, "Name Server", "Nameserver", "nserver");
+      const status = parseMultiField(raw, "Domain Status", "Status");
+      const registrantOrg = parseField(raw, "Registrant Organization", "Registrant Org", "Org");
+      const registrantCountry = parseField(raw, "Registrant Country", "Country");
+
+      return {
+        domain,
+        registrar: registrar || null,
+        createdDate: createdDate ? createdDate.split("T")[0] : null,
+        expiryDate: expiryDate ? expiryDate.split("T")[0] : null,
+        updatedDate: updatedDate ? updatedDate.split("T")[0] : null,
+        nameservers: nameservers ? nameservers.slice(0, 8).map(ns => ns.toLowerCase()) : null,
+        status: status ? status.slice(0, 5) : null,
+        registrant: registrantOrg || null,
+        registrantCountry: registrantCountry || null,
+        rawLength: raw.length,
+        source: "WHOIS protocol",
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: "WHOIS lookup failed: " + e.message, domain, hint: "Some domains or TLDs may restrict WHOIS access." };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
