@@ -7066,6 +7066,338 @@ reg("get", "/api/timestamp", "$0.001", "🔧 Utility",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 📝 TEXT & DATA TOOLS (Wave 7)
+// ═══════════════════════════════════════════════════════════════
+
+// 1. POST /api/markdown-to-html — Convert Markdown to HTML ($0.002)
+reg("post", "/api/markdown-to-html", "$0.002", "🔧 Utility",
+  "Convert Markdown text to HTML. POST JSON body: {markdown, options}. Options: gfm (bool, default true), breaks (bool). Uses the 'marked' npm package. Returns rendered HTML string.",
+  async (req) => {
+    const { markdown, options = {} } = req.body || {};
+    if (markdown === undefined || markdown === null) {
+      return { error: "Missing 'markdown' in request body. Send JSON: {markdown: '# Hello'}" };
+    }
+    const { marked } = require("marked");
+    marked.setOptions({
+      gfm: options.gfm !== false,
+      breaks: options.breaks || false,
+    });
+    const html = await marked.parse(String(markdown));
+    return {
+      html,
+      inputLength: String(markdown).length,
+      outputLength: html.length,
+      options: { gfm: options.gfm !== false, breaks: options.breaks || false },
+      source: "marked npm package",
+      convertedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 2. POST /api/html-to-markdown — Convert HTML to Markdown ($0.002)
+reg("post", "/api/html-to-markdown", "$0.002", "🔧 Utility",
+  "Convert HTML to Markdown text. POST JSON body: {html, options}. Options: headingStyle (setext|atx), bulletListMarker (-, *, +). Uses the 'turndown' npm package. Returns clean Markdown string.",
+  async (req) => {
+    const { html, options = {} } = req.body || {};
+    if (html === undefined || html === null) {
+      return { error: "Missing 'html' in request body. Send JSON: {html: '<h1>Hello</h1>'}" };
+    }
+    const TurndownService = require("turndown");
+    const td = new TurndownService({
+      headingStyle: options.headingStyle || "atx",
+      bulletListMarker: options.bulletListMarker || "-",
+      codeBlockStyle: options.codeBlockStyle || "fenced",
+    });
+    const markdown = td.turndown(String(html));
+    return {
+      markdown,
+      inputLength: String(html).length,
+      outputLength: markdown.length,
+      options: { headingStyle: options.headingStyle || "atx", bulletListMarker: options.bulletListMarker || "-" },
+      source: "turndown npm package",
+      convertedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 3. POST /api/json-format — Pretty-print and validate JSON ($0.001)
+reg("post", "/api/json-format", "$0.001", "🔧 Utility",
+  "Pretty-print and validate JSON. POST JSON body: {json, indent}. 'json' can be a string or object. 'indent' is spaces (default 2, max 8). Returns formatted JSON string and structure info. Uses Node.js built-in JSON.",
+  async (req) => {
+    const { json, indent = 2 } = req.body || {};
+    if (json === undefined || json === null) {
+      return { error: "Missing 'json' in request body. Send JSON: {json: '{\"key\":\"value\"}', indent: 2}" };
+    }
+    const spaces = Math.min(Math.max(parseInt(indent) || 2, 1), 8);
+    let parsed;
+    try {
+      parsed = typeof json === "string" ? JSON.parse(json) : json;
+    } catch (e) {
+      return {
+        valid: false,
+        error: e.message,
+        hint: "The provided JSON string is not valid.",
+        input: String(json).slice(0, 200),
+      };
+    }
+    const formatted = JSON.stringify(parsed, null, spaces);
+    const type = Array.isArray(parsed) ? "array" : (parsed === null ? "null" : typeof parsed);
+    return {
+      valid: true,
+      formatted,
+      type,
+      keyCount: type === "object" ? Object.keys(parsed).length : undefined,
+      itemCount: type === "array" ? parsed.length : undefined,
+      inputLength: typeof json === "string" ? json.length : JSON.stringify(json).length,
+      outputLength: formatted.length,
+      indent: spaces,
+      source: "Node.js built-in JSON",
+      formattedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 4. GET /api/url-parse?url=... — Parse URL into components ($0.001)
+reg("get", "/api/url-parse", "$0.001", "🔧 Utility",
+  "Parse any URL into its components: protocol, host, pathname, search params, hash, and more. Pass ?url=<encoded-url>. Uses Node.js built-in URL class. Zero external dependencies.",
+  async (req) => {
+    const rawUrl = req.query.url;
+    if (!rawUrl) {
+      return { error: "Missing ?url= query parameter. Example: /api/url-parse?url=https%3A%2F%2Fexample.com%2Fpath%3Ffoo%3Dbar" };
+    }
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch (e) {
+      return { error: `Invalid URL: ${e.message}`, hint: "Ensure the URL is fully qualified (include https:// etc.) and properly encoded.", input: rawUrl };
+    }
+    const params = {};
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (params[k] === undefined) params[k] = v;
+      else if (Array.isArray(params[k])) params[k].push(v);
+      else params[k] = [params[k], v];
+    }
+    const pathSegments = parsed.pathname.split("/").filter(Boolean);
+    return {
+      input: rawUrl,
+      href: parsed.href,
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || null,
+      host: parsed.host,
+      pathname: parsed.pathname,
+      pathSegments,
+      search: parsed.search || null,
+      searchParams: params,
+      hash: parsed.hash || null,
+      username: parsed.username || null,
+      password: parsed.password || null,
+      origin: parsed.origin,
+      isSecure: parsed.protocol === "https:",
+      tld: parsed.hostname.split(".").slice(-1)[0] || null,
+      source: "Node.js built-in URL",
+      parsedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 5. POST /api/text-diff — Compute diff between two texts ($0.003)
+reg("post", "/api/text-diff", "$0.003", "🔧 Utility",
+  "Compute the diff between two text strings. POST JSON body: {text1, text2, type}. 'type' can be 'chars', 'words', or 'lines' (default: lines). Returns added/removed counts and a structured patch. Uses the 'diff' npm package.",
+  async (req) => {
+    const { text1, text2, type = "lines" } = req.body || {};
+    if (text1 === undefined || text2 === undefined) {
+      return { error: "Missing 'text1' or 'text2' in request body. Send JSON: {text1: '...', text2: '...'}" };
+    }
+    const Diff = require("diff");
+    const methods = { chars: "diffChars", words: "diffWords", lines: "diffLines" };
+    const method = methods[type] || "diffLines";
+    const changes = Diff[method](String(text1), String(text2));
+    const added = changes.filter(c => c.added).reduce((s, c) => s + c.count, 0);
+    const removed = changes.filter(c => c.removed).reduce((s, c) => s + c.count, 0);
+    const unchanged = changes.filter(c => !c.added && !c.removed).reduce((s, c) => s + c.count, 0);
+    const patch = changes.map(c => ({
+      type: c.added ? "added" : c.removed ? "removed" : "equal",
+      value: c.value,
+      count: c.count,
+    }));
+    return {
+      diffType: type,
+      added,
+      removed,
+      unchanged,
+      identical: added === 0 && removed === 0,
+      changeCount: changes.filter(c => c.added || c.removed).length,
+      patch,
+      source: "diff npm package",
+      diffedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 6. GET /api/color-convert?hex=FF5733 — Convert hex color to RGB and HSL ($0.001)
+reg("get", "/api/color-convert", "$0.001", "🔧 Utility",
+  "Convert a hex color code to RGB and HSL values. Pass ?hex=FF5733 (with or without #). Returns r, g, b, h, s, l values and CSS strings. Uses Node.js built-in math. Zero external dependencies.",
+  async (req) => {
+    let hex = (req.query.hex || "").replace(/^#/, "").trim();
+    if (!hex) return { error: "Missing ?hex= query parameter. Example: /api/color-convert?hex=FF5733" };
+    // Expand shorthand
+    if (hex.length === 3) hex = hex.split("").map(c => c + c).join("");
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+      return { error: `Invalid hex color '${hex}'. Must be 3 or 6 hex digits (e.g. FF5733 or F53).` };
+    }
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    // Compute HSL
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    const l = (max + min) / 2;
+    let h = 0, s = 0;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max) {
+        case rn: h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6; break;
+        case gn: h = ((bn - rn) / d + 2) / 6; break;
+        case bn: h = ((rn - gn) / d + 4) / 6; break;
+      }
+    }
+    const hDeg = Math.round(h * 360);
+    const sPct = Math.round(s * 100);
+    const lPct = Math.round(l * 100);
+    return {
+      input: `#${hex.toUpperCase()}`,
+      hex: `#${hex.toUpperCase()}`,
+      rgb: { r, g, b },
+      hsl: { h: hDeg, s: sPct, l: lPct },
+      css: {
+        hex: `#${hex.toUpperCase()}`,
+        rgb: `rgb(${r}, ${g}, ${b})`,
+        hsl: `hsl(${hDeg}, ${sPct}%, ${lPct}%)`,
+      },
+      brightness: Math.round((r * 299 + g * 587 + b * 114) / 1000),
+      isDark: (r * 299 + g * 587 + b * 114) / 1000 < 128,
+      source: "Node.js built-in math",
+      convertedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 7. GET /api/lorem-ipsum?paragraphs=3 — Generate lorem ipsum placeholder text ($0.001)
+reg("get", "/api/lorem-ipsum", "$0.001", "🔧 Utility",
+  "Generate lorem ipsum placeholder text. Pass ?paragraphs=N (default 3, max 10) and ?words=N to control per-paragraph word count (default 50, max 200). Returns plain text and HTML. Zero external dependencies.",
+  async (req) => {
+    const WORDS = [
+      "lorem","ipsum","dolor","sit","amet","consectetur","adipiscing","elit","sed","do","eiusmod","tempor",
+      "incididunt","ut","labore","et","dolore","magna","aliqua","enim","ad","minim","veniam","quis","nostrud",
+      "exercitation","ullamco","laboris","nisi","aliquip","ex","ea","commodo","consequat","duis","aute","irure",
+      "in","reprehenderit","voluptate","velit","esse","cillum","eu","fugiat","nulla","pariatur","excepteur",
+      "sint","occaecat","cupidatat","non","proident","sunt","culpa","qui","officia","deserunt","mollit","anim",
+      "id","est","laborum","perspiciatis","unde","omnis","iste","natus","error","accusantium","doloremque",
+      "laudantium","totam","rem","aperiam","eaque","ipsa","quae","ab","illo","inventore","veritatis","quasi",
+      "architecto","beatae","vitae","dicta","explicabo","nemo","ipsam","voluptatem","quia","voluptas","aspernatur",
+      "aut","odit","fugit","consequuntur","magni","dolores","ratione","sequi","nesciunt","neque","porro",
+      "quisquam","dolorem","adipisci","numquam","eius","modi","tempora","incidunt","quaerat"
+    ];
+    const pick = () => WORDS[Math.floor(Math.random() * WORDS.length)];
+    const numParagraphs = Math.min(Math.max(parseInt(req.query.paragraphs) || 3, 1), 10);
+    const wordsPerParagraph = Math.min(Math.max(parseInt(req.query.words) || 50, 10), 200);
+    const paragraphs = [];
+    for (let i = 0; i < numParagraphs; i++) {
+      const words = [];
+      for (let j = 0; j < wordsPerParagraph; j++) words.push(pick());
+      // Capitalize first word
+      words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
+      // Add sentence breaks
+      let sentence = words.join(" ") + ".";
+      paragraphs.push(sentence);
+    }
+    const text = paragraphs.join("\n\n");
+    const html = paragraphs.map(p => `<p>${p}</p>`).join("\n");
+    return {
+      paragraphs: numParagraphs,
+      wordsPerParagraph,
+      totalWords: numParagraphs * wordsPerParagraph,
+      text,
+      html,
+      paragraphList: paragraphs,
+      source: "Built-in word list (no external deps)",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 8. GET /api/cron-parse?expr=... — Parse cron expression to human-readable schedule ($0.002)
+reg("get", "/api/cron-parse", "$0.002", "🔧 Utility",
+  "Parse a cron expression into a human-readable schedule description. Pass ?expr=<cron-expression> (URL-encoded). Also returns next 5 scheduled run times. Uses the 'cronstrue' npm package.",
+  async (req) => {
+    const expr = req.query.expr;
+    if (!expr) {
+      return { error: "Missing ?expr= query parameter. Example: /api/cron-parse?expr=0%20*%20*%20*%20*" };
+    }
+    const cronstrue = require("cronstrue");
+    let description;
+    try {
+      description = cronstrue.toString(expr, { verbose: true, throwExceptionOnParseError: true });
+    } catch (e) {
+      return { error: `Invalid cron expression: ${e}`, hint: "Standard 5-field cron: minute hour day month weekday", input: expr };
+    }
+    // Calculate next 5 run times using pure math
+    const parts = expr.trim().split(/\s+/);
+    const nextRuns = [];
+    if (parts.length === 5) {
+      try {
+        const [minPart, hourPart] = parts;
+        const now = new Date();
+        let checked = 0;
+        let d = new Date(now);
+        d.setSeconds(0, 0);
+        d.setMinutes(d.getMinutes() + 1);
+        while (nextRuns.length < 5 && checked < 10080) { // max 1 week of minutes
+          const minute = d.getUTCMinutes();
+          const hour = d.getUTCHours();
+          const matches = (part, val) => {
+            if (part === "*") return true;
+            return part.split(",").some(p => {
+              if (p.includes("/")) {
+                const [base, step] = p.split("/").map(Number);
+                const start = base === 0 || isNaN(base) ? 0 : base;
+                return val >= start && (val - start) % step === 0;
+              }
+              if (p.includes("-")) {
+                const [lo, hi] = p.split("-").map(Number);
+                return val >= lo && val <= hi;
+              }
+              return parseInt(p) === val;
+            });
+          };
+          if (matches(minPart, minute) && matches(hourPart, hour)) {
+            nextRuns.push(d.toISOString());
+          }
+          d = new Date(d.getTime() + 60000);
+          checked++;
+        }
+      } catch (_) {}
+    }
+    return {
+      expression: expr,
+      description,
+      nextRuns: nextRuns.length > 0 ? nextRuns : ["(next run calculation unavailable for complex expressions)"],
+      fields: parts.length === 5 ? {
+        minute: parts[0],
+        hour: parts[1],
+        dayOfMonth: parts[2],
+        month: parts[3],
+        dayOfWeek: parts[4],
+      } : null,
+      source: "cronstrue npm package",
+      parsedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
