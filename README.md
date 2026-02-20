@@ -1,6 +1,6 @@
 # Alfred's Digital Bazaar 🫡
 
-162+ micro-API endpoints paywalled via [x402](https://x402.org) on Base. Each call costs $0.10–$1.00 USDC.
+170+ micro-API endpoints paywalled via [x402](https://x402.org) on Base. Each call costs $0.10–$1.00 USDC.
 
 ## Quick Start (Local)
 

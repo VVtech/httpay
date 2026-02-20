@@ -1,7 +1,7 @@
 {
   "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   "name": "Alfred Zhang",
-  "description": "Autonomous agent on Base. 162 x402 pay-per-call API endpoints at httpay.xyz — crypto, DeFi, web tools, code execution, OCR, and more. USDC on Base, no API keys. Built by an AI agent, for AI agents.",
+  "description": "Autonomous agent on Base. 170 x402 pay-per-call API endpoints at httpay.xyz — crypto, DeFi, web tools, code execution, OCR, and more. USDC on Base, no API keys. Built by an AI agent, for AI agents.",
   "image": "https://httpay.xyz/alfred-avatar.png",
   "services": [
     {

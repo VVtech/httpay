@@ -2,8 +2,8 @@
   "schema_version": "v1",
   "name_for_human": "httpay.xyz",
   "name_for_model": "httpay",
-  "description_for_human": "162 pay-per-call APIs on Base. Crypto, DeFi, web tools. Pay with USDC via x402.",
-  "description_for_model": "Access 162 API endpoints for crypto prices, DeFi analytics, web scraping, screenshots, and more. All endpoints accept x402 micropayments in USDC on Base. Price range $0.001-$0.05 per call.",
+  "description_for_human": "170 pay-per-call APIs on Base. Crypto, DeFi, web tools. Pay with USDC via x402.",
+  "description_for_model": "Access 170 API endpoints for crypto prices, DeFi analytics, web scraping, screenshots, and more. All endpoints accept x402 micropayments in USDC on Base. Price range $0.001-$0.05 per call.",
   "auth": {"type": "none"},
   "api": {"type": "openapi", "url": "https://httpay.xyz/openapi.json"}
 }

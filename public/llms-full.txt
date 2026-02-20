@@ -1,6 +1,6 @@
 # httpay.xyz — Complete API Reference
 
-> httpay.xyz is a pay-per-call API marketplace with 162+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
+> httpay.xyz is a pay-per-call API marketplace with 170+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
 
 ## Service Details
 
@@ -82,7 +82,7 @@ Package: `@alfredz0x/httpay-mcp` on npm
 - [GET /api/ser-or-madam](https://httpay.xyz/api/ser-or-madam): Are you a ser or a madam in crypto? — **$0.001**
 - [GET /api/one-liner](https://httpay.xyz/api/one-liner): Random crypto one-liner joke — **$0.001**
 
-## Tools Category (35 endpoints, $0.001–$0.010)
+## Tools Category (43 endpoints, $0.001–$0.010)
 
 - [GET /api/gas-oracle](https://httpay.xyz/api/gas-oracle): Current gas prices across chains — **$0.005**
 - [GET /api/token-lookup/:symbol](https://httpay.xyz/api/token-lookup/:symbol): Token info and stats — **$0.005**
@@ -119,6 +119,14 @@ Package: `@alfredz0x/httpay-mcp` on npm
 - [GET /api/base64-decode](https://httpay.xyz/api/base64-decode?text=aGVsbG8%3D): Base64 decode a string — **$0.001**
 - [GET /api/uuid](https://httpay.xyz/api/uuid): Generate a cryptographically random UUID v4 — **$0.001**
 - [GET /api/timestamp](https://httpay.xyz/api/timestamp): Current UTC timestamp in multiple formats (Unix, ISO 8601, RFC 2822) — **$0.001**
+- [POST /api/markdown-to-html](https://httpay.xyz/api/markdown-to-html): Convert Markdown to HTML — **$0.002**
+- [POST /api/html-to-markdown](https://httpay.xyz/api/html-to-markdown): Convert HTML to Markdown — **$0.002**
+- [POST /api/json-format](https://httpay.xyz/api/json-format): Pretty-print and validate JSON — **$0.001**
+- [GET /api/url-parse](https://httpay.xyz/api/url-parse?url=https://example.com): Parse URL into components (?url= param) — **$0.001**
+- [POST /api/text-diff](https://httpay.xyz/api/text-diff): Compute diff between two texts — **$0.003**
+- [GET /api/color-convert](https://httpay.xyz/api/color-convert?hex=FF5733): Convert hex color to RGB and HSL (?hex= param) — **$0.001**
+- [GET /api/lorem-ipsum](https://httpay.xyz/api/lorem-ipsum?paragraphs=3): Generate lorem ipsum placeholder text (?paragraphs= param) — **$0.001**
+- [GET /api/cron-parse](https://httpay.xyz/api/cron-parse?expr=0+*+*+*+*): Parse cron expression to human-readable schedule (?expr= param) — **$0.002**
 
 ## Analysis Category (14 endpoints, $0.010–$0.050)
 
