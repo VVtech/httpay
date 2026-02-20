@@ -7397,6 +7397,220 @@ reg("get", "/api/cron-parse", "$0.002", "🔧 Utility",
   }
 );
 
+// ─────────────────────────────────────────────────────────────
+// Wave-8 additions
+// ─────────────────────────────────────────────────────────────
+
+// 1. POST /api/regex-test — Test a regex pattern against text ($0.002)
+reg("post", "/api/regex-test", "$0.002", "🔧 Utility",
+  "Test a regex pattern against text. POST JSON: {pattern, text, flags}. Returns all matches, capture groups, and match indices. Uses Node.js built-in RegExp.",
+  async (req) => {
+    const { pattern, text, flags = "" } = req.body || {};
+    if (!pattern) return { error: "Missing 'pattern' in request body. Send JSON: {pattern: '...', text: '...', flags: 'gi'}" };
+    if (text === undefined) return { error: "Missing 'text' in request body." };
+    let re;
+    try {
+      // Always add 'g' if not present so we can find all matches
+      const f = flags.includes("g") ? flags : flags + "g";
+      re = new RegExp(pattern, f);
+    } catch (e) {
+      return { error: `Invalid regex pattern: ${e.message}`, pattern };
+    }
+    const matches = [];
+    let m;
+    let safeIter = 0;
+    re.lastIndex = 0;
+    while ((m = re.exec(String(text))) !== null && safeIter++ < 500) {
+      matches.push({
+        match: m[0],
+        index: m.index,
+        endIndex: m.index + m[0].length,
+        groups: m.slice(1),
+        namedGroups: m.groups || null,
+      });
+      if (m[0].length === 0) re.lastIndex++; // avoid infinite loop on zero-width
+    }
+    return {
+      pattern,
+      flags: re.flags,
+      text: String(text).slice(0, 500),
+      matchCount: matches.length,
+      matches,
+      hasMatch: matches.length > 0,
+      source: "Node.js built-in RegExp",
+      testedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 2. GET /api/password-generate — Generate a secure random password ($0.001)
+reg("get", "/api/password-generate", "$0.001", "🔧 Utility",
+  "Generate a cryptographically secure random password. Params: ?length=16 (4–128), ?symbols=true, ?uppercase=true, ?numbers=true. Uses Node.js crypto.randomBytes.",
+  async (req) => {
+    const length = Math.min(128, Math.max(4, parseInt(req.query.length || "16", 10) || 16));
+    const useSymbols = req.query.symbols !== "false";
+    const useUppercase = req.query.uppercase !== "false";
+    const useNumbers = req.query.numbers !== "false";
+
+    let charset = "abcdefghijklmnopqrstuvwxyz";
+    if (useUppercase) charset += "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    if (useNumbers)   charset += "0123456789";
+    if (useSymbols)   charset += "!@#$%^&*()-_=+[]{}|;:,.<>?";
+
+    const bytes = crypto.randomBytes(length * 2);
+    let password = "";
+    for (let i = 0; i < bytes.length && password.length < length; i++) {
+      const idx = bytes[i] % charset.length;
+      if (bytes[i] < Math.floor(256 / charset.length) * charset.length) {
+        password += charset[idx];
+      }
+    }
+    // Fill up if rejection-sampling left us short
+    while (password.length < length) {
+      const b = crypto.randomBytes(1)[0];
+      const idx = b % charset.length;
+      if (b < Math.floor(256 / charset.length) * charset.length) {
+        password += charset[idx];
+      }
+    }
+
+    const entropy = Math.floor(length * Math.log2(charset.length));
+    return {
+      password,
+      length,
+      charset: { lowercase: true, uppercase: useUppercase, numbers: useNumbers, symbols: useSymbols },
+      charsetSize: charset.length,
+      entropyBits: entropy,
+      strength: entropy < 40 ? "weak" : entropy < 60 ? "fair" : entropy < 80 ? "good" : "strong",
+      source: "Node.js crypto.randomBytes",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 3. POST /api/jwt-decode — Decode a JWT without verification ($0.002)
+reg("post", "/api/jwt-decode", "$0.002", "🔧 Utility",
+  "Decode a JWT (JSON Web Token) without signature verification. POST JSON: {token}. Returns header, payload, expiry status, and token metadata. Uses Node.js Buffer.",
+  async (req) => {
+    const { token } = req.body || {};
+    if (!token) return { error: "Missing 'token' in request body. Send JSON: {token: 'eyJ...'}" };
+    const parts = String(token).trim().split(".");
+    if (parts.length !== 3) return { error: `Invalid JWT format: expected 3 parts (header.payload.signature), got ${parts.length}` };
+
+    function b64url(str) {
+      const pad = str.length % 4 === 0 ? "" : "=".repeat(4 - (str.length % 4));
+      return Buffer.from(str + pad, "base64url").toString("utf8");
+    }
+
+    let header, payload;
+    try { header = JSON.parse(b64url(parts[0])); } catch (e) { return { error: `Failed to decode JWT header: ${e.message}` }; }
+    try { payload = JSON.parse(b64url(parts[1])); } catch (e) { return { error: `Failed to decode JWT payload: ${e.message}` }; }
+
+    const now = Math.floor(Date.now() / 1000);
+    const isExpired = payload.exp ? payload.exp < now : null;
+    const expiresIn = payload.exp ? payload.exp - now : null;
+
+    return {
+      valid: true,
+      header,
+      payload,
+      signature: parts[2].slice(0, 16) + "…",
+      algorithm: header.alg || "unknown",
+      tokenType: header.typ || "JWT",
+      subject: payload.sub || null,
+      issuer: payload.iss || null,
+      audience: payload.aud || null,
+      issuedAt: payload.iat ? new Date(payload.iat * 1000).toISOString() : null,
+      expiresAt: payload.exp ? new Date(payload.exp * 1000).toISOString() : null,
+      notBefore: payload.nbf ? new Date(payload.nbf * 1000).toISOString() : null,
+      isExpired,
+      expiresIn: expiresIn !== null ? `${expiresIn}s (${expiresIn > 0 ? "valid" : "expired"})` : null,
+      warning: "Signature NOT verified — do not use for authentication decisions.",
+      source: "Node.js Buffer",
+      decodedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 4. GET /api/ip-my — Return caller's IP and basic request metadata ($0.001)
+reg("get", "/api/ip-my", "$0.001", "🔧 Utility",
+  "Return the caller's IP address and basic request metadata extracted from headers. Works behind proxies (checks X-Forwarded-For, CF-Connecting-IP, etc.). Zero external dependencies.",
+  async (req) => {
+    const h = req.headers;
+    const ip =
+      h["cf-connecting-ip"] ||
+      h["x-real-ip"] ||
+      (h["x-forwarded-for"] || "").split(",")[0].trim() ||
+      req.connection?.remoteAddress ||
+      req.socket?.remoteAddress ||
+      "unknown";
+
+    const country = h["cf-ipcountry"] || h["x-country-code"] || null;
+    const city    = h["cf-ipcity"] || null;
+    const region  = h["cf-region"] || null;
+    const lat     = h["cf-iplat"] || null;
+    const lon     = h["cf-iplon"] || null;
+    const asn     = h["cf-ipasn"] || null;
+    const ua      = h["user-agent"] || null;
+    const lang    = h["accept-language"] || null;
+
+    return {
+      ip,
+      geo: {
+        country: country || "unknown",
+        region:  region  || null,
+        city:    city    || null,
+        lat:     lat ? parseFloat(lat) : null,
+        lon:     lon ? parseFloat(lon) : null,
+        asn:     asn     || null,
+      },
+      headers: {
+        userAgent: ua,
+        acceptLanguage: lang,
+        via: h["via"] || null,
+        xForwardedFor: h["x-forwarded-for"] || null,
+      },
+      source: "Request headers (Cloudflare / proxy)",
+      checkedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 5. POST /api/html-strip — Strip HTML tags, return plain text ($0.001)
+reg("post", "/api/html-strip", "$0.001", "🔧 Utility",
+  "Strip all HTML tags from a string and return plain text. POST JSON: {html}. Optionally ?decode=true to decode HTML entities. Uses Node.js built-in regex.",
+  async (req) => {
+    const { html = "" } = req.body || {};
+    if (!html && html !== "") return { error: "Missing 'html' in request body. Send JSON: {html: '<p>Hello</p>'}" };
+    const raw = String(html);
+
+    // Strip tags
+    let text = raw
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    return {
+      original: raw.slice(0, 200) + (raw.length > 200 ? "…" : ""),
+      text,
+      originalLength: raw.length,
+      strippedLength: text.length,
+      charsRemoved: raw.length - text.length,
+      tagCount: (raw.match(/<[^>]+>/g) || []).length,
+      source: "Node.js built-in regex",
+      strippedAt: new Date().toISOString(),
+    };
+  }
+);
+
 // ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
