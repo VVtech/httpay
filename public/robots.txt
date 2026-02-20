@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://httpay.xyz/sitemap.xml

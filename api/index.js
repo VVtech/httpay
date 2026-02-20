@@ -2832,93 +2832,33 @@ reg("get", "/api/x402-recent-txns", "$0.05", "Analysis", "Real-time x402 transac
 });
 
 // Landing page (free — registered before middleware)
-app.get("/", (req, res) => {
-  const categories = {};
-  for (const ep of ENDPOINTS) {
-    if (!categories[ep.category]) categories[ep.category] = [];
-    categories[ep.category].push(ep);
-  }
+// Serve landing page and static files
+const path = require('path');
+const fs = require('fs');
 
-  const categoryEmojis = { Fun: "🎭", Tools: "🛠️", Analysis: "📊", Games: "🎲", Predictions: "🔮", Dev: "🏗️", Novelty: "🎪", Social: "💬" };
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain');
+  const p = path.join(__dirname, '..', 'public', 'robots.txt');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.send("User-agent: *\nAllow: /\nSitemap: https://httpay.xyz/sitemap.xml");
 
-  let endpointRows = "";
-  for (const [cat, eps] of Object.entries(categories)) {
-    endpointRows += `<tr><td colspan="4" style="background:#1a1a2e;color:#e94560;font-size:1.2em;padding:12px;font-weight:bold">${categoryEmojis[cat] || "📦"} ${cat}</td></tr>`;
-    for (const ep of eps) {
-      endpointRows += `<tr>
-        <td style="padding:8px;font-family:monospace;color:#50fa7b;white-space:nowrap"><code>${ep.method.toUpperCase()} ${ep.path}</code></td>
-        <td style="padding:8px">${ep.description}</td>
-        <td style="padding:8px;color:#f1fa8c;text-align:center;font-weight:bold">${ep.price}</td>
-      </tr>`;
-    }
-  }
 
-  res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Alfred's Digital Bazaar 🫡</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #0f0f23; color: #eee; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace; line-height: 1.6; }
-    .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
-    h1 { font-size: 2.5em; text-align: center; margin: 40px 0 10px; background: linear-gradient(135deg, #e94560, #f1fa8c, #50fa7b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .subtitle { text-align: center; color: #888; margin-bottom: 40px; font-size: 1.1em; }
-    .info-box { background: #1a1a2e; border: 1px solid #e94560; border-radius: 12px; padding: 24px; margin-bottom: 30px; }
-    .info-box h2 { color: #e94560; margin-bottom: 12px; }
-    .info-box code { background: #0f0f23; padding: 2px 8px; border-radius: 4px; color: #50fa7b; }
-    .info-box pre { background: #0f0f23; padding: 16px; border-radius: 8px; overflow-x: auto; margin: 12px 0; color: #f8f8f2; }
-    table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-    tr:nth-child(even) { background: #16213e; }
-    tr:hover { background: #1a1a3e; }
-    td { border-bottom: 1px solid #1a1a2e; }
-    .stats { display: flex; justify-content: center; gap: 30px; margin: 30px 0; flex-wrap: wrap; }
-    .stat { text-align: center; padding: 16px; background: #1a1a2e; border-radius: 12px; min-width: 140px; }
-    .stat .num { font-size: 2em; color: #e94560; font-weight: bold; }
-    .stat .label { color: #888; font-size: 0.9em; }
-    .footer { text-align: center; color: #555; margin: 40px 0; }
-    a { color: #50fa7b; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <h1>Alfred's Digital Bazaar 🫡</h1>
-    <p class="subtitle">~${ENDPOINTS.length} AI-powered micro-services, paid per call via x402 on Base</p>
 
-    <div class="stats">
-      <div class="stat"><div class="num">${ENDPOINTS.length}</div><div class="label">Endpoints</div></div>
-      <div class="stat"><div class="num">$0.001</div><div class="label">Starting Price</div></div>
-      <div class="stat"><div class="num">USDC</div><div class="label">Payment Token</div></div>
-      <div class="stat"><div class="num">Base</div><div class="label">Network</div></div>
-    </div>
-
-    <div class="info-box">
-      <h2>🔧 How It Works</h2>
-      <p>Every endpoint below is paywalled using the <a href="https://www.x402.org/" target="_blank">x402 HTTP Payment Protocol</a>. When you make a request, the server responds with <code>402 Payment Required</code> and payment details. Your x402-compatible client handles the payment automatically on Base (USDC), then retries the request with proof of payment.</p>
-      <h3 style="margin-top:16px;color:#f1fa8c;">Quick Start</h3>
-      <pre>npm install x402-axios
-
-import { wrapAxios } from "x402-axios";
-import axios from "axios";
-
-const client = wrapAxios(axios, wallet);
-const res = await client.get("https://your-domain/api/fortune");
-console.log(res.data);</pre>
-      <p style="margin-top:12px;color:#888">Payment address: <code>${PAY_TO}</code></p>
-    </div>
-
-    <h2 style="color:#e94560;margin:20px 0">📋 All Endpoints</h2>
-    <table>${endpointRows}</table>
-
-    <div class="footer">
-      <p>Powered by Alfred Zhang 🫡 | Built with x402 on Base | ${new Date().getFullYear()}</p>
-      <p style="margin-top:8px;font-size:0.8em">All responses are for entertainment. Not financial advice. DYOR. WAGMI.</p>
-    </div>
-  </div>
-</body>
-</html>`);
 });
+
+app.get('/sitemap.xml', (req, res) => {
+  res.type('application/xml');
+  const p = path.join(__dirname, '..', 'public', 'sitemap.xml');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/', (req, res) => {
+  const p = path.join(__dirname, '..', 'public', 'index.html');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.send('httpay.xyz');
+});
+
 
 // Inline x402 payment middleware — replaces x402-express (which pulled in 75MB+ of deps)
 // For each paid endpoint: check X-PAYMENT header, verify with CDP facilitator, settle after response
