@@ -4885,9 +4885,9 @@ const DEMO_FUNDING_DATA = [
   { protocol: "Hyperliquid", asset: "ETH", fundingRate8h: 0.0089, fundingRateAnnualized: 9.74, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$1.8B", source: "Hyperliquid DEX (Arbitrum/L1)" },
   { protocol: "dYdX", asset: "BTC", fundingRate8h: 0.0078, fundingRateAnnualized: 8.54, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$320M", source: "dYdX v4 (Cosmos)" },
   { protocol: "dYdX", asset: "ETH", fundingRate8h: 0.0065, fundingRateAnnualized: 7.12, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$180M", source: "dYdX v4 (Cosmos)" },
-  { protocol: "GMX", asset: "BTC", fundingRate8h: -0.0031, fundingRateAnnualized: -3.39, direction: "shorts pay longs", nextFundingTime: null, openInterest: "$95M", source: "GMX v2 (Arbitrum)" },
+  { protocol: "Aevo", asset: "BTC", fundingRate8h: -0.0024, fundingRateAnnualized: -2.63, direction: "shorts pay longs", nextFundingTime: "2026-02-21T10:00:00Z", markPrice: "$43250.00", source: "Aevo (OP Stack L2)" },
   { protocol: "Hyperliquid", asset: "SOL", fundingRate8h: 0.0042, fundingRateAnnualized: 4.60, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$210M", source: "Hyperliquid DEX (Arbitrum/L1)" },
-  { protocol: "GMX", asset: "ETH", fundingRate8h: 0.0018, fundingRateAnnualized: 1.97, direction: "longs pay shorts", nextFundingTime: null, openInterest: "$78M", source: "GMX v2 (Arbitrum)" },
+  { protocol: "Aevo", asset: "ETH", fundingRate8h: 0.0028, fundingRateAnnualized: 3.07, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", markPrice: "$1971.00", source: "Aevo (OP Stack L2)" },
   { protocol: "dYdX", asset: "SOL", fundingRate8h: -0.0011, fundingRateAnnualized: -1.20, direction: "shorts pay longs", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$42M", source: "dYdX v4 (Cosmos)" },
 ];
 
@@ -5023,54 +5023,59 @@ reg("get", "/api/perps-funding-pulse", "$0.005", "📊 DeFi Analytics",
       errors.push({ protocol: "dYdX", error: e.message });
     }
 
-    // ── 3. GMX v2 (Arbitrum) ──────────────────────────────────
-    // GMX uses a borrowing fee model, not traditional funding. We approximate from
-    // the synthetics fees endpoint which provides per-hour rates.
+    // ── 3. Aevo (L2 Options/Perps DEX) ───────────────────────
+    // Aevo is a high-volume options & perpetuals DEX on an OP Stack L2.
+    // Funding is hourly; /funding?instrument_name=X-PERP returns current rate.
     try {
-      const gmxRes = await fetch("https://arbitrum-api.gmxinfra.io/markets", {
+      // First fetch all perpetual markets (to get instrument names)
+      const aevoMarketsRes = await fetch("https://api.aevo.xyz/markets?instrument_type=PERPETUAL", {
         headers: { "Accept": "application/json" },
         signal: AbortSignal.timeout(10000),
       });
-      if (gmxRes.ok) {
-        const gmxData = await gmxRes.json();
-        const markets = gmxData.markets || gmxData || [];
-        const marketList = Array.isArray(markets) ? markets : Object.values(markets);
-        for (const market of marketList.slice(0, 30)) {
-          // GMX markets have indexToken (the tracked asset), longInterestUsd, shortInterestUsd
-          const asset = market.indexTokenSymbol || market.marketTokenSymbol || market.name?.split("/")[0] || null;
-          if (!asset || asset === "SWAP") continue;
+      if (aevoMarketsRes.ok) {
+        const aevoMarkets = await aevoMarketsRes.json();
+        // Sort markets to prioritize major assets first, then take top 40
+        const PRIORITY_ASSETS = ["BTC", "ETH", "SOL", "BNB", "ARB", "OP", "AVAX", "MATIC", "LINK", "UNI", "DOGE", "XRP"];
+        const sorted = Array.isArray(aevoMarkets) ? [...aevoMarkets].sort((a, b) => {
+          const aIdx = PRIORITY_ASSETS.indexOf(a.underlying_asset);
+          const bIdx = PRIORITY_ASSETS.indexOf(b.underlying_asset);
+          if (aIdx === -1 && bIdx === -1) return 0;
+          if (aIdx === -1) return 1;
+          if (bIdx === -1) return -1;
+          return aIdx - bIdx;
+        }) : [];
+        const topMarkets = sorted.slice(0, 40);
+        const fundingFetches = topMarkets.map(async (m) => {
+          try {
+            const fRes = await fetch(`https://api.aevo.xyz/funding?instrument_name=${encodeURIComponent(m.instrument_name)}`, {
+              signal: AbortSignal.timeout(6000),
+            });
+            if (!fRes.ok) return null;
+            const fData = await fRes.json();
+            const fundingHourly = parseFloat(fData.funding_rate || 0); // per hour as decimal
+            const nextEpochNs = fData.next_epoch ? parseInt(fData.next_epoch) : null;
+            const nextFundingTime = nextEpochNs ? new Date(Math.floor(nextEpochNs / 1e6)).toISOString() : null;
+            const openInterestUsd = parseFloat(m.mark_price || 0); // We don't have OI from this endpoint
 
-          // GMX provides borrowing rates as per-second or per-hour fractions
-          // Use longBorrowingFactor if available
-          const longRate = parseFloat(market.longBorrowingFactor || market.longInterestBorrowingFeeRatePerHour || 0);
-          const shortRate = parseFloat(market.shortBorrowingFactor || market.shortInterestBorrowingFeeRatePerHour || 0);
-          // Net funding direction
-          const netRate = longRate - shortRate;
-          const netAnnualized = netRate * 24 * 365 * 100;
-
-          if (longRate === 0 && shortRate === 0) continue; // skip empty markets
-
-          const totalOI = parseFloat(market.longInterestUsd || 0) + parseFloat(market.shortInterestUsd || 0);
-
-          allRates.push({
-            protocol: "GMX",
-            asset,
-            fundingRate8h: parseFloat((netRate * 8 * 100).toFixed(6)),
-            fundingRateAnnualized: parseFloat(netAnnualized.toFixed(4)),
-            longBorrowRateAnnualized: parseFloat((longRate * 24 * 365 * 100).toFixed(4)),
-            shortBorrowRateAnnualized: parseFloat((shortRate * 24 * 365 * 100).toFixed(4)),
-            direction: netRate >= 0 ? "longs pay shorts" : "shorts pay longs",
-            nextFundingTime: null, // GMX is continuous, not per-period
-            openInterest: totalOI > 0 ? `$${(totalOI / 1e6).toFixed(1)}M` : null,
-            source: "GMX v2 (Arbitrum)",
-            note: "GMX uses continuous borrowing fees, not traditional periodic funding",
-          });
-        }
+            return {
+              protocol: "Aevo",
+              asset: m.underlying_asset,
+              fundingRate8h: parseFloat((fundingHourly * 8 * 100).toFixed(6)),  // 8h % rate
+              fundingRateAnnualized: parseFloat((fundingHourly * 24 * 365 * 100).toFixed(4)),
+              direction: fundingHourly >= 0 ? "longs pay shorts" : "shorts pay longs",
+              nextFundingTime,
+              markPrice: m.mark_price ? `$${parseFloat(m.mark_price).toFixed(4)}` : null,
+              source: "Aevo (OP Stack L2)",
+            };
+          } catch (_) { return null; }
+        });
+        const aevoResults = (await Promise.all(fundingFetches)).filter(Boolean);
+        allRates.push(...aevoResults);
       } else {
-        errors.push({ protocol: "GMX", error: `HTTP ${gmxRes.status}` });
+        errors.push({ protocol: "Aevo", error: `HTTP ${aevoMarketsRes.status}` });
       }
     } catch (e) {
-      errors.push({ protocol: "GMX", error: e.message });
+      errors.push({ protocol: "Aevo", error: e.message });
     }
 
     // Cache the results
@@ -5113,7 +5118,7 @@ reg("get", "/api/perps-funding-pulse", "$0.005", "📊 DeFi Analytics",
       filters: { asset: assetFilter || null, thresholdAnnualized: threshold > 0 ? `${threshold * 100}%` : null },
       count: results.length,
       totalRatesFetched: allRates.length,
-      sources: ["Hyperliquid", "dYdX v4", "GMX v2"],
+      sources: ["Hyperliquid", "dYdX v4", "Aevo"],
       errors: errors.length > 0 ? errors : undefined,
       summary: {
         highestRate: results[0] ? `${results[0].asset} on ${results[0].protocol}: ${results[0].fundingRateAnnualized.toFixed(2)}% annualized` : null,
