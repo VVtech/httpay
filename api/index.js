@@ -5204,6 +5204,270 @@ app.get("/_stats", (req, res) => {
 });
 
 // ═══════════════════════════════════════════════════════════════
+// 🔥 V2 AGENT ESSENTIALS — High-demand tools for AI agents
+// ═══════════════════════════════════════════════════════════════
+
+// 1. Email Validate — format check + MX record lookup + disposable domain detection
+reg("get", "/api/email-validate", "$0.005", "🔥 Agent Essentials",
+  "Validate an email address: format check, MX record lookup, disposable domain detection. Pass ?email= query param.",
+  async (req) => {
+    const email = (req.query.email || "").toLowerCase().trim();
+    if (!email) return { error: "Missing ?email= query parameter" };
+
+    // Format check
+    const formatOk = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(email);
+    if (!formatOk) {
+      return {
+        email,
+        valid: false,
+        formatOk: false,
+        reason: "Invalid email format",
+        hasMX: null,
+        isDisposable: null,
+        suggestion: null,
+      };
+    }
+
+    const [localPart, domain] = email.split("@");
+
+    // Disposable domain list (top known providers)
+    const DISPOSABLE_DOMAINS = new Set([
+      "mailinator.com", "guerrillamail.com", "tempmail.com", "throwam.com", "temp-mail.org",
+      "yopmail.com", "sharklasers.com", "guerrillamailblock.com", "grr.la", "guerrillamail.info",
+      "spam4.me", "trashmail.com", "dispostable.com", "fakeinbox.com", "mailnull.com",
+      "spamgourmet.com", "trashmail.me", "discard.email", "maildrop.cc", "emailondeck.com",
+      "10minutemail.com", "throwaway.email", "spamboy.com", "getnada.com", "mohmal.com",
+      "inboxkitten.com", "moakt.com", "filzmail.com", "bccto.me", "crap.com",
+    ]);
+    const isDisposable = DISPOSABLE_DOMAINS.has(domain);
+
+    // MX record lookup
+    let hasMX = false;
+    let mxRecords = [];
+    try {
+      const dns = require("node:dns").promises;
+      mxRecords = await dns.resolveMx(domain);
+      hasMX = mxRecords.length > 0;
+    } catch {
+      hasMX = false;
+    }
+
+    const valid = formatOk && hasMX && !isDisposable;
+
+    // Common domain suggestions for typos
+    const commonDomains = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com"];
+    let suggestion = null;
+    if (!hasMX && localPart.length > 0) {
+      // Simple Levenshtein-like match for common domains
+      const domainParts = domain.split(".");
+      const tld = domainParts.pop();
+      const base = domainParts.join(".");
+      for (const d of commonDomains) {
+        if (d.startsWith(base.slice(0, 3)) || base.includes(d.split(".")[0].slice(0, 3))) {
+          suggestion = `${localPart}@${d}`;
+          break;
+        }
+      }
+    }
+
+    return {
+      email,
+      valid,
+      formatOk,
+      hasMX,
+      isDisposable,
+      domain,
+      mxProviders: mxRecords.slice(0, 3).map(r => r.exchange) || [],
+      reason: !formatOk ? "Invalid format" : !hasMX ? "No MX records (domain can't receive email)" : isDisposable ? "Disposable/temporary email provider" : null,
+      suggestion,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 2. IP Lookup — geolocation + ISP + threat info via ip-api.com (free)
+reg("get", "/api/ip-lookup/:ip", "$0.005", "🔥 Agent Essentials",
+  "IP address geolocation, ISP, country, city, timezone, and basic threat indicators. Pass IP or 'me' for caller's IP.",
+  async (req) => {
+    let ip = req.params.ip;
+    if (!ip || ip === "me") {
+      ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "8.8.8.8";
+    }
+
+    // Validate IPv4 or IPv6
+    const isIPv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(ip);
+    const isIPv6 = /^[0-9a-fA-F:]+$/.test(ip) && ip.includes(":");
+    if (!isIPv4 && !isIPv6) {
+      return { error: "Invalid IP address. Provide a valid IPv4 or IPv6 address, or 'me' for your own IP." };
+    }
+
+    try {
+      // ip-api.com: free tier, 45 req/min, no key needed
+      const fields = "status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,asname,reverse,mobile,proxy,hosting,query";
+      const r = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=${fields}`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) throw new Error(`ip-api.com returned HTTP ${r.status}`);
+      const d = await r.json();
+
+      if (d.status === "fail") {
+        return { error: d.message || "IP lookup failed", ip };
+      }
+
+      return {
+        ip: d.query,
+        country: d.country,
+        countryCode: d.countryCode,
+        region: d.regionName,
+        regionCode: d.region,
+        city: d.city,
+        zip: d.zip || null,
+        latitude: d.lat,
+        longitude: d.lon,
+        timezone: d.timezone,
+        isp: d.isp,
+        org: d.org,
+        asn: d.as,
+        asnName: d.asname,
+        reverseDns: d.reverse || null,
+        flags: {
+          isMobile: d.mobile,
+          isProxy: d.proxy,
+          isHosting: d.hosting,
+          threatLevel: d.proxy ? "🔴 High (proxy/VPN)" : d.hosting ? "🟡 Medium (datacenter/hosting)" : "🟢 Low (residential)",
+        },
+        source: "ip-api.com",
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, ip };
+    }
+  }
+);
+
+// 3. GitHub Profile — public profile, repos, activity via GitHub REST API (free, 60 req/hr)
+reg("get", "/api/github-profile/:username", "$0.005", "🔥 Agent Essentials",
+  "GitHub public profile: bio, stats, top repos, languages, contribution activity. No API key required.",
+  async (req) => {
+    const username = req.params.username;
+    if (!username || !/^[a-zA-Z0-9\-]+$/.test(username)) {
+      return { error: "Invalid GitHub username. Use letters, numbers, and hyphens only." };
+    }
+
+    const ghHeaders = {
+      "Accept": "application/vnd.github.v3+json",
+      "User-Agent": "x402-agent/1.0 (httpay.xyz)",
+    };
+
+    // Optionally use token for higher rate limits
+    if (process.env.GITHUB_TOKEN) {
+      ghHeaders["Authorization"] = `token ${process.env.GITHUB_TOKEN}`;
+    }
+
+    try {
+      // Fetch profile and repos in parallel
+      const [profileRes, reposRes, eventsRes] = await Promise.all([
+        fetch(`https://api.github.com/users/${username}`, { headers: ghHeaders, signal: AbortSignal.timeout(8000) }),
+        fetch(`https://api.github.com/users/${username}/repos?sort=updated&per_page=30&type=public`, { headers: ghHeaders, signal: AbortSignal.timeout(8000) }),
+        fetch(`https://api.github.com/users/${username}/events/public?per_page=30`, { headers: ghHeaders, signal: AbortSignal.timeout(8000) }),
+      ]);
+
+      if (profileRes.status === 404) return { error: `GitHub user '${username}' not found.` };
+      if (profileRes.status === 403) return { error: "GitHub API rate limit exceeded. Try again in a minute.", rateLimit: true };
+      if (!profileRes.ok) throw new Error(`GitHub API returned HTTP ${profileRes.status}`);
+
+      const profile = await profileRes.json();
+
+      // Process repos
+      let repos = [];
+      if (reposRes.ok) {
+        const rawRepos = await reposRes.json();
+        repos = Array.isArray(rawRepos) ? rawRepos
+          .filter(r => !r.fork) // exclude forks for cleaner view
+          .sort((a, b) => (b.stargazers_count || 0) - (a.stargazers_count || 0))
+          .slice(0, 10)
+          .map(r => ({
+            name: r.name,
+            description: r.description || null,
+            url: r.html_url,
+            stars: r.stargazers_count || 0,
+            forks: r.forks_count || 0,
+            language: r.language || null,
+            updatedAt: r.updated_at,
+            topics: r.topics || [],
+          })) : [];
+      }
+
+      // Language breakdown from repos
+      const langCounts = {};
+      for (const r of repos) {
+        if (r.language) langCounts[r.language] = (langCounts[r.language] || 0) + 1;
+      }
+      const topLanguages = Object.entries(langCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([lang, count]) => lang);
+
+      // Recent activity from events
+      let recentActivity = [];
+      if (eventsRes.ok) {
+        const events = await eventsRes.json();
+        if (Array.isArray(events)) {
+          const eventTypes = {};
+          for (const e of events) {
+            eventTypes[e.type] = (eventTypes[e.type] || 0) + 1;
+          }
+          recentActivity = Object.entries(eventTypes)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([type, count]) => ({ type: type.replace("Event", ""), count }));
+        }
+      }
+
+      // Determine account type / notable status
+      const totalStars = repos.reduce((sum, r) => sum + r.stars, 0);
+      const accountCategory =
+        profile.followers > 10000 ? "🌟 Major Open Source figure" :
+        profile.followers > 1000 ? "⭐ Established developer" :
+        profile.followers > 100 ? "📈 Growing developer" :
+        totalStars > 100 ? "🔧 Active builder" : "👋 Developer";
+
+      return {
+        username: profile.login,
+        name: profile.name || null,
+        bio: profile.bio || null,
+        location: profile.location || null,
+        company: profile.company || null,
+        blog: profile.blog || null,
+        twitterUsername: profile.twitter_username || null,
+        email: profile.email || null,
+        avatarUrl: profile.avatar_url,
+        profileUrl: profile.html_url,
+        accountType: profile.type,
+        isVerified: !!profile.plan, // has GitHub plan
+        stats: {
+          publicRepos: profile.public_repos,
+          publicGists: profile.public_gists,
+          followers: profile.followers,
+          following: profile.following,
+          totalStarsEarned: totalStars,
+        },
+        topRepositories: repos,
+        topLanguages,
+        recentActivitySummary: recentActivity,
+        accountCategory,
+        memberSince: profile.created_at,
+        lastActive: profile.updated_at,
+        source: "GitHub REST API v3",
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, username };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
