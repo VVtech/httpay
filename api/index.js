@@ -5010,7 +5010,7 @@ reg("get", "/api/perps-funding-pulse", "$0.005", "📊 DeFi Analytics",
             fundingRate8h: parseFloat((nextFundingRate * 100).toFixed(6)),
             fundingRateAnnualized: parseFloat(fundingAnnualized.toFixed(4)),
             direction: nextFundingRate >= 0 ? "longs pay shorts" : "shorts pay longs",
-            nextFundingTime: market.nextFundingAt || null,
+            nextFundingTime: new Date(Math.ceil(Date.now() / 3600000) * 3600000).toISOString(), // next hour boundary
             openInterest: openInterestUsd > 0 ? `$${(openInterestUsd / 1e6).toFixed(1)}M` : null,
             markPrice: market.oraclePrice ? `$${parseFloat(market.oraclePrice).toFixed(2)}` : null,
             source: "dYdX v4 (Cosmos)",
