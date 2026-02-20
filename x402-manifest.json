@@ -15,7 +15,7 @@
     "bazaar": "https://httpay.xyz/.well-known/x402-bazaar.json",
     "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json"
   },
-  "totalEndpoints": 124,
+  "totalEndpoints": 135,
   "endpoints": [
     {
       "method": "GET",
@@ -1132,6 +1132,139 @@
       "priceAtomic": "30000",
       "category": "🍯 Agent Tools",
       "description": "AI agent directory — discover x402-enabled agents and services by capability. Query param: ?q=search_term&category=category"
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-index",
+      "url": "https://httpay.xyz/api/x402-index",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🏆 Proprietary",
+      "description": "Complete x402 ecosystem index — all known services, endpoints, prices, facilitators, and price comparisons. THE discovery endpoint for AI agents."
+    },
+    {
+      "path": "/api/wallet-profiler/:address",
+      "method": "GET",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Comprehensive wallet profile: token holdings, recent activity, PnL estimate, risk score. Live on-chain + CoinGecko data.",
+      "url": "https://httpay.xyz/api/wallet-profiler/:address",
+      "params": {
+        "address": "EVM wallet address (0x...)"
+      }
+    },
+    {
+      "path": "/api/contract-audit/:address",
+      "method": "GET",
+      "price": "$0.03",
+      "priceAtomic": "30000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Automated smart contract security scan: vulnerabilities, verified status, proxy detection, owner analysis. Live BaseScan data.",
+      "url": "https://httpay.xyz/api/contract-audit/:address",
+      "params": {
+        "address": "Contract address on Base (0x...)"
+      }
+    },
+    {
+      "path": "/api/dex-price/:token",
+      "method": "GET",
+      "price": "$0.005",
+      "priceAtomic": "5000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Real-time token price from multiple DEXes on Base (Aerodrome, UniV3, BaseSwap) via GeckoTerminal. Best route included.",
+      "url": "https://httpay.xyz/api/dex-price/:token",
+      "params": {
+        "token": "Token symbol (e.g. USDC) or contract address"
+      }
+    },
+    {
+      "path": "/api/nft-floor/:collection",
+      "method": "GET",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🧠 Agent Decision Data",
+      "description": "NFT collection floor price, volume, and stats on Base via Reservoir Protocol API.",
+      "url": "https://httpay.xyz/api/nft-floor/:collection",
+      "params": {
+        "collection": "Collection name or contract address"
+      }
+    },
+    {
+      "path": "/api/whale-alert-base",
+      "method": "GET",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Latest large transactions on Base (>$10K) in the last hour. Real on-chain USDC/WETH transfer data via BaseScan.",
+      "url": "https://httpay.xyz/api/whale-alert-base",
+      "query": {
+        "minUsd": "Minimum USD threshold (default: 10000)"
+      }
+    },
+    {
+      "path": "/api/airdrop-checker/:address",
+      "method": "GET",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Check if a wallet is eligible for known upcoming airdrops. Checks on-chain activity against known protocol criteria.",
+      "url": "https://httpay.xyz/api/airdrop-checker/:address",
+      "params": {
+        "address": "EVM wallet address (0x...)"
+      }
+    },
+    {
+      "path": "/api/bridge-rates",
+      "method": "GET",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Compare bridge rates, fees, and speeds across major Base bridges (LI.FI, Stargate, Across, Hop, etc.)",
+      "url": "https://httpay.xyz/api/bridge-rates",
+      "query": {
+        "from": "Source chain (default: ethereum)",
+        "to": "Dest chain (default: base)",
+        "amount": "Amount in USD",
+        "token": "Token (default: USDC)"
+      }
+    },
+    {
+      "path": "/api/defi-positions/:address",
+      "method": "GET",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "🧠 Agent Decision Data",
+      "description": "All DeFi positions for a wallet on Base: Aave, Morpho, Aerodrome LP, and more. Live on-chain data.",
+      "url": "https://httpay.xyz/api/defi-positions/:address",
+      "params": {
+        "address": "EVM wallet address (0x...)"
+      }
+    },
+    {
+      "path": "/api/trending-tokens-base",
+      "method": "GET",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🧠 Agent Decision Data",
+      "description": "Top trending tokens on Base by volume, liquidity, and price movement via GeckoTerminal. Real-time data.",
+      "url": "https://httpay.xyz/api/trending-tokens-base",
+      "query": {
+        "timeframe": "h1, h6, or h24 (default: h24)"
+      }
+    },
+    {
+      "path": "/api/protocol-tvl/:protocol",
+      "method": "GET",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🧠 Agent Decision Data",
+      "description": "TVL, yield, and risk metrics for Base protocols via DeFiLlama. Supports Aave, Morpho, Aerodrome, and 2000+ protocols.",
+      "url": "https://httpay.xyz/api/protocol-tvl/:protocol",
+      "params": {
+        "protocol": "Protocol slug (e.g. aave-v3, morpho-blue, aerodrome-finance)"
+      }
     }
-  ]
+  ],
+  "generatedAt": "2026-02-20T08:31:14.615Z"
 }
