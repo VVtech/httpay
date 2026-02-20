@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>x402 Pay-Per-Call APIs | httpay.xyz</title>
-<meta name="description" content="117+ pay-per-call APIs powered by x402 and USDC on Base. No API keys, no subscriptions — micropayments for crypto, AI, web scraping, and more.">
+<meta name="description" content="140+ pay-per-call APIs powered by x402 and USDC on Base. No API keys, no subscriptions — micropayments for crypto, AI, web scraping, and more.">
 <meta name="keywords" content="x402, USDC, Base, micropayments, pay-per-call, API, crypto, web3">
 
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="x402 Pay-Per-Call APIs | httpay.xyz">
-<meta property="og:description" content="117+ pay-per-call APIs powered by x402 and USDC on Base. No API keys, no subscriptions — micropayments for crypto, AI, web scraping, and more.">
+<meta property="og:description" content="140+ pay-per-call APIs powered by x402 and USDC on Base. No API keys, no subscriptions — micropayments for crypto, AI, web scraping, and more.">
 <meta property="og:url" content="https://httpay.xyz">
 <meta property="og:image" content="https://httpay.xyz/og-image.png">
 <meta property="og:site_name" content="httpay.xyz">
@@ -30,7 +30,7 @@
   "@context": "https://schema.org",
   "@type": "WebAPI",
   "name": "httpay.xyz",
-  "description": "Pay-per-call crypto APIs powered by x402 and USDC on Base. 117+ endpoints for AI, crypto, web scraping, and utilities.",
+  "description": "Pay-per-call crypto APIs powered by x402 and USDC on Base. 140+ endpoints for AI, crypto, web scraping, and utilities.",
   "url": "https://httpay.xyz",
   "provider": {
     "@type": "Organization",
@@ -111,6 +111,22 @@ pre .comment{color:#8b949e}
 .cat{display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(255,255,255,0.03);border:1px solid #21262d;border-radius:8px;font-size:14px;font-weight:500}
 .cat .emoji{font-size:18px}
 
+/* Live Proof */
+.proof{display:flex;justify-content:center;gap:32px;flex-wrap:wrap;margin:0 0 48px;padding:20px 24px;border-radius:12px;border:1px solid rgba(88,200,120,0.3);background:rgba(88,200,120,0.04)}
+.proof-item{display:flex;align-items:center;gap:8px;font-size:14px;color:#8b949e}
+.proof-item .dot{width:8px;height:8px;border-radius:50%;background:#58c878;flex-shrink:0;box-shadow:0 0 6px rgba(88,200,120,0.6)}
+.proof-item strong{color:#e0e0e0}
+.proof-title{text-align:center;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#58c878;margin-bottom:10px}
+
+/* Starter Bundle CTA */
+.bundle-cta{margin:0 0 48px;padding:28px 32px;border-radius:16px;border:2px solid rgba(88,166,255,0.4);background:linear-gradient(135deg,rgba(88,166,255,0.07),rgba(188,140,255,0.07));text-align:center}
+.bundle-cta h3{font-size:22px;font-weight:800;margin-bottom:8px;background:linear-gradient(135deg,#58a6ff,#bc8cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.bundle-cta p{font-size:15px;color:#8b949e;margin-bottom:16px}
+.bundle-cta .bundle-steps{display:flex;justify-content:center;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+.bundle-cta .bundle-step{font-size:13px;color:#c9d1d9;display:flex;align-items:center;gap:6px}
+.bundle-cta .bundle-step span{color:#58a6ff;font-weight:700}
+.bundle-code{display:inline-block;font-size:13px;color:#bc8cff;background:rgba(188,140,255,0.1);border:1px solid rgba(188,140,255,0.25);padding:10px 20px;border-radius:8px;font-family:monospace;line-height:1.5}
+
 /* Footer */
 .footer{text-align:center;padding-top:32px;border-top:1px solid #21262d;color:#8b949e;font-size:14px}
 .footer a{color:#58a6ff}
@@ -131,16 +147,25 @@ pre .comment{color:#8b949e}
   <!-- Hero -->
   <div class="hero">
     <span class="badge">x402 Protocol</span>
-    <a href="https://www.npmjs.com/package/httpay-mcp" target="_blank"><span class="badge mcp">🔌 MCP Server</span></a>
+    <a href="https://www.npmjs.com/package/@httpay/mcp" target="_blank"><span class="badge mcp">🔌 MCP Server</span></a>
     <h1>httpay.xyz</h1>
     <p class="tagline">Pay per call. No API keys. No subscriptions.</p>
   </div>
 
   <!-- Stats -->
   <div class="stats">
-    <div class="stat"><div class="num">117+</div><div class="label">Endpoints</div></div>
+    <div class="stat"><div class="num">140+</div><div class="label">Endpoints</div></div>
     <div class="stat"><div class="num">9</div><div class="label">Categories</div></div>
     <div class="stat"><div class="num">$0.001</div><div class="label">Starting Price</div></div>
+  </div>
+
+  <!-- Live Proof -->
+  <div class="proof">
+    <div style="width:100%" class="proof-title">🟢 Real payments. Live now.</div>
+    <div class="proof-item"><div class="dot"></div><strong>140 endpoints</strong>&nbsp;live on Base</div>
+    <div class="proof-item"><div class="dot"></div><strong>2 external wallets</strong>&nbsp;already paying</div>
+    <div class="proof-item"><div class="dot"></div><strong>Real USDC transactions</strong>&nbsp;on-chain</div>
+    <div class="proof-item"><div class="dot"></div>Listed on <strong>Bazaar marketplace</strong></div>
   </div>
 
   <!-- Pricing Tiers -->
@@ -270,10 +295,23 @@ const response = await withPayment(
   </div>
 
   <!-- MCP Section -->
-  <div style="text-align:center;margin-bottom:48px;padding:24px;border:1px solid rgba(188,140,255,0.3);border-radius:12px;background:rgba(188,140,255,0.04)">
-    <h3 style="font-size:18px;margin-bottom:8px">🔌 MCP Server Available</h3>
-    <p style="font-size:14px;color:#8b949e;margin-bottom:12px">Connect httpay.xyz to Claude, Cursor, or any MCP-compatible AI assistant.</p>
-    <code style="font-size:13px;color:#bc8cff;background:rgba(188,140,255,0.1);padding:6px 14px;border-radius:6px">npx httpay-mcp</code>
+  <div style="text-align:center;margin-bottom:48px;padding:28px 32px;border:1px solid rgba(188,140,255,0.4);border-radius:16px;background:rgba(188,140,255,0.05)">
+    <h3 style="font-size:20px;font-weight:800;margin-bottom:8px">🔌 MCP Server — One Command</h3>
+    <p style="font-size:15px;color:#8b949e;margin-bottom:16px">Give Claude, Cursor, or any MCP-compatible agent instant access to 140+ pay-per-call APIs. No configuration needed.</p>
+    <div style="display:inline-block;font-size:15px;color:#bc8cff;background:rgba(188,140,255,0.1);border:1px solid rgba(188,140,255,0.3);padding:10px 24px;border-radius:8px;font-family:monospace;margin-bottom:12px">npx @httpay/mcp</div>
+    <p style="font-size:13px;color:#8b949e">Drop this in your <code style="color:#bc8cff;background:rgba(188,140,255,0.1);padding:1px 6px;border-radius:4px">mcp.json</code> — agents start calling and paying automatically.</p>
+  </div>
+
+  <!-- Starter Bundle CTA -->
+  <div class="bundle-cta">
+    <h3>⚡ Try 10 calls for $0.01</h3>
+    <p>No signup. No API keys. Just send USDC on Base and start calling instantly.</p>
+    <div class="bundle-steps">
+      <div class="bundle-step"><span>①</span> Get a Base wallet (Coinbase, MetaMask)</div>
+      <div class="bundle-step"><span>②</span> Add a few cents of USDC</div>
+      <div class="bundle-step"><span>③</span> Call any endpoint — it pays itself</div>
+    </div>
+    <div class="bundle-code">npx @httpay/mcp<br><span style="color:#8b949e;font-size:12px"># or curl https://httpay.xyz/api/joke &rarr; pay the 402 &rarr; profit</span></div>
   </div>
 
   <!-- Footer -->
