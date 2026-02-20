@@ -4926,21 +4926,41 @@ reg("get", "/api/perps-funding-pulse", "$0.005", "📊 DeFi Analytics",
     const now = Date.now();
     if (perpsFundingCache.data && now - perpsFundingCache.ts < PERPS_CACHE_TTL) {
       // Return cached live data
-      let results = perpsFundingCache.data;
+      let results = [...perpsFundingCache.data];
       if (assetFilter) results = results.filter(r => r.asset === assetFilter);
       if (threshold > 0) results = results.filter(r => Math.abs(r.fundingRateAnnualized / 100) >= threshold);
       results = results.sort((a, b) => Math.abs(b.fundingRateAnnualized) - Math.abs(a.fundingRateAnnualized));
+      // Recompute arb opportunities for filtered set
+      const cachedByAsset = {};
+      for (const r of results) { if (!cachedByAsset[r.asset]) cachedByAsset[r.asset] = []; cachedByAsset[r.asset].push(r); }
+      const cachedArb = [];
+      for (const [asset, rates] of Object.entries(cachedByAsset)) {
+        if (rates.length < 2) continue;
+        const maxRate = Math.max(...rates.map(r => r.fundingRateAnnualized));
+        const minRate = Math.min(...rates.map(r => r.fundingRateAnnualized));
+        const spread = Math.abs(maxRate - minRate);
+        if (spread > 1) {
+          const highSide = rates.find(r => r.fundingRateAnnualized === maxRate);
+          const lowSide = rates.find(r => r.fundingRateAnnualized === minRate);
+          cachedArb.push({ asset, strategy: `Short on ${highSide.protocol} (receive ${maxRate.toFixed(2)}% funding), Long on ${lowSide.protocol} (pay ${minRate.toFixed(2)}%)`, spread: `${spread.toFixed(2)}% annualized`, spreadRaw: spread });
+        }
+      }
+      cachedArb.sort((a, b) => b.spreadRaw - a.spreadRaw);
       return {
         mode: "live",
         cachedAt: new Date(perpsFundingCache.ts).toISOString(),
         generatedAt: new Date().toISOString(),
         filters: { asset: assetFilter || null, thresholdAnnualized: threshold > 0 ? `${threshold * 100}%` : null },
         count: results.length,
+        totalRatesFetched: perpsFundingCache.data.length,
+        sources: ["Hyperliquid", "dYdX v4", "Aevo"],
         summary: {
           highestRate: results[0] ? `${results[0].asset} on ${results[0].protocol}: ${results[0].fundingRateAnnualized.toFixed(2)}% annualized` : null,
-          bestArbitrageSpread: results.length >= 2 ? `${Math.abs(results[0].fundingRateAnnualized - results[results.length-1].fundingRateAnnualized).toFixed(2)}% annualized spread` : null,
+          bestArbitrageSpread: cachedArb[0] ? cachedArb[0].spread : null,
+          avgAbsRateTopTen: results.slice(0, 10).length > 0 ? `${(results.slice(0, 10).reduce((s, r) => s + Math.abs(r.fundingRateAnnualized), 0) / Math.min(results.length, 10)).toFixed(2)}%` : null,
         },
-        fundingRates: results,
+        arbitrageOpportunities: cachedArb.slice(0, 5),
+        fundingRates: results.slice(0, 100),
       };
     }
 
