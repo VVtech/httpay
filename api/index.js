@@ -1,8 +1,124 @@
+// Load .env for local dev (Vercel injects env vars directly in production)
+try { require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") }); } catch (_) {}
+
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 ANALYTICS — Request & payment tracking
+// ═══════════════════════════════════════════════════════════════
+const STATS_FILE = process.env.STATS_FILE ||
+  (process.env.VERCEL ? "/tmp/httpay-stats.json"
+    : path.join(__dirname, "..", "data", "stats.json"));
+
+const LOG_FILE = process.env.LOG_FILE ||
+  (process.env.VERCEL ? "/tmp/httpay-requests.jsonl"
+    : path.join(__dirname, "..", "logs", "requests.jsonl"));
+
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY || "httpay-admin-secret-2026";
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "httpay-admin-secret-2026";
+const SERVER_START_TIME = Date.now();
+
+let _stats = null;
+
+function loadStats() {
+  try {
+    if (fs.existsSync(STATS_FILE)) {
+      return JSON.parse(fs.readFileSync(STATS_FILE, "utf8"));
+    }
+  } catch (e) { /* ignore */ }
+  return {
+    startedAt: new Date().toISOString(),
+    totalRequests: 0,
+    total402Responses: 0,
+    totalSuccessfulPayments: 0,
+    revenueEarnedUsd: 0,
+    requestsPerEndpoint: {},
+    recentPayments: [],
+    today: { date: new Date().toISOString().slice(0, 10), requests: 0, payments: 0, revenueUsd: 0 },
+    uniquePayers: [],
+  };
+}
+
+function saveStats(stats) {
+  try {
+    const dir = path.dirname(STATS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(STATS_FILE, JSON.stringify(stats, null, 2));
+  } catch (e) {
+    console.error("[analytics] saveStats failed:", e.message);
+  }
+}
+
+function getStats() {
+  if (!_stats) _stats = loadStats();
+  return _stats;
+}
+
+function ensureToday(s) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!s.today || s.today.date !== today) {
+    s.today = { date: today, requests: 0, payments: 0, revenueUsd: 0 };
+  }
+}
+
+// Append a single request entry to the JSONL log file
+function logRequest(entry) {
+  try {
+    const dir = path.dirname(LOG_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(LOG_FILE, JSON.stringify(entry) + "\n");
+  } catch (e) {
+    console.error("[log] logRequest failed:", e.message);
+  }
+}
+
+function recordRequest(endpoint) {
+  const s = getStats();
+  ensureToday(s);
+  s.totalRequests++;
+  s.today.requests++;
+  s.requestsPerEndpoint[endpoint] = (s.requestsPerEndpoint[endpoint] || 0) + 1;
+  saveStats(s);
+}
+
+function record402(endpoint) {
+  const s = getStats();
+  s.total402Responses++;
+  saveStats(s);
+}
+
+function recordPayment(endpoint, priceUsd, txHash, payerAddress) {
+  const s = getStats();
+  ensureToday(s);
+  s.totalSuccessfulPayments++;
+  s.revenueEarnedUsd = parseFloat((s.revenueEarnedUsd + priceUsd).toFixed(6));
+  s.today.payments++;
+  s.today.revenueUsd = parseFloat(((s.today.revenueUsd || 0) + priceUsd).toFixed(6));
+  // Track unique payers
+  if (payerAddress) {
+    if (!s.uniquePayers) s.uniquePayers = [];
+    if (!s.uniquePayers.includes(payerAddress)) {
+      s.uniquePayers.push(payerAddress);
+      if (s.uniquePayers.length > 2000) s.uniquePayers = s.uniquePayers.slice(-2000);
+    }
+  }
+  // Keep last 20 payments
+  s.recentPayments.unshift({
+    endpoint,
+    amountUsd: priceUsd,
+    txHash: txHash || null,
+    payerAddress: payerAddress || null,
+    timestamp: new Date().toISOString(),
+  });
+  if (s.recentPayments.length > 20) s.recentPayments = s.recentPayments.slice(0, 20);
+  saveStats(s);
+}
 
 // CDP facilitator for Base mainnet (x402.org only supports testnets)
 const CDP_FACILITATOR_URL = "https://api.cdp.coinbase.com/platform/v2/x402";
@@ -101,6 +217,43 @@ app.use(limiter);
 
 app.use(cors());
 app.use(express.json());
+
+// 📊 Request stats middleware — track per-endpoint counts
+app.use((req, _res, next) => {
+  // Skip admin/stats/well-known/static paths from per-endpoint stats
+  if (!req.path.startsWith("/admin") && !req.path.startsWith("/.well-known") &&
+      req.path !== "/health" && req.path !== "/_stats") {
+    recordRequest(req.path);
+  }
+  next();
+});
+
+// 📝 Request log middleware — writes every request to JSON log file
+app.use((req, res, next) => {
+  // Skip static/favicon/robots paths
+  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/og-render.html"];
+  if (req.path === "/" || skip.some(p => req.path.startsWith(p))) {
+    return next();
+  }
+  res.on("finish", () => {
+    const entry = {
+      timestamp: new Date().toISOString(),
+      method: req.method,
+      endpoint: req.path,
+      ip: req.ip || req.socket?.remoteAddress || "unknown",
+      userAgent: req.get("User-Agent") || "",
+      status: res.statusCode,
+    };
+    // For successful paid calls, include payment details
+    if (req._paymentInfo) {
+      entry.amountUsd = req._paymentInfo.amountUsd;
+      entry.payerAddress = req._paymentInfo.payerAddress;
+      entry.txHash = req._paymentInfo.txHash;
+    }
+    logRequest(entry);
+  });
+  next();
+});
 
 // Debug endpoint — test settle directly
 app.post("/api/debug-settle", async (req, res) => {
@@ -2675,6 +2828,1082 @@ reg("get", "/api/dns/:domain", "$0.001", "Tools", "DNS lookup — returns A, AAA
   };
 });
 
+// ═══════════════════════════════════════════════════════════════
+// 🧠 WAVE 2 — HIGH-VALUE AGENT DECISION ENDPOINTS (Feb 2026)
+// Data agents NEED before making on-chain decisions
+// All use real on-chain / public API data — no simulated responses
+// ═══════════════════════════════════════════════════════════════
+
+// 1. /api/wallet-profiler/:address — deep wallet analysis ($0.02)
+reg("get", "/api/wallet-profiler/:address", "$0.02", "🧠 Agent Decision Data",
+  "Comprehensive wallet profile: token holdings, recent activity, PnL estimate, risk score. Live on-chain + CoinGecko data.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    // Parallel: ETH balance, tx count, ERC20 transfers, token list
+    const [balHex, nonceHex, codeHex, tokenRes, txRes] = await Promise.all([
+      rpcCall(BASE_RPC_URL, "eth_getBalance", [addr, "latest"]).catch(() => "0x0"),
+      rpcCall(BASE_RPC_URL, "eth_getTransactionCount", [addr, "latest"]).catch(() => "0x0"),
+      rpcCall(BASE_RPC_URL, "eth_getCode", [addr, "latest"]).catch(() => "0x"),
+      fetch(`${base}?module=account&action=tokentx&address=${addr}&page=1&offset=50&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=20&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const balanceETH = Number(BigInt(balHex || "0x0")) / 1e18;
+    const txCount = Number(BigInt(nonceHex || "0x0"));
+    const isContract = (codeHex || "0x") !== "0x";
+
+    // Aggregate token holdings from ERC20 transfers
+    const tokenMap = {};
+    const rawTxns = tokenRes?.result || [];
+    for (const tx of rawTxns) {
+      const key = tx.contractAddress?.toLowerCase();
+      if (!key) continue;
+      if (!tokenMap[key]) {
+        tokenMap[key] = { symbol: tx.tokenSymbol, name: tx.tokenName, decimals: parseInt(tx.tokenDecimal) || 18, net: 0n };
+      }
+      const val = BigInt(tx.value || "0");
+      if (tx.to?.toLowerCase() === addr.toLowerCase()) tokenMap[key].net += val;
+      else tokenMap[key].net -= val;
+    }
+
+    const tokens = Object.entries(tokenMap)
+      .map(([addr, t]) => ({
+        contract: addr,
+        symbol: t.symbol,
+        name: t.name,
+        netFlow: (Number(t.net) / 10 ** t.decimals).toFixed(4),
+      }))
+      .filter(t => parseFloat(t.netFlow) !== 0)
+      .slice(0, 10);
+
+    // Recent activity summary
+    const recentTxns = (txRes?.result || []).slice(0, 5).map(tx => ({
+      hash: tx.hash?.slice(0, 18) + "...",
+      time: tx.timeStamp ? new Date(parseInt(tx.timeStamp) * 1000).toISOString() : null,
+      type: tx.input === "0x" ? "ETH Transfer" : "Contract Call",
+      value: (parseInt(tx.value || "0") / 1e18).toFixed(6) + " ETH",
+      status: tx.isError === "0" ? "success" : "failed",
+    }));
+
+    // Get ETH price for USD values
+    let ethUsd = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(5000) });
+      ethUsd = (await pr.json()).ethereum.usd;
+    } catch {}
+
+    const balanceUSD = (balanceETH * ethUsd).toFixed(2);
+
+    // PnL estimate (heuristic: net ETH flow vs current balance)
+    const incomingTxns = (txRes?.result || []).filter(tx => tx.to?.toLowerCase() === addr.toLowerCase());
+    const outgoingTxns = (txRes?.result || []).filter(tx => tx.from?.toLowerCase() === addr.toLowerCase());
+    const totalIn = incomingTxns.reduce((s, tx) => s + Number(tx.value || 0) / 1e18, 0);
+    const totalOut = outgoingTxns.reduce((s, tx) => s + Number(tx.value || 0) / 1e18, 0);
+    const netFlow = totalIn - totalOut;
+
+    // Risk scoring
+    let riskScore = 50;
+    if (txCount === 0) riskScore = 85;
+    else if (txCount < 5) riskScore = 65;
+    else if (txCount > 100) riskScore = 25;
+    else if (txCount > 30) riskScore = 35;
+    if (balanceETH < 0.001) riskScore += 10;
+    if (isContract) riskScore -= 10;
+    riskScore = Math.max(0, Math.min(100, riskScore));
+
+    const age = txRes?.result?.length > 0
+      ? `First seen ~${Math.floor((Date.now() - parseInt(txRes.result[txRes.result.length - 1]?.timeStamp || Date.now()/1000) * 1000) / 86400000)}d ago`
+      : "No on-chain history";
+
+    return {
+      address: addr,
+      chain: "Base",
+      profile: {
+        walletAge: age,
+        type: isContract ? "Smart Contract" : "EOA",
+        transactionCount: txCount,
+        balanceETH: balanceETH.toFixed(6),
+        balanceUSD: `$${balanceUSD}`,
+      },
+      recentTokenActivity: tokens,
+      recentTransactions: recentTxns,
+      pnlEstimate: {
+        note: "Based on recent 20 txns visible on BaseScan",
+        ethNetFlow: netFlow.toFixed(6),
+        estimatedUSD: `$${(netFlow * ethUsd).toFixed(2)}`,
+      },
+      riskScore: `${riskScore}/100`,
+      riskLevel: riskScore >= 70 ? "🔴 HIGH" : riskScore >= 40 ? "🟡 MEDIUM" : "🟢 LOW",
+      dataSource: "Base RPC + BaseScan + CoinGecko",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 2. /api/contract-audit/:address — automated security scan ($0.03)
+reg("get", "/api/contract-audit/:address", "$0.03", "🧠 Agent Decision Data",
+  "Automated smart contract security scan: vulnerabilities, verified status, proxy detection, owner analysis. Live BaseScan data.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    const [srcRes, txRes, balRes] = await Promise.all([
+      fetch(`${base}?module=contract&action=getsourcecode&address=${addr}&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=5&sort=asc&apikey=${apiKey}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=balance&address=${addr}&apikey=${apiKey}`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const src = srcRes?.result?.[0] || {};
+    const verified = src.ABI && src.ABI !== "Contract source code not verified";
+    const source = (src.SourceCode || "").toLowerCase();
+    const isProxy = src.Proxy === "1";
+    const implementation = src.Implementation || null;
+
+    // ABI function analysis
+    let functions = [], events = [], hasOwnable = false, hasPausable = false, hasMint = false, hasBurn = false;
+    if (verified && src.ABI) {
+      try {
+        const abi = JSON.parse(src.ABI);
+        functions = abi.filter(x => x.type === "function").map(x => x.name);
+        events = abi.filter(x => x.type === "event").map(x => x.name);
+        hasOwnable = functions.some(f => ["owner", "transferOwnership", "renounceOwnership"].includes(f));
+        hasPausable = functions.some(f => ["pause", "unpause", "paused"].includes(f));
+        hasMint = functions.some(f => f.toLowerCase().includes("mint"));
+        hasBurn = functions.some(f => f.toLowerCase().includes("burn"));
+      } catch {}
+    }
+
+    // Vulnerability scan on source code
+    const vulns = [];
+    const warnings = [];
+    const info = [];
+
+    if (!verified) warnings.push({ severity: "MEDIUM", code: "UNVERIFIED", detail: "Contract source code is not verified on BaseScan. Cannot audit logic." });
+
+    if (source.includes("selfdestruct") || source.includes("suicide")) vulns.push({ severity: "HIGH", code: "SELF_DESTRUCT", detail: "Contract contains selfdestruct — can be permanently disabled" });
+    if (source.includes("delegatecall") && !source.includes("openzeppelin")) vulns.push({ severity: "HIGH", code: "DELEGATECALL", detail: "Uses delegatecall — potential for logic injection if not secured" });
+    if (/tx\.origin/.test(source)) vulns.push({ severity: "HIGH", code: "TX_ORIGIN_AUTH", detail: "Uses tx.origin for authentication — vulnerable to phishing attacks" });
+    if (source.includes("blacklist") || source.includes("blocklist")) warnings.push({ severity: "MEDIUM", code: "BLACKLIST", detail: "Blacklist function detected — owner can block specific addresses" });
+    if (source.includes("settaxfee") || /tax.*fee/.test(source)) warnings.push({ severity: "MEDIUM", code: "MUTABLE_TAX", detail: "Dynamic tax fees — can be changed post-deployment" });
+    if (source.includes("disabletransfer") || source.includes("tradingenabled")) warnings.push({ severity: "MEDIUM", code: "TRADING_TOGGLE", detail: "Trading can be toggled on/off by privileged account" });
+    if (source.includes("mint(") || hasMint) warnings.push({ severity: "MEDIUM", code: "MINTABLE", detail: "Contract has mint function — supply can be increased" });
+    if (isProxy) info.push({ severity: "INFO", code: "UPGRADEABLE_PROXY", detail: `Proxy contract — logic points to implementation: ${implementation || "unknown"}` });
+    if (hasOwnable) info.push({ severity: "INFO", code: "OWNABLE", detail: "Contract has owner with privileged access" });
+    if (hasPausable) warnings.push({ severity: "MEDIUM", code: "PAUSABLE", detail: "Contract can be paused by privileged account" });
+    if (source.includes("reentrancy") || (source.includes("call{") && !source.includes("nonreentrant") && !source.includes("reentrancyguard"))) {
+      if (!source.includes("nonreentrant")) vulns.push({ severity: "HIGH", code: "POTENTIAL_REENTRANCY", detail: "External calls without reentrancy guard — review carefully" });
+    }
+    if (source.includes("block.timestamp") && (source.includes("random") || source.includes("rand"))) warnings.push({ severity: "MEDIUM", code: "TIMESTAMP_RANDOMNESS", detail: "Uses block.timestamp for randomness — manipulable by validators" });
+
+    const deployTx = txRes?.result?.[0];
+    const deployedAt = deployTx ? new Date(parseInt(deployTx.timeStamp) * 1000).toISOString() : null;
+    const ageDays = deployTx ? ((Date.now() - parseInt(deployTx.timeStamp) * 1000) / 86400000).toFixed(0) : null;
+
+    // Security score
+    let score = 100;
+    score -= vulns.length * 20;
+    score -= warnings.length * 8;
+    if (!verified) score -= 25;
+    if (isProxy && !implementation) score -= 10;
+    score = Math.max(0, score);
+
+    return {
+      address: addr,
+      chain: "Base",
+      contractName: src.ContractName || null,
+      compiler: src.CompilerVersion || null,
+      verified,
+      isProxy,
+      implementation,
+      deployedAt,
+      ageDays: ageDays ? `${ageDays} days` : null,
+      balanceETH: balRes?.result ? (Number(balRes.result) / 1e18).toFixed(6) : "0",
+      securityScore: `${score}/100`,
+      securityLevel: score >= 80 ? "🟢 GOOD" : score >= 50 ? "🟡 CAUTION" : "🔴 RISKY",
+      vulnerabilities: vulns,
+      warnings,
+      info,
+      capabilities: verified ? { mint: hasMint, burn: hasBurn, pause: hasPausable, ownable: hasOwnable, functionCount: functions.length, eventCount: events.length } : null,
+      exportedFunctions: functions.slice(0, 20),
+      recommendation: vulns.length > 0
+        ? "Critical vulnerabilities detected. Manual review strongly recommended before interaction."
+        : warnings.length > 2
+        ? "Multiple risk indicators. Exercise caution and verify privileged accounts are trustworthy."
+        : score >= 80 ? "Relatively clean contract. Still verify with a professional audit for high-value interactions."
+        : "Moderate risk profile. Review all warning items before interacting.",
+      dataSource: "BaseScan live data + static analysis",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 3. /api/dex-price/:token — real-time DEX prices ($0.005)
+reg("get", "/api/dex-price/:token", "$0.005", "🧠 Agent Decision Data",
+  "Real-time token price from multiple DEXes on Base (Aerodrome, UniV3, BaseSwap) via GeckoTerminal. Best route included.",
+  async (req) => {
+    const token = req.params.token;
+    const isAddress = /^0x[0-9a-fA-F]{40}$/.test(token);
+
+    // GeckoTerminal Base endpoint
+    const gtBase = "https://api.geckoterminal.com/api/v2";
+
+    try {
+      let tokenAddress = token;
+
+      // If symbol (not address), look up via GeckoTerminal search
+      if (!isAddress) {
+        const searchRes = await fetch(`${gtBase}/search/pools?query=${encodeURIComponent(token)}&network=base&page=1`, {
+          headers: { "Accept": "application/json;version=20230302" },
+          signal: AbortSignal.timeout(8000),
+        });
+        const searchData = await searchRes.json();
+        const pools = searchData?.data || [];
+        if (pools.length === 0) return { error: `No pools found for "${token}" on Base`, token };
+        // Get the base token address from the first pool
+        const firstPool = pools[0];
+        const baseTokenAddr = firstPool?.relationships?.base_token?.data?.id?.split("_")[1];
+        if (baseTokenAddr) tokenAddress = baseTokenAddr;
+      }
+
+      // Get all pools for this token on Base
+      const poolsRes = await fetch(`${gtBase}/networks/base/tokens/${tokenAddress}/pools?page=1`, {
+        headers: { "Accept": "application/json;version=20230302" },
+        signal: AbortSignal.timeout(10000),
+      });
+      const poolsData = await poolsRes.json();
+      const pools = (poolsData?.data || []).slice(0, 10);
+
+      if (pools.length === 0) return { error: `No liquidity pools found for this token on Base`, token, address: tokenAddress };
+
+      // Get token info
+      const tokenInfo = poolsData?.included?.find(x => x.type === "token" && x.id?.toLowerCase().includes(tokenAddress.toLowerCase()));
+
+      const dexPrices = pools.map(pool => {
+        const attrs = pool.attributes || {};
+        return {
+          dex: attrs.dex_id || pool.relationships?.dex?.data?.id || "unknown",
+          poolAddress: attrs.address,
+          baseToken: attrs.base_token_price_usd ? `$${parseFloat(attrs.base_token_price_usd).toFixed(6)}` : null,
+          quoteToken: attrs.quote_token_price_usd ? `$${parseFloat(attrs.quote_token_price_usd).toFixed(6)}` : null,
+          priceUSD: attrs.base_token_price_usd ? parseFloat(attrs.base_token_price_usd) : null,
+          liquidity: attrs.reserve_in_usd ? `$${Math.round(parseFloat(attrs.reserve_in_usd)).toLocaleString()}` : null,
+          volume24h: attrs.volume_usd?.h24 ? `$${Math.round(parseFloat(attrs.volume_usd.h24)).toLocaleString()}` : null,
+          priceChange24h: attrs.price_change_percentage?.h24 ? `${parseFloat(attrs.price_change_percentage.h24).toFixed(2)}%` : null,
+          fdv: attrs.fdv_usd ? `$${Math.round(parseFloat(attrs.fdv_usd)).toLocaleString()}` : null,
+        };
+      }).filter(p => p.priceUSD !== null);
+
+      // Best price (highest liquidity pool)
+      const bestPool = dexPrices.reduce((best, p) => {
+        const liq = parseFloat((p.liquidity || "$0").replace(/[$,]/g, "")) || 0;
+        const bestLiq = parseFloat((best?.liquidity || "$0").replace(/[$,]/g, "")) || 0;
+        return liq > bestLiq ? p : best;
+      }, dexPrices[0]);
+
+      // Price spread
+      const prices = dexPrices.map(p => p.priceUSD).filter(Boolean);
+      const minPrice = Math.min(...prices);
+      const maxPrice = Math.max(...prices);
+      const spread = prices.length > 1 ? `${(((maxPrice - minPrice) / minPrice) * 100).toFixed(2)}%` : "N/A";
+
+      return {
+        token: token.toUpperCase(),
+        address: tokenAddress,
+        chain: "Base",
+        bestPrice: bestPool ? { usd: `$${bestPool.priceUSD?.toFixed(6)}`, dex: bestPool.dex, liquidity: bestPool.liquidity } : null,
+        priceSpread: spread,
+        priceMin: `$${minPrice.toFixed(6)}`,
+        priceMax: `$${maxPrice.toFixed(6)}`,
+        dexBreakdown: dexPrices.slice(0, 5),
+        bestRoute: bestPool ? `Buy on ${bestPool.dex} (highest liquidity: ${bestPool.liquidity})` : null,
+        arbitrageOpportunity: prices.length > 1 && ((maxPrice - minPrice) / minPrice) > 0.005 ? `${(((maxPrice - minPrice) / minPrice) * 100).toFixed(2)}% spread between DEXes` : "No significant arbitrage",
+        dataSource: "GeckoTerminal (real-time)",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, token };
+    }
+  }
+);
+
+// 4. /api/nft-floor/:collection — NFT floor price + volume ($0.01)
+reg("get", "/api/nft-floor/:collection", "$0.01", "🧠 Agent Decision Data",
+  "NFT collection floor price, volume, and stats on Base via Reservoir Protocol API.",
+  async (req) => {
+    const collection = req.params.collection;
+
+    try {
+      // Reservoir Base API (free, no key needed for basic queries)
+      const reservoirBase = "https://api-base.reservoir.tools";
+      const params = new URLSearchParams();
+
+      // Try as address first, then as name
+      if (/^0x[0-9a-fA-F]{40}$/.test(collection)) {
+        params.set("id", collection);
+      } else {
+        params.set("name", collection);
+      }
+      params.set("includeTopBid", "true");
+      params.set("normalizeRoyalties", "false");
+
+      const colRes = await fetch(`${reservoirBase}/collections/v7?${params}`, {
+        headers: { "Accept": "application/json", "X-API-KEY": process.env.RESERVOIR_API_KEY || "" },
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!colRes.ok) {
+        // Fallback: try OpenSea for Base NFTs
+        const osRes = await fetch(`https://api.opensea.io/api/v2/collections?chain=base&order_by=market_cap_desc`, {
+          headers: { "X-API-KEY": process.env.OPENSEA_API_KEY || "" },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (osRes.ok) {
+          const osData = await osRes.json();
+          const match = (osData.results || []).find(c =>
+            c.slug === collection || c.name?.toLowerCase().includes(collection.toLowerCase())
+          );
+          if (match) {
+            return {
+              collection: match.name,
+              slug: match.slug,
+              chain: "Base",
+              floorPrice: match.stats?.floor_price ? `${match.stats.floor_price} ETH` : "N/A",
+              volume24h: match.stats?.one_day_volume ? `${match.stats.one_day_volume.toFixed(2)} ETH` : "N/A",
+              totalVolume: match.stats?.total_volume ? `${match.stats.total_volume.toFixed(2)} ETH` : "N/A",
+              owners: match.stats?.num_owners || null,
+              totalSupply: match.stats?.total_supply || null,
+              dataSource: "OpenSea",
+              updatedAt: new Date().toISOString(),
+            };
+          }
+        }
+        return { error: `Collection "${collection}" not found on Base`, suggestion: "Try using the contract address or full collection name" };
+      }
+
+      const data = await colRes.json();
+      const col = (data.collections || [])[0];
+
+      if (!col) return { error: `Collection "${collection}" not found on Base`, suggestion: "Try using the contract address or full collection name" };
+
+      return {
+        collection: col.name,
+        contract: col.primaryContract,
+        slug: col.slug,
+        chain: "Base",
+        image: col.image,
+        verified: col.openseaVerificationStatus || "unknown",
+        floorPrice: col.floorAsk?.price?.amount?.native ? `${col.floorAsk.price.amount.native.toFixed(4)} ETH` : "No floor",
+        floorPriceUSD: col.floorAsk?.price?.amount?.usd ? `$${col.floorAsk.price.amount.usd.toFixed(2)}` : null,
+        topBid: col.topBid?.price?.amount?.native ? `${col.topBid.price.amount.native.toFixed(4)} ETH` : null,
+        volume: {
+          "1d": col.volume?.["1day"] ? `${col.volume["1day"].toFixed(4)} ETH` : "0 ETH",
+          "7d": col.volume?.["7day"] ? `${col.volume["7day"].toFixed(4)} ETH` : "0 ETH",
+          "30d": col.volume?.["30day"] ? `${col.volume["30day"].toFixed(4)} ETH` : "0 ETH",
+          allTime: col.volume?.allTime ? `${col.volume.allTime.toFixed(4)} ETH` : "0 ETH",
+        },
+        sales: {
+          "1d": col.salesCount?.["1day"] || 0,
+          "7d": col.salesCount?.["7day"] || 0,
+          "30d": col.salesCount?.["30day"] || 0,
+        },
+        tokenCount: col.tokenCount,
+        ownerCount: col.ownerCount,
+        royalties: col.royalties?.bps ? `${col.royalties.bps / 100}%` : null,
+        priceChange: col.floorSaleChange?.["1day"] ? `${(col.floorSaleChange["1day"] * 100 - 100).toFixed(1)}% (24h)` : null,
+        dataSource: "Reservoir Protocol (Base)",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, collection };
+    }
+  }
+);
+
+// 5. /api/whale-alert-base — real large Base transactions ($0.01)
+reg("get", "/api/whale-alert-base", "$0.01", "🧠 Agent Decision Data",
+  "Latest large transactions on Base (>$10K) in the last hour. Real on-chain USDC/WETH transfer data via BaseScan.",
+  async (req) => {
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+    const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const WETH = "0x4200000000000000000000000000000000000006";
+    const threshold = parseInt(req.query.minUsd || "10000");
+
+    // Get current block to calculate 1-hour lookback
+    let currentBlock = 0;
+    try {
+      const blkRes = await fetch(`${base}?module=proxy&action=eth_blockNumber&apikey=${apiKey}`, { signal: AbortSignal.timeout(5000) });
+      const blkData = await blkRes.json();
+      currentBlock = parseInt(blkData.result, 16);
+    } catch {}
+
+    // Base produces ~1 block/2s, so 1 hour ≈ 1800 blocks
+    const fromBlock = currentBlock > 1800 ? currentBlock - 1800 : 0;
+
+    // Get recent USDC and WETH token transfers
+    let ethUsd = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(5000) });
+      ethUsd = (await pr.json()).ethereum.usd;
+    } catch {}
+
+    const [usdcRes, wethRes] = await Promise.all([
+      fetch(`${base}?module=account&action=tokentx&contractaddress=${USDC}&page=1&offset=100&startblock=${fromBlock}&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=tokentx&contractaddress=${WETH}&page=1&offset=100&startblock=${fromBlock}&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const alerts = [];
+
+    // Process USDC transfers
+    for (const tx of (usdcRes?.result || [])) {
+      const amountUSD = Number(tx.value) / 1e6;
+      if (amountUSD >= threshold) {
+        alerts.push({
+          token: "USDC",
+          amountUSD: amountUSD.toFixed(2),
+          amountDisplay: `$${Math.round(amountUSD).toLocaleString()}`,
+          from: tx.from,
+          to: tx.to,
+          txHash: tx.hash,
+          blockNumber: parseInt(tx.blockNumber),
+          timestamp: tx.timeStamp ? new Date(parseInt(tx.timeStamp) * 1000).toISOString() : null,
+          basescanUrl: `https://basescan.org/tx/${tx.hash}`,
+        });
+      }
+    }
+
+    // Process WETH transfers
+    for (const tx of (wethRes?.result || [])) {
+      const amountETH = Number(tx.value) / 1e18;
+      const amountUSD = amountETH * ethUsd;
+      if (amountUSD >= threshold) {
+        alerts.push({
+          token: "WETH",
+          amountETH: amountETH.toFixed(4),
+          amountUSD: amountUSD.toFixed(2),
+          amountDisplay: `$${Math.round(amountUSD).toLocaleString()}`,
+          from: tx.from,
+          to: tx.to,
+          txHash: tx.hash,
+          blockNumber: parseInt(tx.blockNumber),
+          timestamp: tx.timeStamp ? new Date(parseInt(tx.timeStamp) * 1000).toISOString() : null,
+          basescanUrl: `https://basescan.org/tx/${tx.hash}`,
+        });
+      }
+    }
+
+    // Sort by amount descending
+    alerts.sort((a, b) => parseFloat(b.amountUSD) - parseFloat(a.amountUSD));
+
+    const totalVolume = alerts.reduce((s, a) => s + parseFloat(a.amountUSD), 0);
+
+    return {
+      chain: "Base",
+      windowHours: 1,
+      minThresholdUSD: threshold,
+      alertCount: alerts.length,
+      totalVolumeUSD: `$${Math.round(totalVolume).toLocaleString()}`,
+      topAlert: alerts[0] || null,
+      alerts: alerts.slice(0, 20),
+      ethPriceUSD: ethUsd,
+      currentBlock,
+      fromBlock,
+      dataSource: "BaseScan live data",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 6. /api/airdrop-checker/:address — airdrop eligibility ($0.02)
+reg("get", "/api/airdrop-checker/:address", "$0.02", "🧠 Agent Decision Data",
+  "Check if a wallet is eligible for known upcoming airdrops. Checks on-chain activity against known protocol criteria.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    // Get transaction history and token interactions
+    const [txRes, tokenRes, balRes] = await Promise.all([
+      fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=200&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=tokentx&address=${addr}&page=1&offset=200&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      rpcCall(BASE_RPC_URL, "eth_getBalance", [addr, "latest"]).catch(() => "0x0"),
+    ]);
+
+    const txns = txRes?.result || [];
+    const tokenTxns = tokenRes?.result || [];
+    const balanceETH = Number(BigInt(balRes || "0x0")) / 1e18;
+
+    // Known protocol contracts on Base for airdrop eligibility checks
+    const PROTOCOL_CONTRACTS = {
+      aerodrome: ["0x420dd381b31aef6683db6b902084cb0ffece40da", "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e"],
+      morpho: ["0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb"],
+      moonwell: ["0x628ff693426583d9a7fb391e54366292f509d457"],
+      baseSwap: ["0x327df1e6de05895d2ab08513aadd9313fe505d86"],
+      coinbasePrime: ["0x7f5c764cbc14f9669b88837ca1490cca17c31607"],
+    };
+
+    // Contracts interacted with
+    const contractsInteracted = new Set(txns.map(tx => tx.to?.toLowerCase()).filter(Boolean));
+    const tokensHeld = new Set(tokenTxns.map(tx => tx.contractAddress?.toLowerCase()).filter(Boolean));
+
+    // Earliest activity
+    const firstTx = txns.length > 0 ? txns[txns.length - 1] : null;
+    const firstTxDate = firstTx ? new Date(parseInt(firstTx.timeStamp) * 1000) : null;
+    const accountAgeDays = firstTxDate ? Math.floor((Date.now() - firstTxDate.getTime()) / 86400000) : 0;
+
+    // Unique days active
+    const activeDays = new Set(txns.map(tx => tx.timeStamp ? new Date(parseInt(tx.timeStamp) * 1000).toISOString().slice(0, 10) : null).filter(Boolean)).size;
+
+    // Airdrop eligibility checks
+    const airdropChecks = [
+      {
+        protocol: "Aerodrome Finance (AERO)",
+        status: contractsInteracted.has("0x420dd381b31aef6683db6b902084cb0ffece40da") || contractsInteracted.has("0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e") ? "ELIGIBLE" : "NOT_ELIGIBLE",
+        criteria: "Must have interacted with Aerodrome contracts on Base",
+        likelihood: contractsInteracted.has("0x420dd381b31aef6683db6b902084cb0ffece40da") ? "HIGH" : "LOW",
+        estimatedValue: "$50-$500",
+        note: "Aerodrome voting season rewards active LPs and veAERO lockers",
+        action: "Lock AERO for veAERO to maximize future rewards",
+      },
+      {
+        protocol: "Morpho Blue (MORPHO)",
+        status: contractsInteracted.has("0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb") ? "ELIGIBLE" : "NOT_ELIGIBLE",
+        criteria: "Must have supplied/borrowed on Morpho Blue on Base",
+        likelihood: contractsInteracted.has("0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb") ? "HIGH" : "LOW",
+        estimatedValue: "$100-$1000",
+        note: "MORPHO token unlocked in Feb 2024, ongoing distribution to active users",
+        action: "Deposit collateral on Morpho to earn MORPHO rewards",
+      },
+      {
+        protocol: "Moonwell (WELL)",
+        status: contractsInteracted.has("0x628ff693426583d9a7fb391e54366292f509d457") ? "ELIGIBLE" : "NOT_ELIGIBLE",
+        criteria: "Supply/borrow on Moonwell Base lending markets",
+        likelihood: contractsInteracted.has("0x628ff693426583d9a7fb391e54366292f509d457") ? "MEDIUM" : "LOW",
+        estimatedValue: "$20-$200",
+        note: "WELL token distributed to active Base lenders",
+        action: "Deposit USDC or cbETH into Moonwell markets",
+      },
+      {
+        protocol: "Base Ecosystem (Coinbase) Potential",
+        status: txns.length >= 10 && accountAgeDays >= 30 ? "POTENTIALLY_ELIGIBLE" : "INSUFFICIENT_ACTIVITY",
+        criteria: `≥10 txns (have: ${txns.length}) + ≥30 days old (have: ${accountAgeDays}d)`,
+        likelihood: txns.length >= 50 && accountAgeDays >= 90 ? "HIGH" : txns.length >= 10 ? "MEDIUM" : "LOW",
+        estimatedValue: "$100-$2000",
+        note: "Coinbase/Base ecosystem rewards active native Base users",
+        action: "Continue building on-chain history on Base",
+      },
+      {
+        protocol: "LayerZero (ZRO) Retroactive",
+        status: tokenTxns.some(tx => tx.from?.toLowerCase() === "0x3c2269811836af69497e5f486a85d7316753cf62" || tx.to?.toLowerCase() === "0x3c2269811836af69497e5f486a85d7316753cf62") ? "ELIGIBLE" : "CHECK_MANUALLY",
+        criteria: "Must have bridged via LayerZero",
+        likelihood: "MEDIUM",
+        estimatedValue: "$50-$500",
+        note: "ZRO distributed in Jun 2024 — check layerzero.network for ongoing programs",
+        action: "Bridge assets via Stargate (LayerZero-powered) for future programs",
+      },
+    ];
+
+    const eligibleCount = airdropChecks.filter(a => a.status === "ELIGIBLE" || a.status === "POTENTIALLY_ELIGIBLE").length;
+    const overallScore = Math.min(100, (eligibleCount * 20) + Math.min(30, accountAgeDays / 10) + Math.min(20, txns.length / 5));
+
+    return {
+      address: addr,
+      chain: "Base",
+      walletProfile: {
+        totalTransactions: txns.length,
+        accountAgeDays,
+        activeDaysCount: activeDays,
+        balanceETH: balanceETH.toFixed(6),
+        uniqueTokensUsed: tokensHeld.size,
+        uniqueContractsInteracted: contractsInteracted.size,
+      },
+      airdropScore: `${Math.round(overallScore)}/100`,
+      eligibleCount,
+      airdropChecks,
+      recommendations: [
+        txns.length < 50 ? "Increase on-chain activity — target 50+ transactions for most airdrop programs" : null,
+        accountAgeDays < 90 ? "Build a longer wallet history — most programs favor wallets 90+ days old" : null,
+        !contractsInteracted.has("0x420dd381b31aef6683db6b902084cb0ffece40da") ? "Use Aerodrome Finance on Base for LP rewards and potential airdrops" : null,
+        "Always check protocols directly — eligibility snapshots can be taken at any time",
+      ].filter(Boolean),
+      disclaimer: "Eligibility estimates based on on-chain activity analysis. Airdrop programs change frequently — always verify on official protocol channels.",
+      dataSource: "BaseScan + Base RPC",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 7. /api/bridge-rates — compare bridge rates ($0.01)
+reg("get", "/api/bridge-rates", "$0.01", "🧠 Agent Decision Data",
+  "Compare bridge rates, fees, and speeds across major Base bridges (LI.FI, Stargate, Across, Hop, etc.)",
+  async (req) => {
+    const fromChain = req.query.from || "ethereum";
+    const toChain = req.query.to || "base";
+    const amount = req.query.amount || "100"; // USD amount
+    const token = req.query.token || "USDC";
+
+    // Chain configs for LI.FI
+    const CHAIN_IDS = { ethereum: 1, base: 8453, arbitrum: 42161, optimism: 10, polygon: 137, bsc: 56 };
+    const TOKEN_ADDRESSES = {
+      USDC: { 1: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 8453: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 42161: "0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8", 10: "0x7F5c764cbc14f9669B88837ca1490cca17c31607" },
+      ETH: { 1: "0x0000000000000000000000000000000000000000", 8453: "0x0000000000000000000000000000000000000000" },
+      WETH: { 1: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", 8453: "0x4200000000000000000000000000000000000006" },
+    };
+
+    const fromChainId = CHAIN_IDS[fromChain.toLowerCase()] || 1;
+    const toChainId = CHAIN_IDS[toChain.toLowerCase()] || 8453;
+    const fromToken = TOKEN_ADDRESSES[token.toUpperCase()]?.[fromChainId] || TOKEN_ADDRESSES.USDC[1];
+    const toToken = TOKEN_ADDRESSES[token.toUpperCase()]?.[toChainId] || TOKEN_ADDRESSES.USDC[8453];
+    const amountNum = parseFloat(amount);
+    const amountWei = token.toUpperCase() === "USDC"
+      ? String(Math.round(amountNum * 1e6))
+      : String(Math.round(amountNum * 1e18));
+
+    const bridges = [];
+
+    // LI.FI API (aggregates most bridges)
+    try {
+      const liUrl = `https://li.quest/v1/quote?fromChain=${fromChainId}&toChain=${toChainId}&fromToken=${fromToken}&toToken=${toToken}&fromAmount=${amountWei}&fromAddress=0x0000000000000000000000000000000000000001&order=CHEAPEST`;
+      const liRes = await fetch(liUrl, { signal: AbortSignal.timeout(12000) });
+      if (liRes.ok) {
+        const liData = await liRes.json();
+        const action = liData.action || {};
+        const estimate = liData.estimate || {};
+        const toAmount = token.toUpperCase() === "USDC"
+          ? (Number(estimate.toAmount || 0) / 1e6).toFixed(2)
+          : (Number(estimate.toAmount || 0) / 1e18).toFixed(6);
+        const gasCost = estimate.gasCosts?.[0]?.amountUSD || "0";
+        const feeCost = (estimate.feeCosts || []).reduce((s, f) => s + parseFloat(f.amountUSD || 0), 0).toFixed(2);
+
+        bridges.push({
+          name: `${liData.tool || "LI.FI Best Route"} (via LI.FI)`,
+          fromAmount: `${amountNum} ${token}`,
+          toAmount: `${toAmount} ${token}`,
+          slippage: `${amountNum > parseFloat(toAmount) ? ((amountNum - parseFloat(toAmount)) / amountNum * 100).toFixed(2) : "0"}%`,
+          gasCostUSD: `$${parseFloat(gasCost).toFixed(2)}`,
+          protocolFeeUSD: `$${feeCost}`,
+          totalCostUSD: `$${(parseFloat(gasCost) + parseFloat(feeCost)).toFixed(2)}`,
+          estimatedTimeSeconds: estimate.executionDuration || null,
+          estimatedTimeDisplay: estimate.executionDuration ? `~${Math.ceil(estimate.executionDuration / 60)} min` : "unknown",
+          route: liData.tool || "LI.FI Aggregated",
+        });
+      }
+    } catch (e) {
+      bridges.push({ name: "LI.FI", error: e.message });
+    }
+
+    // Well-known Base bridge options (hardcoded reference data)
+    const officialBridges = [
+      {
+        name: "Base Official Bridge (Superchain)",
+        url: "https://bridge.base.org",
+        type: "Official OP Stack",
+        fromEthToBase: { fee: "~$1-3 gas", time: "~1-5 min", security: "Canonical (most secure)" },
+        fromBaseToEth: { fee: "~$1-3 gas", time: "7 days (challenge period)", security: "Canonical" },
+        note: "Withdrawals to L1 require 7-day challenge period for security",
+      },
+      {
+        name: "Stargate Finance",
+        url: "https://stargate.finance",
+        type: "LayerZero-powered",
+        fee: "~0.1% + LayerZero messaging fee",
+        time: "~1-3 min",
+        security: "High (LayerZero DVN verification)",
+        supportsTokens: ["USDC", "USDT", "ETH"],
+      },
+      {
+        name: "Across Protocol",
+        url: "https://across.to",
+        type: "Optimistic rollup bridge",
+        fee: "~0.04-0.1% + gas",
+        time: "~1-2 min (instant with LP)",
+        security: "High (UMA oracle verification)",
+        supportsTokens: ["USDC", "ETH", "WBTC", "DAI"],
+      },
+      {
+        name: "Hop Protocol",
+        url: "https://hop.exchange",
+        type: "AMM bridge",
+        fee: "~0.1-0.2% AMM fee",
+        time: "~2-5 min",
+        security: "Medium (Bonder system)",
+        supportsTokens: ["USDC", "ETH", "DAI", "MATIC"],
+      },
+      {
+        name: "Synapse Protocol",
+        url: "https://synapseprotocol.com",
+        type: "Cross-chain AMM",
+        fee: "~0.05-0.2%",
+        time: "~1-3 min",
+        security: "Medium (validator set)",
+        supportsTokens: ["USDC", "USDT", "ETH", "nUSD"],
+      },
+    ];
+
+    return {
+      query: { from: fromChain, to: toChain, amount: `${amount} ${token}` },
+      liveQuotes: bridges,
+      bridgeDirectory: officialBridges,
+      recommendation: bridges[0]?.totalCostUSD
+        ? `Best live quote: ${bridges[0].name} at ${bridges[0].totalCostUSD} total cost, ${bridges[0].estimatedTimeDisplay}`
+        : "Use Stargate or Across for fast, low-cost USDC bridging to Base",
+      tips: [
+        "For small amounts (<$500): Stargate or Across are fastest and cheapest",
+        "For large amounts (>$10K): Use official Base bridge or get multiple quotes",
+        "For withdrawals from Base: Official bridge = most secure, but 7-day wait",
+        "Always check slippage before bridging — DEX liquidity varies",
+      ],
+      dataSource: "LI.FI API + curated bridge directory",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 8. /api/defi-positions/:address — all DeFi positions ($0.02)
+reg("get", "/api/defi-positions/:address", "$0.02", "🧠 Agent Decision Data",
+  "All DeFi positions for a wallet on Base: Aave, Morpho, Aerodrome LP, and more. Live on-chain data.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { error: "Invalid Ethereum address" };
+
+    const positions = [];
+    const errors = [];
+
+    // Aave v3 on Base — check positions via data provider
+    // Aave v3 PoolDataProvider on Base: 0x2d8A3C5677189723C4cB8873CfC9C8976ddf54D8
+    const AAVE_DATA_PROVIDER = "0x2d8A3C5677189723C4cB8873CfC9C8976ddf54D8";
+    // getUserReserveData is complex — use DeFiLlama positions API instead
+
+    // Try DeFiLlama Yields API for positions (if available)
+    try {
+      const llamaRes = await fetch(`https://api.llama.fi/api/v2/userpositions?user=${addr}&chain=base`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (llamaRes.ok) {
+        const llamaData = await llamaRes.json();
+        if (llamaData.positions?.length > 0) {
+          positions.push(...llamaData.positions.map(p => ({
+            protocol: p.protocol,
+            type: p.type,
+            value: p.valueUSD ? `$${p.valueUSD.toFixed(2)}` : null,
+            tokens: p.tokens,
+          })));
+        }
+      }
+    } catch {}
+
+    // Query BaseScan for recent DeFi interactions
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    // Known DeFi protocol contracts on Base
+    const PROTOCOLS = {
+      "Aave v3": ["0xa238dd80c259a72e81d7e4664a9801593f98d1c5", "0x2d8A3C5677189723C4cB8873CfC9C8976ddf54D8"],
+      "Morpho Blue": ["0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb"],
+      "Aerodrome": ["0x420dd381b31aef6683db6b902084cb0ffece40da", "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e"],
+      "Moonwell": ["0x628ff693426583d9a7fb391e54366292f509d457"],
+      "Compound v3": ["0xb125e6687d4313864e53df431d5425969c15eb2f"],
+      "UniV3 on Base": ["0x33128a8fc17869897dce68ed026d694621f6fdfd"],
+      "BaseSwap": ["0x327df1e6de05895d2ab08513aadd9313fe505d86"],
+    };
+
+    try {
+      const txRes = await fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=200&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null);
+      const txns = txRes?.result || [];
+      const contractsInteracted = new Set(txns.map(tx => tx.to?.toLowerCase()).filter(Boolean));
+
+      for (const [protocol, contracts] of Object.entries(PROTOCOLS)) {
+        const interacted = contracts.some(c => contractsInteracted.has(c.toLowerCase()));
+        if (interacted) {
+          const lastTx = txns.find(tx => contracts.some(c => tx.to?.toLowerCase() === c.toLowerCase()));
+          positions.push({
+            protocol,
+            chain: "Base",
+            status: "Active (interacted)",
+            lastActivity: lastTx?.timeStamp ? new Date(parseInt(lastTx.timeStamp) * 1000).toISOString() : null,
+            txHash: lastTx?.hash,
+            note: "Interacted recently — may have active position. Check protocol UI for exact balance.",
+            protocolUrl: protocol === "Aave v3" ? "https://app.aave.com/?marketName=proto_base_v3"
+              : protocol === "Morpho Blue" ? "https://app.morpho.org/base"
+              : protocol === "Aerodrome" ? "https://aerodrome.finance"
+              : protocol === "Moonwell" ? "https://moonwell.fi"
+              : null,
+          });
+        }
+      }
+    } catch (e) {
+      errors.push(`Transaction lookup: ${e.message}`);
+    }
+
+    // Check ERC20 token balances for aTokens (Aave supply positions)
+    // aTokens on Base: aBasUSDbC, aBaseWETH, etc.
+    const ATOKENS = {
+      "aBasUSDC (Aave supply USDC)": "0x4e65fE4DbA92790696d040ac24Aa414708F5c0AB",
+      "aBaseWETH (Aave supply WETH)": "0xD4a0e0b9149BCee3C920d2E00b5dE09138fd8bb7",
+      "aBasCBETH (Aave supply cbETH)": "0xcf3D55c10DB69a28Fd32Ec923d0Dc23A1fbB9b8",
+    };
+
+    for (const [name, tokenAddr] of Object.entries(ATOKENS)) {
+      try {
+        // balanceOf(address) call
+        const balData = "0x70a08231" + addr.slice(2).padStart(64, "0");
+        const balResult = await rpcCall(BASE_RPC_URL, "eth_call", [{ to: tokenAddr, data: balData }, "latest"]);
+        if (balResult && balResult !== "0x" && balResult !== "0x" + "0".repeat(64)) {
+          const balance = Number(BigInt(balResult));
+          if (balance > 0) {
+            const decimals = name.includes("WETH") || name.includes("cbETH") ? 18 : 6;
+            positions.push({
+              protocol: "Aave v3",
+              type: "Supply (lending)",
+              asset: name,
+              balance: (balance / 10 ** decimals).toFixed(decimals === 6 ? 2 : 6),
+              chain: "Base",
+              live: true,
+            });
+          }
+        }
+      } catch {}
+    }
+
+    const totalValue = positions.length;
+
+    return {
+      address: addr,
+      chain: "Base",
+      positionsFound: totalValue,
+      positions,
+      errors: errors.length > 0 ? errors : undefined,
+      summary: totalValue > 0
+        ? `Found ${totalValue} active DeFi interaction(s) on Base`
+        : "No DeFi positions detected on Base. This wallet may not have active positions, or they may be in tokens not yet checked.",
+      protocolsChecked: Object.keys(PROTOCOLS),
+      note: "Position balances are estimated from on-chain data. For exact current values, check each protocol's UI directly.",
+      dataSource: "Base RPC + BaseScan",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 9. /api/trending-tokens-base — trending tokens specific to Base ($0.01)
+reg("get", "/api/trending-tokens-base", "$0.01", "🧠 Agent Decision Data",
+  "Top trending tokens on Base by volume, liquidity, and price movement via GeckoTerminal. Real-time data.",
+  async (req) => {
+    const timeframe = req.query.timeframe || "h24"; // h1, h6, h24
+
+    try {
+      const gtBase = "https://api.geckoterminal.com/api/v2";
+
+      // Get trending pools on Base
+      const [trendingRes, newPoolsRes] = await Promise.all([
+        fetch(`${gtBase}/networks/base/trending_pools?page=1`, {
+          headers: { "Accept": "application/json;version=20230302" },
+          signal: AbortSignal.timeout(10000),
+        }).then(r => r.json()).catch(() => null),
+        fetch(`${gtBase}/networks/base/new_pools?page=1`, {
+          headers: { "Accept": "application/json;version=20230302" },
+          signal: AbortSignal.timeout(10000),
+        }).then(r => r.json()).catch(() => null),
+      ]);
+
+      const trendingPools = (trendingRes?.data || []).slice(0, 15).map((pool, i) => {
+        const attrs = pool.attributes || {};
+        const priceChange = attrs.price_change_percentage || {};
+        return {
+          rank: i + 1,
+          poolAddress: attrs.address,
+          name: attrs.name,
+          dex: pool.relationships?.dex?.data?.id || "unknown",
+          baseTokenSymbol: attrs.name?.split("/")[0] || "?",
+          quoteTokenSymbol: attrs.name?.split("/")[1] || "?",
+          priceUSD: attrs.base_token_price_usd ? `$${parseFloat(attrs.base_token_price_usd).toFixed(8)}` : null,
+          volume: {
+            h1: attrs.volume_usd?.h1 ? `$${Math.round(parseFloat(attrs.volume_usd.h1)).toLocaleString()}` : null,
+            h6: attrs.volume_usd?.h6 ? `$${Math.round(parseFloat(attrs.volume_usd.h6)).toLocaleString()}` : null,
+            h24: attrs.volume_usd?.h24 ? `$${Math.round(parseFloat(attrs.volume_usd.h24)).toLocaleString()}` : null,
+          },
+          priceChange: {
+            h1: priceChange.h1 ? `${parseFloat(priceChange.h1).toFixed(2)}%` : null,
+            h6: priceChange.h6 ? `${parseFloat(priceChange.h6).toFixed(2)}%` : null,
+            h24: priceChange.h24 ? `${parseFloat(priceChange.h24).toFixed(2)}%` : null,
+          },
+          liquidity: attrs.reserve_in_usd ? `$${Math.round(parseFloat(attrs.reserve_in_usd)).toLocaleString()}` : null,
+          fdv: attrs.fdv_usd ? `$${Math.round(parseFloat(attrs.fdv_usd)).toLocaleString()}` : null,
+          txCount24h: attrs.transactions?.h24 ? (parseInt(attrs.transactions.h24.buys) + parseInt(attrs.transactions.h24.sells)) : null,
+        };
+      });
+
+      const newPools = (newPoolsRes?.data || []).slice(0, 5).map(pool => {
+        const attrs = pool.attributes || {};
+        return {
+          name: attrs.name,
+          poolAddress: attrs.address,
+          dex: pool.relationships?.dex?.data?.id || "unknown",
+          createdAt: attrs.pool_created_at,
+          priceUSD: attrs.base_token_price_usd ? `$${parseFloat(attrs.base_token_price_usd).toFixed(8)}` : null,
+          volume24h: attrs.volume_usd?.h24 ? `$${Math.round(parseFloat(attrs.volume_usd.h24)).toLocaleString()}` : null,
+          liquidity: attrs.reserve_in_usd ? `$${Math.round(parseFloat(attrs.reserve_in_usd)).toLocaleString()}` : null,
+        };
+      });
+
+      // Top by volume
+      const topByVolume = [...trendingPools].sort((a, b) => {
+        const va = parseFloat((a.volume?.h24 || "$0").replace(/[$,]/g, "")) || 0;
+        const vb = parseFloat((b.volume?.h24 || "$0").replace(/[$,]/g, "")) || 0;
+        return vb - va;
+      }).slice(0, 5).map(p => ({ name: p.name, dex: p.dex, volume24h: p.volume?.h24, priceChange24h: p.priceChange?.h24 }));
+
+      return {
+        chain: "Base",
+        trendingPools,
+        newPools,
+        topByVolume24h: topByVolume,
+        summary: trendingPools.length > 0
+          ? `${trendingPools.length} trending pools on Base. Hottest: ${trendingPools[0]?.name} (${trendingPools[0]?.volume?.h24} volume)`
+          : "No trending data available",
+        dataSource: "GeckoTerminal (real-time)",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, chain: "Base" };
+    }
+  }
+);
+
+// 10. /api/protocol-tvl/:protocol — TVL, yield, risk metrics ($0.01)
+reg("get", "/api/protocol-tvl/:protocol", "$0.01", "🧠 Agent Decision Data",
+  "TVL, yield, and risk metrics for Base protocols via DeFiLlama. Supports Aave, Morpho, Aerodrome, and 2000+ protocols.",
+  async (req) => {
+    const protocol = req.params.protocol.toLowerCase().replace(/\s+/g, "-");
+
+    try {
+      // DeFiLlama protocol endpoint
+      const llamaRes = await fetch(`https://api.llama.fi/protocol/${protocol}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!llamaRes.ok) {
+        // Try searching for the protocol
+        const searchRes = await fetch(`https://api.llama.fi/protocols`, { signal: AbortSignal.timeout(10000) });
+        const allProtocols = await searchRes.json();
+        const matches = allProtocols.filter(p =>
+          p.slug?.toLowerCase().includes(protocol) ||
+          p.name?.toLowerCase().includes(protocol)
+        ).slice(0, 5).map(p => ({ name: p.name, slug: p.slug, tvl: `$${Math.round(p.tvl || 0).toLocaleString()}` }));
+
+        return {
+          error: `Protocol "${protocol}" not found`,
+          suggestions: matches,
+          hint: "Try the exact slug from DeFiLlama (e.g., 'aave-v3', 'morpho-blue', 'aerodrome-finance')",
+        };
+      }
+
+      const data = await llamaRes.json();
+
+      // Get Base-specific TVL
+      const baseTVL = data.chainTvls?.Base?.tvl?.slice(-1)[0]?.totalLiquidityUSD || 0;
+      const baseTVLChange = data.chainTvls?.Base?.tvl?.length >= 2
+        ? ((data.chainTvls.Base.tvl.slice(-1)[0]?.totalLiquidityUSD - data.chainTvls.Base.tvl.slice(-2)[0]?.totalLiquidityUSD) / data.chainTvls.Base.tvl.slice(-2)[0]?.totalLiquidityUSD * 100).toFixed(2)
+        : null;
+
+      // Get yields for this protocol from DeFiLlama yields
+      let yields = [];
+      try {
+        const yieldsRes = await fetch(`https://yields.llama.fi/pools`, { signal: AbortSignal.timeout(10000) });
+        const yieldsData = await yieldsRes.json();
+        yields = (yieldsData.data || [])
+          .filter(p => p.project?.toLowerCase() === data.slug?.toLowerCase() || p.project?.toLowerCase().includes(protocol))
+          .sort((a, b) => (b.tvlUsd || 0) - (a.tvlUsd || 0))
+          .slice(0, 10)
+          .map(p => ({
+            pool: p.symbol,
+            chain: p.chain,
+            apy: `${(p.apy || 0).toFixed(2)}%`,
+            apyBase: p.apyBase ? `${p.apyBase.toFixed(2)}%` : null,
+            apyReward: p.apyReward ? `${p.apyReward.toFixed(2)}%` : null,
+            tvl: `$${Math.round(p.tvlUsd || 0).toLocaleString()}`,
+            stablecoin: p.stablecoin,
+            riskRating: p.riskScore || null,
+            poolUrl: `https://defillama.com/yields/pool/${p.pool}`,
+          }));
+      } catch {}
+
+      // Chain TVL breakdown
+      const chainBreakdown = Object.entries(data.chainTvls || {})
+        .map(([chain, tvlData]) => ({
+          chain,
+          tvl: tvlData.tvl?.length > 0 ? `$${Math.round(tvlData.tvl.slice(-1)[0]?.totalLiquidityUSD || 0).toLocaleString()}` : "$0",
+          tvlRaw: tvlData.tvl?.slice(-1)[0]?.totalLiquidityUSD || 0,
+        }))
+        .filter(c => c.tvlRaw > 0)
+        .sort((a, b) => b.tvlRaw - a.tvlRaw)
+        .slice(0, 10)
+        .map(({ chain, tvl }) => ({ chain, tvl }));
+
+      // Historical TVL (last 7 data points)
+      const historicalTVL = (data.tvl || []).slice(-7).map(p => ({
+        date: new Date(p.date * 1000).toISOString().slice(0, 10),
+        tvl: `$${Math.round(p.totalLiquidityUSD || 0).toLocaleString()}`,
+      }));
+
+      // Risk assessment
+      const ageMonths = data.listedAt ? Math.floor((Date.now() - data.listedAt * 1000) / (30 * 86400000)) : null;
+      const hasAudit = data.audit_links?.length > 0;
+      const riskFactors = [];
+      if (!hasAudit) riskFactors.push("No audit links listed");
+      if (ageMonths && ageMonths < 6) riskFactors.push(`Young protocol (${ageMonths} months old)`);
+      if (data.tvl < 1000000) riskFactors.push("Low TVL (<$1M) — less battle-tested");
+      if (data.hacks) riskFactors.push(`Historical incidents: ${data.hacks.length}`);
+
+      return {
+        protocol: data.name,
+        slug: data.slug,
+        category: data.category,
+        description: data.description?.slice(0, 300) || null,
+        url: data.url,
+        tvl: {
+          total: `$${Math.round(data.tvl || 0).toLocaleString()}`,
+          base: baseTVL > 0 ? `$${Math.round(baseTVL).toLocaleString()}` : "Not on Base",
+          baseChange24h: baseTVLChange ? `${baseTVLChange}%` : null,
+          change1d: data.change_1d ? `${data.change_1d.toFixed(2)}%` : null,
+          change7d: data.change_7d ? `${data.change_7d.toFixed(2)}%` : null,
+          change1m: data.change_1m ? `${data.change_1m.toFixed(2)}%` : null,
+        },
+        chainBreakdown,
+        historicalTVL,
+        yields: yields.length > 0 ? yields : null,
+        risk: {
+          audited: hasAudit,
+          auditLinks: data.audit_links || [],
+          ageMonths,
+          openSource: !!data.github?.length,
+          hacks: data.hacks?.length || 0,
+          riskFactors,
+          overallRisk: riskFactors.length === 0 ? "🟢 LOW" : riskFactors.length === 1 ? "🟡 MEDIUM" : "🔴 HIGH",
+        },
+        socials: {
+          twitter: data.twitter,
+          telegram: data.telegram,
+          github: data.github,
+        },
+        dataSource: "DeFiLlama",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, protocol };
+    }
+  }
+);
+
 // No free tier, no demo mode — all endpoints require x402 payment
 
 // ═══════════════════════════════════════════════════════════════
@@ -3144,9 +4373,6 @@ reg("get", "/api/x402-recent-txns", "$0.05", "Analysis", "Real-time x402 transac
 
 // Landing page (free — registered before middleware)
 // Serve landing page and static files
-const path = require('path');
-const fs = require('fs');
-
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
   const p = path.join(__dirname, '..', 'public', 'robots.txt');
@@ -3220,6 +4446,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
     const isWebBrowser = acceptHeader.includes("text/html") && userAgent.includes("Mozilla");
 
     if (!payment) {
+      record402(req.path);
       if (isWebBrowser) {
         // Show a simple paywall page for browsers
         res.status(402).send(`<html><body><h1>402 Payment Required</h1><p>${description || 'This endpoint requires payment.'}</p><p>Price: ${price} USDC on Base</p><p>Pay to: ${payTo}</p><p>Use an x402-compatible client to access this endpoint.</p></body></html>`);
@@ -3257,6 +4484,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       }
       const verifyResult = await verifyRes.json();
       if (!verifyResult.isValid) {
+        record402(req.path);
         res.status(402).json({
           x402Version: 1,
           error: verifyResult.invalidReason || "Payment verification failed",
@@ -3266,6 +4494,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       }
     } catch (err) {
       console.error("x402 verify error:", err);
+      record402(req.path);
       res.status(402).json({
         x402Version: 1,
         error: "Payment verification failed: " + (err.message || "unknown"),
@@ -3286,6 +4515,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       settleResult = await settleRes.json();
       console.log("x402 settle result:", JSON.stringify(settleResult));
       if (!settleResult.success) {
+        record402(req.path);
         res.status(402).json({
           x402Version: 1,
           error: settleResult.errorReason || "Payment settlement failed",
@@ -3295,6 +4525,7 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       }
     } catch (err) {
       console.error("x402 settle error:", err);
+      record402(req.path);
       res.status(402).json({
         x402Version: 1,
         error: "Payment settlement failed: " + (err.message || "unknown"),
@@ -3303,11 +4534,391 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
       return;
     }
 
-    // Settlement succeeded — add response header and run the actual handler
+    // Settlement succeeded — extract payer address and record payment
+    const payerAddress =
+      decodedPayment?.payload?.authorization?.from ||
+      decodedPayment?.payload?.from ||
+      decodedPayment?.from ||
+      null;
+    const txHash = settleResult.transaction?.transactionHash || settleResult.txHash || null;
+    recordPayment(req.path, priceNum, txHash, payerAddress);
+    // Make payment info available to request logging middleware
+    req._paymentInfo = { amountUsd: priceNum, payerAddress, txHash };
     res.setHeader("X-PAYMENT-RESPONSE", JSON.stringify(settleResult));
     next();
   };
 }
+
+// ═══════════════════════════════════════════════════════════════
+// 🌐 x402 ECOSYSTEM INDEX — THE discovery endpoint for agents
+// ═══════════════════════════════════════════════════════════════
+
+// Serve manifest at .well-known path
+app.get("/.well-known/x402-manifest.json", (req, res) => {
+  const fs = require("fs");
+  const path = require("path");
+  const manifestPath = path.join(__dirname, "..", "x402-manifest.json");
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+    res.json(manifest);
+  } catch (e) {
+    res.status(404).json({ error: "Manifest not found" });
+  }
+});
+
+// The x402-index endpoint — full ecosystem index ($0.01/call)
+reg("get", "/api/x402-index", "$0.01", "🏆 Proprietary", "Complete x402 ecosystem index — all known services, endpoints, prices, facilitators, and price comparisons. THE discovery endpoint for AI agents finding x402 services.", async () => {
+  const fs = require("fs");
+  const path = require("path");
+
+  // Collect all httpay.xyz endpoints from the local manifest
+  let localEndpoints = [];
+  try {
+    const manifestPath = path.join(__dirname, "..", "x402-manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+    localEndpoints = (manifest.endpoints || []).map(ep => ({
+      url: ep.url || `https://httpay.xyz${ep.path}`,
+      method: ep.method || "GET",
+      path: ep.path,
+      price: ep.price,
+      priceAtomic: ep.priceAtomic,
+      category: ep.category,
+      description: ep.description,
+      provider: "httpay.xyz",
+      providerUrl: "https://httpay.xyz",
+    }));
+  } catch {}
+
+  // Known services in the ecosystem
+  const services = [
+    { name: "httpay.xyz", url: "https://httpay.xyz", type: "api-marketplace", status: "active", endpointCount: localEndpoints.length, hasManifest: true, source: "awesome-x402" },
+    { name: "AIsa Network", url: "https://aisa.network", type: "payment-processor", status: "active", endpointCount: 0, notes: "10.5M+ transactions, leading x402 processor" },
+    { name: "x402scan", url: "https://x402scan.com", type: "explorer", status: "active", notes: "Ecosystem explorer, transaction viewer" },
+    { name: "AdPrompt.ai", url: "https://adprompt.ai", type: "advertising", status: "active", notes: "Marketing/advertising on x402" },
+    { name: "P-Link.io", url: "https://p-link.io", type: "payment-gateway", status: "active", notes: "x402 client + MCP integration" },
+    { name: "thirdweb Nebula", url: "https://thirdweb.com", type: "infrastructure", status: "active", notes: "AI agent transaction framework" },
+    { name: "Conflux Arena", url: "https://confluxarena.org/x402-demo", type: "demo", status: "active", notes: "Production-ready x402 boilerplate" },
+  ];
+
+  const facilitators = [
+    { name: "Coinbase CDP", url: "https://api.cdp.coinbase.com/platform/v2/x402", chains: ["Base", "Base Sepolia"], settlement: "Instant (2s)", notes: "Official facilitator" },
+    { name: "Cloudflare Workers", url: "https://workers.cloudflare.com", chains: ["Base", "Ethereum"], settlement: "Deferred", notes: "Edge computing, 300+ data centers" },
+    { name: "AsterPay", url: "https://asterpay.io", chains: ["EVM chains"], settlement: "EUR off-ramp (SEPA)", notes: "European, MiCA compliant" },
+    { name: "Primev FastRPC", url: "https://facilitator.primev.xyz", chains: ["Ethereum"], settlement: "Sub-200ms", notes: "Fee-free, mev-commit preconfirmations" },
+    { name: "Pieverse", url: "https://pieverse.io", chains: ["BNB Chain"], settlement: "Instant (2s)", notes: "Gaming/NFTs" },
+    { name: "x402-rs (self-hosted)", url: "https://github.com/x402-rs/x402-rs", chains: ["Multi-chain"], settlement: "Self-hosted", notes: "Production-grade Rust facilitator" },
+  ];
+
+  // Price categories
+  const categories = {};
+  for (const ep of localEndpoints) {
+    const cat = ep.category || "Uncategorized";
+    if (!categories[cat]) categories[cat] = { count: 0, priceMin: Infinity, priceMax: 0 };
+    categories[cat].count++;
+    const p = parseFloat((ep.price || "").replace(/[^0-9.]/g, ""));
+    if (!isNaN(p)) {
+      categories[cat].priceMin = Math.min(categories[cat].priceMin, p);
+      categories[cat].priceMax = Math.max(categories[cat].priceMax, p);
+    }
+  }
+
+  return {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    generatedBy: "httpay.xyz x402-index",
+    ecosystem: {
+      totalServices: services.length,
+      totalEndpoints: localEndpoints.length,
+      totalFacilitators: facilitators.length,
+      supportedChains: ["Base", "Base Sepolia", "Ethereum", "Solana", "BNB Chain"],
+      protocolVersion: "v2",
+      knownVolume: { totalTransactions: "75M+", totalVolume: "$24M+", buyers: "94K+", sellers: "22K+", source: "x402.org (Feb 2026)" },
+    },
+    services,
+    facilitators,
+    endpoints: localEndpoints,
+    categories: Object.entries(categories).map(([name, data]) => ({
+      name,
+      endpointCount: data.count,
+      priceRange: { min: data.priceMin === Infinity ? null : `$${data.priceMin}`, max: `$${data.priceMax}` },
+    })),
+    note: "This is the most comprehensive x402 ecosystem index available. Updated with each deployment. Powered by httpay.xyz.",
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🏥 /health — Free endpoint, no x402 required
+// Returns uptime and basic server stats
+// ═══════════════════════════════════════════════════════════════
+
+app.get("/health", (req, res) => {
+  const s = getStats();
+  const uptimeMs = Date.now() - SERVER_START_TIME;
+  const h = Math.floor(uptimeMs / 3600000);
+  const m = Math.floor((uptimeMs % 3600000) / 60000);
+  const sec = Math.floor((uptimeMs % 60000) / 1000);
+  res.json({
+    status: "ok",
+    uptime: {
+      ms: uptimeMs,
+      human: `${h}h ${m}m ${sec}s`,
+    },
+    endpoints: ENDPOINTS.length,
+    stats: {
+      totalRequests: s.totalRequests,
+      totalPayments: s.totalSuccessfulPayments,
+      revenueUsd: parseFloat(s.revenueEarnedUsd.toFixed(4)),
+    },
+    version: "1.0.0",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 /_stats — Protected by ADMIN_TOKEN bearer token
+// Full analytics: calls, revenue, top endpoints, payers, transactions
+// Usage: GET /_stats  Authorization: Bearer <ADMIN_TOKEN>
+// ═══════════════════════════════════════════════════════════════
+
+app.get("/_stats", (req, res) => {
+  const authHeader = req.get("Authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+  if (!token || token !== ADMIN_TOKEN) {
+    return res.status(401).json({
+      error: "Unauthorized",
+      hint: "Provide header: Authorization: Bearer <ADMIN_TOKEN>",
+    });
+  }
+
+  const s = getStats();
+  const today = new Date().toISOString().slice(0, 10);
+  const todayData = (s.today && s.today.date === today)
+    ? s.today
+    : { date: today, requests: 0, payments: 0, revenueUsd: 0 };
+
+  const uptimeMs = Date.now() - SERVER_START_TIME;
+  const topEndpoints = Object.entries(s.requestsPerEndpoint)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([endpoint, calls]) => ({ endpoint, calls }));
+
+  const uniquePayers = s.uniquePayers || [];
+  // Also pull from recent payments in case uniquePayers not yet populated
+  const recentPayerAddrs = (s.recentPayments || [])
+    .filter(p => p.payerAddress)
+    .map(p => p.payerAddress);
+  const uniquePayerSet = new Set([...uniquePayers, ...recentPayerAddrs]);
+
+  const conversionRate = s.totalRequests > 0
+    ? `${((s.totalSuccessfulPayments / s.totalRequests) * 100).toFixed(2)}%`
+    : "0%";
+
+  res.json({
+    generatedAt: new Date().toISOString(),
+    server: {
+      startedAt: s.startedAt,
+      uptimeMs,
+      uptimeHuman: `${Math.floor(uptimeMs / 3600000)}h ${Math.floor((uptimeMs % 3600000) / 60000)}m`,
+      endpointCount: ENDPOINTS.length,
+    },
+    today: {
+      date: todayData.date,
+      calls: todayData.requests,
+      payments: todayData.payments,
+      revenueUsd: parseFloat((todayData.revenueUsd || 0).toFixed(6)),
+    },
+    allTime: {
+      calls: s.totalRequests,
+      responses402: s.total402Responses,
+      payments: s.totalSuccessfulPayments,
+      revenueUsd: parseFloat(s.revenueEarnedUsd.toFixed(6)),
+      conversionRate,
+    },
+    topEndpoints,
+    uniquePayers: {
+      count: uniquePayerSet.size,
+      addresses: [...uniquePayerSet].slice(0, 100),
+    },
+    recentTransactions: (s.recentPayments || []).slice(0, 20),
+    files: {
+      statsFile: STATS_FILE,
+      logFile: LOG_FILE,
+    },
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🛡️ ADMIN ROUTES — Protected by API key
+// ═══════════════════════════════════════════════════════════════
+
+function adminAuth(req, res, next) {
+  const key = req.header("X-Admin-Key") || req.query.key;
+  if (!key || key !== ADMIN_API_KEY) {
+    return res.status(401).json({ error: "Unauthorized — provide X-Admin-Key header or ?key= query param" });
+  }
+  next();
+}
+
+// GET /admin/stats — Raw JSON stats
+app.get("/admin/stats", adminAuth, (req, res) => {
+  const s = getStats();
+  const uptimeMs = Date.now() - SERVER_START_TIME;
+  const uptimeSec = Math.floor(uptimeMs / 1000);
+  const topEndpoints = Object.entries(s.requestsPerEndpoint)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([endpoint, count]) => ({ endpoint, count }));
+
+  res.json({
+    uptime: {
+      seconds: uptimeSec,
+      human: `${Math.floor(uptimeSec / 3600)}h ${Math.floor((uptimeSec % 3600) / 60)}m ${uptimeSec % 60}s`,
+    },
+    totals: {
+      requests: s.totalRequests,
+      responses402: s.total402Responses,
+      successfulPayments: s.totalSuccessfulPayments,
+      revenueUsd: s.revenueEarnedUsd.toFixed(6),
+    },
+    topEndpoints,
+    recentPayments: s.recentPayments,
+    serverStartedAt: s.startedAt,
+    statsFile: STATS_FILE,
+  });
+});
+
+// GET /admin/dashboard — HTML dashboard
+app.get("/admin/dashboard", adminAuth, (req, res) => {
+  const s = getStats();
+  const uptimeMs = Date.now() - SERVER_START_TIME;
+  const uptimeSec = Math.floor(uptimeMs / 1000);
+  const uptimeHuman = `${Math.floor(uptimeSec / 3600)}h ${Math.floor((uptimeSec % 3600) / 60)}m ${uptimeSec % 60}s`;
+  const topEndpoints = Object.entries(s.requestsPerEndpoint)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
+
+  const endpointRows = topEndpoints.map(([ep, count]) => `
+    <tr>
+      <td class="ep">${ep}</td>
+      <td class="num">${count.toLocaleString()}</td>
+      <td>
+        <div class="bar" style="width:${Math.round((count / (topEndpoints[0]?.[1] || 1)) * 200)}px"></div>
+      </td>
+    </tr>`).join("");
+
+  const paymentRows = s.recentPayments.map(p => `
+    <tr>
+      <td class="ep">${p.endpoint}</td>
+      <td class="num green">$${p.amountUsd.toFixed(4)}</td>
+      <td class="ts">${new Date(p.timestamp).toLocaleString()}</td>
+      <td class="hash">${p.txHash ? `<a href="https://basescan.org/tx/${p.txHash}" target="_blank">${p.txHash.slice(0,10)}…</a>` : "—"}</td>
+    </tr>`).join("") || `<tr><td colspan="4" class="empty">No payments recorded yet</td></tr>`;
+
+  const conversionRate = s.totalRequests > 0
+    ? ((s.totalSuccessfulPayments / s.totalRequests) * 100).toFixed(2)
+    : "0.00";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>httpay.xyz — Analytics Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", monospace; background: #0a0a0f; color: #e0e0e0; min-height: 100vh; }
+    header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-bottom: 1px solid #2a2a4a; padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 1.4rem; color: #a78bfa; letter-spacing: 0.02em; }
+    header .uptime { font-size: 0.8rem; color: #6b7280; }
+    header .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 6px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .container { max-width: 1100px; margin: 0 auto; padding: 28px 24px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+    .card { background: #13131f; border: 1px solid #2a2a4a; border-radius: 12px; padding: 20px 24px; }
+    .card .label { font-size: 0.72rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+    .card .value { font-size: 2rem; font-weight: 700; }
+    .card .sub { font-size: 0.78rem; color: #6b7280; margin-top: 4px; }
+    .purple { color: #a78bfa; }
+    .orange { color: #fb923c; }
+    .green { color: #4ade80; }
+    .blue { color: #60a5fa; }
+    .section { background: #13131f; border: 1px solid #2a2a4a; border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+    .section h2 { font-size: 0.9rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th { text-align: left; color: #6b7280; font-weight: 500; padding: 0 12px 10px 0; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    td { padding: 8px 12px 8px 0; border-top: 1px solid #1e1e2e; vertical-align: middle; }
+    td.ep { font-family: monospace; color: #c4b5fd; font-size: 0.83rem; }
+    td.num { font-weight: 600; white-space: nowrap; }
+    td.ts { color: #6b7280; font-size: 0.8rem; }
+    td.hash { font-family: monospace; font-size: 0.78rem; }
+    td.hash a { color: #60a5fa; text-decoration: none; }
+    td.hash a:hover { text-decoration: underline; }
+    td.empty { color: #4b5563; text-align: center; padding: 24px; }
+    .bar { height: 8px; background: linear-gradient(90deg, #7c3aed, #a78bfa); border-radius: 4px; min-width: 4px; }
+    footer { text-align: center; padding: 24px; color: #374151; font-size: 0.75rem; }
+    footer a { color: #6b7280; text-decoration: none; }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ httpay.xyz Analytics</h1>
+    <div class="uptime"><span class="dot"></span>Uptime: ${uptimeHuman}</div>
+  </header>
+  <div class="container">
+    <div class="grid">
+      <div class="card">
+        <div class="label">Total Revenue</div>
+        <div class="value green">$${s.revenueEarnedUsd.toFixed(4)}</div>
+        <div class="sub">USDC on Base</div>
+      </div>
+      <div class="card">
+        <div class="label">Total Requests</div>
+        <div class="value blue">${s.totalRequests.toLocaleString()}</div>
+        <div class="sub">since ${new Date(s.startedAt).toLocaleDateString()}</div>
+      </div>
+      <div class="card">
+        <div class="label">Payments Settled</div>
+        <div class="value purple">${s.totalSuccessfulPayments.toLocaleString()}</div>
+        <div class="sub">${conversionRate}% conversion</div>
+      </div>
+      <div class="card">
+        <div class="label">402 Responses</div>
+        <div class="value orange">${s.total402Responses.toLocaleString()}</div>
+        <div class="sub">payment required</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>🔥 Top 10 Endpoints by Requests</h2>
+      <table>
+        <thead><tr><th>Endpoint</th><th>Requests</th><th>Relative volume</th></tr></thead>
+        <tbody>${endpointRows || '<tr><td colspan="3" class="empty">No requests recorded yet</td></tr>'}</tbody>
+      </table>
+    </div>
+
+    <div class="section">
+      <h2>💸 Recent Payments (last 20)</h2>
+      <table>
+        <thead><tr><th>Endpoint</th><th>Amount</th><th>Time</th><th>Tx Hash</th></tr></thead>
+        <tbody>${paymentRows}</tbody>
+      </table>
+    </div>
+  </div>
+  <footer>
+    <a href="https://httpay.xyz">httpay.xyz</a> · x402 payment analytics · refreshed on load ·
+    <a href="/admin/stats?key=${ADMIN_API_KEY}">raw JSON</a>
+  </footer>
+  <script>
+    // Auto-refresh every 30s
+    setTimeout(() => location.reload(), 30000);
+  </script>
+</body>
+</html>`;
+
+  res.setHeader("Content-Type", "text/html");
+  res.send(html);
+});
 
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
