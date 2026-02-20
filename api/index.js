@@ -46,13 +46,18 @@ function loadStats() {
 }
 
 function saveStats(stats) {
-  try {
-    const dir = path.dirname(STATS_FILE);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(STATS_FILE, JSON.stringify(stats, null, 2));
-  } catch (e) {
-    console.error("[analytics] saveStats failed:", e.message);
-  }
+  // Fire-and-forget async write — never blocks request handling
+  setImmediate(() => {
+    try {
+      const dir = path.dirname(STATS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFile(STATS_FILE, JSON.stringify(stats, null, 2), err => {
+        if (err) console.error("[analytics] saveStats failed:", err.message);
+      });
+    } catch (e) {
+      console.error("[analytics] saveStats error:", e.message);
+    }
+  });
 }
 
 function getStats() {
@@ -67,15 +72,19 @@ function ensureToday(s) {
   }
 }
 
-// Append a single request entry to the JSONL log file
+// Append a single request entry to the JSONL log file — async, never blocks requests
 function logRequest(entry) {
-  try {
-    const dir = path.dirname(LOG_FILE);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(LOG_FILE, JSON.stringify(entry) + "\n");
-  } catch (e) {
-    console.error("[log] logRequest failed:", e.message);
-  }
+  setImmediate(() => {
+    try {
+      const dir = path.dirname(LOG_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.appendFile(LOG_FILE, JSON.stringify(entry) + "\n", err => {
+        if (err) console.error("[log] logRequest failed:", err.message);
+      });
+    } catch (e) {
+      console.error("[log] logRequest error:", e.message);
+    }
+  });
 }
 
 function recordRequest(endpoint) {
@@ -243,11 +252,12 @@ app.use((req, res, next) => {
       ip: req.ip || req.socket?.remoteAddress || "unknown",
       userAgent: req.get("User-Agent") || "",
       status: res.statusCode,
+      paid: !!(req._paymentInfo),
     };
     // For successful paid calls, include payment details
     if (req._paymentInfo) {
       entry.amountUsd = req._paymentInfo.amountUsd;
-      entry.payerAddress = req._paymentInfo.payerAddress;
+      entry.walletAddress = req._paymentInfo.payerAddress;
       entry.txHash = req._paymentInfo.txHash;
     }
     logRequest(entry);
@@ -2416,6 +2426,407 @@ reg("get", "/api/contract-info/:address", "$0.01", "Tools", "Get contract name, 
     return { error: e.message, address: addr };
   }
 });
+
+// ═══════════════════════════════════════════════════════════════
+// 🔥 HIGH-DEMAND AGENT APIs — Web Search, Screenshot, PDF, News
+// These are the #1 most-needed APIs for autonomous agents (Feb 2026)
+// Priced LOW for volume: agents run thousands of calls
+// ═══════════════════════════════════════════════════════════════
+
+// 1. /api/web-search — Brave Search API ($0.01)
+reg("get", "/api/web-search", "$0.01", "🔥 Agent Essentials",
+  "Web search — returns top 10 results (title, URL, snippet) for any query. Powered by Brave Search.",
+  async (req) => {
+    const q = req.query.q || req.query.query;
+    if (!q) return { error: "Missing ?q= query parameter" };
+    const count = Math.min(parseInt(req.query.count) || 10, 20);
+    const BRAVE_KEY = process.env.BRAVE_API_KEY || "";
+
+    if (!BRAVE_KEY) {
+      // Fallback: DuckDuckGo Instant Answer API (limited but free)
+      try {
+        const ddgUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`;
+        const r = await fetch(ddgUrl, { signal: AbortSignal.timeout(8000) });
+        const data = await r.json();
+        const results = [];
+        if (data.AbstractText) {
+          results.push({ title: data.Heading || q, url: data.AbstractURL, snippet: data.AbstractText, source: data.AbstractSource });
+        }
+        for (const topic of (data.RelatedTopics || []).slice(0, 9)) {
+          if (topic.FirstURL && topic.Text) {
+            results.push({ title: topic.Text.split(" - ")[0] || topic.Text, url: topic.FirstURL, snippet: topic.Text });
+          }
+        }
+        return {
+          query: q,
+          count: results.length,
+          results,
+          provider: "DuckDuckGo Instant Answer (fallback — limited results)",
+          tip: "For full web search results, ensure BRAVE_API_KEY is configured.",
+        };
+      } catch (e) {
+        return { error: "Search unavailable: " + e.message, query: q };
+      }
+    }
+
+    // Brave Search API — full results
+    try {
+      const braveUrl = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=${count}&search_lang=en&result_filter=web`;
+      const r = await fetch(braveUrl, {
+        headers: {
+          "Accept": "application/json",
+          "Accept-Encoding": "gzip",
+          "X-Subscription-Token": BRAVE_KEY,
+        },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!r.ok) {
+        const errText = await r.text().catch(() => "");
+        return { error: `Brave Search returned HTTP ${r.status}: ${errText.slice(0, 200)}`, query: q };
+      }
+      const data = await r.json();
+      const webResults = (data.web?.results || []).slice(0, count).map(item => ({
+        title: item.title,
+        url: item.url,
+        snippet: item.description || item.extra_snippets?.[0] || "",
+        age: item.age || null,
+        language: item.language || null,
+      }));
+
+      // Include news results if present
+      const newsResults = (data.news?.results || []).slice(0, 3).map(item => ({
+        title: item.title,
+        url: item.url,
+        snippet: item.description || "",
+        published: item.age || null,
+        isNews: true,
+      }));
+
+      return {
+        query: q,
+        count: webResults.length,
+        results: webResults,
+        newsResults: newsResults.length > 0 ? newsResults : undefined,
+        provider: "Brave Search",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, query: q };
+    }
+  }
+);
+
+// 2. /api/screenshot — Screenshot any URL ($0.02)
+reg("get", "/api/screenshot", "$0.02", "🔥 Agent Essentials",
+  "Take a screenshot of any URL. Returns a CDN URL to the PNG image. Powered by microlink.io.",
+  async (req) => {
+    const url = req.query.url;
+    if (!url) return { error: "Missing ?url= parameter" };
+
+    // Validate URL
+    try { new URL(url); } catch { return { error: "Invalid URL provided" }; }
+
+    // Try microlink.io — free tier, returns screenshot as a CDN URL
+    try {
+      const apiUrl = `https://api.microlink.io?url=${encodeURIComponent(url)}&screenshot=true&meta=false&embed=screenshot.url`;
+      const r = await fetch(apiUrl, {
+        headers: { "User-Agent": "x402-agent/1.0 (httpay.xyz)" },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!r.ok) throw new Error(`microlink returned HTTP ${r.status}`);
+      const data = await r.json();
+
+      if (data.data?.screenshot?.url) {
+        return {
+          url,
+          screenshot: data.data.screenshot.url,
+          width: data.data.screenshot.width || 1280,
+          height: data.data.screenshot.height || 800,
+          type: "png",
+          provider: "microlink.io",
+          note: "URL expires in ~24h. Download and cache if needed.",
+          capturedAt: new Date().toISOString(),
+        };
+      }
+
+      // microlink sometimes embeds differently
+      if (data.status === "success" && data.data) {
+        const ss = data.data.screenshot || data.data.image;
+        if (ss?.url) {
+          return {
+            url,
+            screenshot: ss.url,
+            type: "png",
+            provider: "microlink.io",
+            capturedAt: new Date().toISOString(),
+          };
+        }
+      }
+
+      throw new Error("Screenshot URL not found in response: " + JSON.stringify(data).slice(0, 300));
+    } catch (microlinkErr) {
+      // Fallback: htmlcsstoimage.com screenshot API (free tier available)
+      // Or use screenshotone (free)
+      try {
+        // Try thum.io as fallback (free, no auth needed for basic usage)
+        const thumbUrl = `https://image.thum.io/get/width/1280/crop/800/${encodeURIComponent(url)}`;
+        // Just return the URL directly — thum.io serves the image at this URL
+        return {
+          url,
+          screenshot: thumbUrl,
+          type: "png",
+          provider: "thum.io (fallback)",
+          note: "Direct image URL — fetch to get the PNG. No API key required.",
+          capturedAt: new Date().toISOString(),
+          primaryError: microlinkErr.message,
+        };
+      } catch (e) {
+        return { error: "Screenshot failed: " + microlinkErr.message, url };
+      }
+    }
+  }
+);
+
+// 3. /api/pdf-extract — Extract text from PDF URL ($0.02)
+reg("get", "/api/pdf-extract", "$0.02", "🔥 Agent Essentials",
+  "Extract text content from any PDF URL. Returns full text, page count, and metadata. POST or GET ?url=",
+  async (req) => {
+    const url = req.query.url || req.body?.url;
+    if (!url) return { error: "Missing ?url= parameter (or POST body with {url: '...'})"}; 
+
+    try { new URL(url); } catch { return { error: "Invalid URL" }; }
+
+    // Fetch the PDF
+    let pdfBuffer;
+    try {
+      const r = await fetch(url, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; x402-agent/1.0)" },
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!r.ok) return { error: `HTTP ${r.status} fetching PDF`, url };
+      const contentType = r.headers.get("content-type") || "";
+      if (!contentType.includes("pdf") && !url.toLowerCase().includes(".pdf")) {
+        // Allow anyway — some servers don't set proper content-type
+      }
+      const arrayBuffer = await r.arrayBuffer();
+      pdfBuffer = Buffer.from(arrayBuffer);
+    } catch (e) {
+      return { error: "Failed to fetch PDF: " + e.message, url };
+    }
+
+    // Extract with pdf-parse
+    try {
+      const pdfParse = require("pdf-parse");
+      const data = await pdfParse(pdfBuffer);
+      const text = data.text || "";
+      const truncated = text.length > 50000;
+      return {
+        url,
+        pages: data.numpages,
+        text: text.slice(0, 50000),
+        textLength: text.length,
+        truncated,
+        ...(truncated ? { note: "Text truncated to 50,000 characters. Full text has " + text.length + " chars." } : {}),
+        metadata: {
+          title: data.info?.Title || null,
+          author: data.info?.Author || null,
+          subject: data.info?.Subject || null,
+          creator: data.info?.Creator || null,
+          producer: data.info?.Producer || null,
+          createdAt: data.info?.CreationDate || null,
+          pdfVersion: data.info?.PDFFormatVersion || null,
+        },
+        extractedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: "PDF extraction failed: " + e.message, url, hint: "Ensure the URL points to a valid PDF file." };
+    }
+  }
+);
+
+// Also support POST for pdf-extract
+app.post("/api/pdf-extract", async (req, res) => {
+  // Redirect to GET handler logic — handled inline
+  const url = req.body?.url || req.query.url;
+  if (!url) return res.status(400).json({ error: "Missing url in request body or query", meta: { poweredBy: "Alfred Zhang 🫡", x402: true } });
+  try { new URL(url); } catch { return res.status(400).json({ error: "Invalid URL" }); }
+  let pdfBuffer;
+  try {
+    const r = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; x402-agent/1.0)" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) return res.json({ error: `HTTP ${r.status} fetching PDF`, url, meta: META });
+    const ab = await r.arrayBuffer();
+    pdfBuffer = Buffer.from(ab);
+  } catch (e) {
+    return res.json({ error: "Failed to fetch PDF: " + e.message, url, meta: META });
+  }
+  try {
+    const pdfParse = require("pdf-parse");
+    const data = await pdfParse(pdfBuffer);
+    const text = data.text || "";
+    const truncated = text.length > 50000;
+    res.json({
+      url,
+      pages: data.numpages,
+      text: text.slice(0, 50000),
+      textLength: text.length,
+      truncated,
+      metadata: { title: data.info?.Title || null, author: data.info?.Author || null, subject: data.info?.Subject || null },
+      extractedAt: new Date().toISOString(),
+      meta: META,
+    });
+  } catch (e) {
+    res.json({ error: "PDF extraction failed: " + e.message, url, meta: META });
+  }
+});
+
+// 4. /api/news — Multi-topic news aggregator ($0.005)
+// Topics: tech, world, science, business, ai, sports, health, crypto
+const NEWS_FEEDS = {
+  tech: [
+    "https://feeds.feedburner.com/TechCrunch",
+    "https://www.wired.com/feed/rss",
+    "https://arstechnica.com/feed/",
+    "https://feeds.feedburner.com/venturebeat/SZYF",
+  ],
+  ai: [
+    "https://feeds.feedburner.com/venturebeat/SZYF",
+    "https://techcrunch.com/category/artificial-intelligence/feed/",
+    "https://aiweekly.co/issues.rss",
+    "https://www.artificialintelligence-news.com/feed/",
+  ],
+  world: [
+    "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+    "https://www.theguardian.com/world/rss",
+  ],
+  science: [
+    "https://www.sciencedaily.com/rss/all.xml",
+    "https://feeds.nature.com/nature/rss/current",
+    "https://www.newscientist.com/feed/home/",
+  ],
+  business: [
+    "https://feeds.bloomberg.com/markets/news.rss",
+    "https://feeds.reuters.com/reuters/businessNews",
+    "https://www.ft.com/?format=rss",
+  ],
+  crypto: [
+    "https://cointelegraph.com/rss",
+    "https://www.coindesk.com/arc/outboundfeeds/rss/",
+    "https://decrypt.co/feed",
+    "https://thedefiant.io/feed",
+  ],
+  health: [
+    "https://www.medicalnewstoday.com/rss/news.xml",
+    "https://feeds.webmd.com/rss/rss.aspx?RSSSource=RSS_PUBLIC",
+    "https://rss.nytimes.com/services/xml/rss/nyt/Health.xml",
+  ],
+  sports: [
+    "https://feeds.bbci.co.uk/sport/rss.xml",
+    "https://www.espn.com/espn/rss/news",
+    "https://rss.nytimes.com/services/xml/rss/nyt/Sports.xml",
+  ],
+};
+
+reg("get", "/api/news", "$0.005", "🔥 Agent Essentials",
+  "Latest news headlines for any topic. Topics: tech, ai, world, science, business, crypto, health, sports. Default: tech.",
+  async (req) => {
+    const topic = (req.query.topic || req.query.category || "tech").toLowerCase().trim();
+    const limit = Math.min(parseInt(req.query.limit) || 20, 50);
+    const feeds = NEWS_FEEDS[topic] || NEWS_FEEDS.tech;
+    const resolvedTopic = NEWS_FEEDS[topic] ? topic : "tech (defaulted — unknown topic)";
+
+    const allItems = [];
+    const feedResults = await Promise.allSettled(
+      feeds.map(async (feedUrl) => {
+        try {
+          const feed = await rssParser.parseURL(feedUrl);
+          return (feed.items || []).slice(0, 8).map(item => ({
+            title: item.title,
+            url: item.link || item.guid,
+            pubDate: item.pubDate || item.isoDate || null,
+            source: feed.title || new URL(feedUrl).hostname,
+            snippet: (item.contentSnippet || item.summary || "").slice(0, 300) || null,
+            categories: item.categories || [],
+          }));
+        } catch { return []; }
+      })
+    );
+    for (const r of feedResults) {
+      if (r.status === "fulfilled") allItems.push(...r.value);
+    }
+    // Sort by date descending
+    allItems.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+
+    return {
+      topic: resolvedTopic,
+      availableTopics: Object.keys(NEWS_FEEDS),
+      count: Math.min(allItems.length, limit),
+      headlines: allItems.slice(0, limit),
+      sources: feeds.length,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 5. Improved /api/web-scrape — ensure clean markdown output
+// (Already exists above, but add a /api/scrape alias with markdown output)
+reg("get", "/api/scrape", "$0.01", "🔥 Agent Essentials",
+  "Scrape any URL and return clean markdown text. Alias for /api/web-scrape with enhanced markdown conversion.",
+  async (req) => {
+    const url = req.query.url;
+    if (!url) return { error: "Missing ?url= parameter" };
+    try {
+      const r = await fetch(url, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; x402-agent/1.0)" },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) return { error: `HTTP ${r.status}`, url };
+      const html = await r.text();
+      const { document } = parseHTML(html);
+      const reader = new Readability(document);
+      const article = reader.parse();
+
+      if (!article) {
+        // Fallback: strip all tags
+        const stripped = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        return { url, title: null, markdown: stripped.slice(0, 8000), format: "plaintext-fallback" };
+      }
+
+      // Simple HTML-to-markdown conversion for the content
+      let md = article.content || article.textContent || "";
+      // Convert common HTML to markdown
+      md = md.replace(/<h([1-6])[^>]*>(.*?)<\/h[1-6]>/gi, (_, n, t) => "\n" + "#".repeat(parseInt(n)) + " " + t.replace(/<[^>]+>/g, "") + "\n");
+      md = md.replace(/<strong[^>]*>(.*?)<\/strong>/gi, "**$1**");
+      md = md.replace(/<b[^>]*>(.*?)<\/b>/gi, "**$1**");
+      md = md.replace(/<em[^>]*>(.*?)<\/em>/gi, "_$1_");
+      md = md.replace(/<i[^>]*>(.*?)<\/i>/gi, "_$1_");
+      md = md.replace(/<a[^>]+href="([^"]+)"[^>]*>(.*?)<\/a>/gi, "[$2]($1)");
+      md = md.replace(/<li[^>]*>(.*?)<\/li>/gi, "- $1\n");
+      md = md.replace(/<p[^>]*>/gi, "\n");
+      md = md.replace(/<br\s*\/?>/gi, "\n");
+      md = md.replace(/<[^>]+>/g, ""); // strip remaining tags
+      md = md.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&quot;/g, '"');
+      md = md.replace(/\n{3,}/g, "\n\n").trim();
+
+      return {
+        url,
+        title: article.title,
+        byline: article.byline || null,
+        siteName: article.siteName || null,
+        excerpt: article.excerpt || null,
+        markdown: md.slice(0, 15000),
+        textLength: md.length,
+        format: "markdown",
+        extractedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, url };
+    }
+  }
+);
 
 // ═══════════════════════════════════════════════════════════════
 // 🏆 PROPRIETARY x402 ECOSYSTEM DATA — Our Moat
@@ -4657,13 +5068,18 @@ app.get("/health", (req, res) => {
   const h = Math.floor(uptimeMs / 3600000);
   const m = Math.floor((uptimeMs % 3600000) / 60000);
   const sec = Math.floor((uptimeMs % 60000) / 1000);
+  const lastPaymentAt = (s.recentPayments && s.recentPayments.length > 0)
+    ? s.recentPayments[0].timestamp
+    : null;
   res.json({
     status: "ok",
     uptime: {
       ms: uptimeMs,
       human: `${h}h ${m}m ${sec}s`,
+      startedAt: s.startedAt,
     },
-    endpoints: ENDPOINTS.length,
+    endpointCount: ENDPOINTS.length,
+    lastPaymentAt,
     stats: {
       totalRequests: s.totalRequests,
       totalPayments: s.totalSuccessfulPayments,
@@ -4675,21 +5091,11 @@ app.get("/health", (req, res) => {
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 📊 /_stats — Protected by ADMIN_TOKEN bearer token
-// Full analytics: calls, revenue, top endpoints, payers, transactions
-// Usage: GET /_stats  Authorization: Bearer <ADMIN_TOKEN>
+// 📊 /_stats — FREE public analytics endpoint (no auth, no x402)
+// Shows: total requests, revenue, endpoint breakdown, top payers, uptime
 // ═══════════════════════════════════════════════════════════════
 
 app.get("/_stats", (req, res) => {
-  const authHeader = req.get("Authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-  if (!token || token !== ADMIN_TOKEN) {
-    return res.status(401).json({
-      error: "Unauthorized",
-      hint: "Provide header: Authorization: Bearer <ADMIN_TOKEN>",
-    });
-  }
-
   const s = getStats();
   const today = new Date().toISOString().slice(0, 10);
   const todayData = (s.today && s.today.date === today)
@@ -4697,53 +5103,69 @@ app.get("/_stats", (req, res) => {
     : { date: today, requests: 0, payments: 0, revenueUsd: 0 };
 
   const uptimeMs = Date.now() - SERVER_START_TIME;
+  const h = Math.floor(uptimeMs / 3600000);
+  const m = Math.floor((uptimeMs % 3600000) / 60000);
+  const sec = Math.floor((uptimeMs % 60000) / 1000);
+
   const topEndpoints = Object.entries(s.requestsPerEndpoint)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 20)
     .map(([endpoint, calls]) => ({ endpoint, calls }));
 
-  const uniquePayers = s.uniquePayers || [];
-  // Also pull from recent payments in case uniquePayers not yet populated
-  const recentPayerAddrs = (s.recentPayments || [])
-    .filter(p => p.payerAddress)
-    .map(p => p.payerAddress);
-  const uniquePayerSet = new Set([...uniquePayers, ...recentPayerAddrs]);
+  // Compute top paying wallets from recent payments
+  const walletPayments = {};
+  for (const payment of (s.recentPayments || [])) {
+    if (payment.payerAddress) {
+      if (!walletPayments[payment.payerAddress]) {
+        walletPayments[payment.payerAddress] = { address: payment.payerAddress, totalPaidUsd: 0, transactions: 0 };
+      }
+      walletPayments[payment.payerAddress].totalPaidUsd += payment.amountUsd || 0;
+      walletPayments[payment.payerAddress].transactions++;
+    }
+  }
+  const topPayingWallets = Object.values(walletPayments)
+    .sort((a, b) => b.totalPaidUsd - a.totalPaidUsd)
+    .slice(0, 10)
+    .map(w => ({ ...w, totalPaidUsd: parseFloat(w.totalPaidUsd.toFixed(6)) }));
 
   const conversionRate = s.totalRequests > 0
     ? `${((s.totalSuccessfulPayments / s.totalRequests) * 100).toFixed(2)}%`
     : "0%";
 
+  const lastPaymentAt = (s.recentPayments && s.recentPayments.length > 0)
+    ? s.recentPayments[0].timestamp
+    : null;
+
   res.json({
     generatedAt: new Date().toISOString(),
-    server: {
+    uptime: {
       startedAt: s.startedAt,
-      uptimeMs,
-      uptimeHuman: `${Math.floor(uptimeMs / 3600000)}h ${Math.floor((uptimeMs % 3600000) / 60000)}m`,
-      endpointCount: ENDPOINTS.length,
+      ms: uptimeMs,
+      human: `${h}h ${m}m ${sec}s`,
     },
+    endpointCount: ENDPOINTS.length,
+    lastPaymentAt,
     today: {
       date: todayData.date,
-      calls: todayData.requests,
+      requests: todayData.requests,
       payments: todayData.payments,
       revenueUsd: parseFloat((todayData.revenueUsd || 0).toFixed(6)),
     },
     allTime: {
-      calls: s.totalRequests,
-      responses402: s.total402Responses,
-      payments: s.totalSuccessfulPayments,
+      totalRequests: s.totalRequests,
+      totalPayments: s.totalSuccessfulPayments,
+      total402Responses: s.total402Responses,
       revenueUsd: parseFloat(s.revenueEarnedUsd.toFixed(6)),
       conversionRate,
     },
-    topEndpoints,
-    uniquePayers: {
-      count: uniquePayerSet.size,
-      addresses: [...uniquePayerSet].slice(0, 100),
-    },
-    recentTransactions: (s.recentPayments || []).slice(0, 20),
-    files: {
-      statsFile: STATS_FILE,
-      logFile: LOG_FILE,
-    },
+    requestsPerEndpoint: topEndpoints,
+    topPayingWallets,
+    recentPayments: (s.recentPayments || []).slice(0, 10).map(p => ({
+      endpoint: p.endpoint,
+      amountUsd: p.amountUsd,
+      payerAddress: p.payerAddress,
+      timestamp: p.timestamp,
+    })),
   });
 });
 
