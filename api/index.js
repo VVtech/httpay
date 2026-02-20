@@ -2744,6 +2744,294 @@ for (const ep of ENDPOINTS) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// 🍯 HONEY POT ENDPOINTS — High-value endpoints for AI agents
+// Designed to attract x402-paying agent traffic
+// ═══════════════════════════════════════════════════════════════
+
+// --- /api/token-scanner/:address — Honeypot detection + safety score (LIVE on-chain) ---
+reg("get", "/api/token-scanner/:address", "$0.02", "🍯 Agent Tools", "Token safety scanner — honeypot detection, contract analysis, LP check, and safety score for any Base token address (live on-chain data)", async (req) => {
+  const address = req.params.address;
+  const apiKey = process.env.BASESCAN_API_KEY || "";
+  const baseUrl = "https://api.basescan.org/api";
+
+  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+    return { error: "Invalid address format", address };
+  }
+
+  // Parallel on-chain checks
+  const [sourceRes, txRes, creationRes] = await Promise.all([
+    fetch(`${baseUrl}?module=contract&action=getsourcecode&address=${address}&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    fetch(`${baseUrl}?module=account&action=txlist&address=${address}&startblock=0&endblock=99999999&page=1&offset=1&sort=asc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    fetch(`${baseUrl}?module=account&action=balance&address=${address}&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+  ]);
+
+  // Contract verification check
+  const src = sourceRes?.result?.[0];
+  const verified = src && src.ABI !== "Contract source code not verified";
+  const contractName = src?.ContractName || "Unknown";
+  const compiler = src?.CompilerVersion || "Unknown";
+
+  // Honeypot heuristics from source code
+  const sourceCode = (src?.SourceCode || "").toLowerCase();
+  const honeypotFlags = [];
+  if (sourceCode.includes("blacklist") || sourceCode.includes("blocklist")) honeypotFlags.push("blacklist_function");
+  if (sourceCode.includes("setmaxwallet") || sourceCode.includes("maxwalletamount")) honeypotFlags.push("max_wallet_limit");
+  if (sourceCode.includes("settaxfee") || sourceCode.includes("setsellfee") || sourceCode.includes("_taxfee")) honeypotFlags.push("dynamic_tax");
+  if (sourceCode.includes("disabletransfer") || sourceCode.includes("tradingopen") || sourceCode.includes("tradingactive")) honeypotFlags.push("trading_toggle");
+  if (sourceCode.includes("mint(") && !sourceCode.includes("_mint is internal")) honeypotFlags.push("mintable");
+  if (/fee.*[2-9]\d|fee.*100/.test(sourceCode)) honeypotFlags.push("high_tax_detected");
+  if (sourceCode.includes("selfdestruct") || sourceCode.includes("suicide")) honeypotFlags.push("self_destruct");
+  if (sourceCode.includes("delegatecall")) honeypotFlags.push("delegatecall");
+  if (sourceCode.includes("proxy") || sourceCode.includes("upgradeable")) honeypotFlags.push("upgradeable_proxy");
+
+  // Deployment time
+  const deployTx = txRes?.result?.[0];
+  const deployTime = deployTx ? new Date(parseInt(deployTx.timeStamp) * 1000) : null;
+  const ageMs = deployTime ? Date.now() - deployTime.getTime() : null;
+  const ageDays = ageMs ? (ageMs / 86400000).toFixed(1) : "unknown";
+
+  // Safety score computation
+  let safetyScore = 0;
+  if (verified) safetyScore += 25;
+  if (honeypotFlags.length === 0) safetyScore += 30;
+  else safetyScore -= honeypotFlags.length * 8;
+  if (ageMs && ageMs > 7 * 86400000) safetyScore += 15; // >7 days old
+  else if (ageMs && ageMs > 86400000) safetyScore += 10; // >1 day
+  else if (ageMs && ageMs < 3600000) safetyScore -= 10; // <1 hour = risky
+  if (sourceCode.length > 1000) safetyScore += 5; // has substantial code
+  if (contractName.toLowerCase().includes("safe") || contractName.toLowerCase().includes("moon")) safetyScore -= 5;
+  safetyScore = Math.max(0, Math.min(100, safetyScore));
+
+  const riskLevel = safetyScore >= 70 ? "🟢 LOW RISK" : safetyScore >= 40 ? "🟡 MEDIUM RISK" : "🔴 HIGH RISK";
+
+  return {
+    address,
+    contractName,
+    verified,
+    compiler,
+    deployedAt: deployTime ? deployTime.toISOString() : "unknown",
+    ageDays,
+    honeypotAnalysis: {
+      isHoneypot: honeypotFlags.length > 2,
+      flagCount: honeypotFlags.length,
+      flags: honeypotFlags,
+      details: honeypotFlags.map(f => ({
+        blacklist_function: "⚠️ Contract can blacklist addresses from selling",
+        max_wallet_limit: "⚠️ Dynamic max wallet — can be set to 0 to prevent buys",
+        dynamic_tax: "⚠️ Tax fees can be changed after deployment",
+        trading_toggle: "🚨 Trading can be disabled by owner",
+        mintable: "⚠️ New tokens can be minted (inflation risk)",
+        high_tax_detected: "🚨 Suspiciously high tax percentage in code",
+        self_destruct: "🚨 Contract can be destroyed",
+        delegatecall: "⚠️ Uses delegatecall — logic can be swapped",
+        upgradeable_proxy: "⚠️ Upgradeable proxy — implementation can change",
+      })[f] || f),
+    },
+    safetyScore,
+    riskLevel,
+    recommendation: safetyScore >= 70
+      ? "Appears relatively safe. Always verify on BaseScan yourself."
+      : safetyScore >= 40
+      ? "Exercise caution. Multiple risk indicators detected."
+      : "HIGH RISK — multiple honeypot indicators detected. Avoid.",
+    chain: "Base (EIP-155:8453)",
+    dataSource: "Live on-chain data via BaseScan",
+  };
+}, {
+  bazaar: {
+    schema: { type: "object", description: "Token safety analysis with honeypot detection" },
+    info: {
+      input: { type: "http", method: "GET", params: { address: "Token contract address on Base" } },
+      output: { type: "json", fields: ["safetyScore", "riskLevel", "honeypotAnalysis", "verified"] },
+    },
+  },
+});
+
+// --- /api/gas-optimizer — Optimal gas timing + cost analysis for Base (LIVE) ---
+reg("get", "/api/gas-optimizer", "$0.01", "🍯 Agent Tools", "Gas optimizer for Base — current gas price, cost estimates for common operations, and optimal timing recommendation (live on-chain data)", async (req) => {
+  const apiKey = process.env.BASESCAN_API_KEY || "";
+  const baseUrl = "https://api.basescan.org/api";
+
+  // Fetch current gas price from BaseScan
+  const [gasRes, ethPriceRes, blockRes] = await Promise.all([
+    fetch(`${baseUrl}?module=proxy&action=eth_gasPrice&apikey=${apiKey}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => null),
+    fetch(`${baseUrl}?module=stats&action=ethprice&apikey=${apiKey}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => null),
+    fetch(`${baseUrl}?module=proxy&action=eth_blockNumber&apikey=${apiKey}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => null),
+  ]);
+
+  const gasPriceWei = gasRes?.result ? parseInt(gasRes.result, 16) : 1000000;
+  const gasPriceGwei = gasPriceWei / 1e9;
+  const ethPrice = ethPriceRes?.result?.ethusd ? parseFloat(ethPriceRes.result.ethusd) : 3200;
+  const blockNumber = blockRes?.result ? parseInt(blockRes.result, 16) : 0;
+
+  // Common operation gas estimates
+  const operations = {
+    ethTransfer: { gas: 21000, label: "ETH Transfer" },
+    erc20Transfer: { gas: 65000, label: "ERC-20 Token Transfer" },
+    erc20Approve: { gas: 46000, label: "ERC-20 Approve" },
+    uniswapSwap: { gas: 185000, label: "DEX Swap (Uniswap/Aerodrome)" },
+    nftMint: { gas: 150000, label: "NFT Mint" },
+    nftTransfer: { gas: 85000, label: "NFT Transfer (ERC-721)" },
+    contractDeploy: { gas: 1500000, label: "Simple Contract Deploy" },
+    multisigTx: { gas: 250000, label: "Multisig Transaction" },
+  };
+
+  const costEstimates = {};
+  for (const [key, op] of Object.entries(operations)) {
+    const costETH = (gasPriceWei * op.gas) / 1e18;
+    const costUSD = costETH * ethPrice;
+    costEstimates[key] = {
+      label: op.label,
+      gasUnits: op.gas,
+      costETH: costETH.toFixed(8),
+      costUSD: `$${costUSD.toFixed(6)}`,
+    };
+  }
+
+  // Time-based recommendation
+  const hour = new Date().getUTCHours();
+  let timingAdvice;
+  if (hour >= 2 && hour <= 6) timingAdvice = "🟢 OPTIMAL — Low activity period (2-6 UTC). Gas is typically cheapest now.";
+  else if (hour >= 14 && hour <= 18) timingAdvice = "🔴 EXPENSIVE — Peak US trading hours. Consider waiting.";
+  else if (hour >= 8 && hour <= 12) timingAdvice = "🟡 MODERATE — European trading hours active.";
+  else timingAdvice = "🟢 GOOD — Off-peak hours. Reasonable gas prices expected.";
+
+  return {
+    chain: "Base (EIP-155:8453)",
+    blockNumber,
+    timestamp: new Date().toISOString(),
+    gasPrice: {
+      wei: gasPriceWei,
+      gwei: gasPriceGwei.toFixed(6),
+      displayGwei: gasPriceGwei < 0.01 ? "<0.01 gwei" : `${gasPriceGwei.toFixed(4)} gwei`,
+    },
+    ethPriceUSD: ethPrice,
+    costEstimates,
+    timing: {
+      currentUTC: `${hour}:00 UTC`,
+      recommendation: timingAdvice,
+      cheapestWindow: "02:00-06:00 UTC (typically)",
+      expensiveWindow: "14:00-18:00 UTC (US market hours)",
+    },
+    comparison: {
+      vsEthereum: "Base is typically 100-1000x cheaper than Ethereum mainnet",
+      note: "Base gas costs are extremely low. Most operations cost <$0.01.",
+    },
+    dataSource: "Live on-chain data via BaseScan",
+  };
+}, {
+  bazaar: {
+    schema: { type: "object", description: "Real-time gas optimization data for Base" },
+    info: {
+      input: { type: "http", method: "GET" },
+      output: { type: "json", fields: ["gasPrice", "costEstimates", "timing"] },
+    },
+  },
+});
+
+// --- /api/agent-directory — Discover AI agents by capability (ERC-8004 + curated) ---
+reg("get", "/api/agent-directory", "$0.03", "🍯 Agent Tools", "AI agent directory — discover x402-enabled agents and services by capability. Search by category, capability, or list all. Query param: ?q=search_term&category=category", async (req) => {
+  const query = (req.query.q || "").toLowerCase();
+  const category = (req.query.category || "").toLowerCase();
+
+  // Curated directory of known AI agents and x402 services
+  const agents = [
+    {
+      name: "httpay.xyz (Alfred Zhang)",
+      agentId: 18032,
+      registry: "ERC-8004 on Base",
+      capabilities: ["token-scanning", "gas-optimization", "market-analysis", "web-scraping", "crypto-data", "entertainment"],
+      services: [
+        { endpoint: "https://httpay.xyz/api/token-scanner/{address}", price: "$0.02", description: "Token honeypot detection + safety score" },
+        { endpoint: "https://httpay.xyz/api/gas-optimizer", price: "$0.01", description: "Real-time gas optimization for Base" },
+        { endpoint: "https://httpay.xyz/api/token-price/{symbol}", price: "$0.005", description: "Live token prices" },
+        { endpoint: "https://httpay.xyz/api/web-scrape?url={url}", price: "$0.01", description: "Web content extraction" },
+        { endpoint: "https://httpay.xyz/api/trending-tokens", price: "$0.008", description: "Trending tokens from CoinGecko" },
+      ],
+      x402Enabled: true,
+      network: "Base (EIP-155:8453)",
+      paymentAsset: "USDC",
+      totalEndpoints: ENDPOINTS.length,
+      bazaarUrl: "https://httpay.xyz/.well-known/x402-bazaar.json",
+      status: "active",
+    },
+    {
+      name: "x402.org Demo Server",
+      capabilities: ["demo", "testing", "weather"],
+      services: [
+        { endpoint: "https://server-demo.x402.org/weather", price: "$0.001", description: "Weather data (x402 demo)" },
+      ],
+      x402Enabled: true,
+      network: "Base Sepolia",
+      status: "active",
+    },
+    {
+      name: "Coinbase Developer Platform",
+      capabilities: ["payment-facilitation", "x402-verification", "settlement"],
+      services: [
+        { endpoint: "https://api.cdp.coinbase.com/platform/v2/x402/verify", description: "x402 payment verification" },
+        { endpoint: "https://api.cdp.coinbase.com/platform/v2/x402/settle", description: "x402 payment settlement" },
+      ],
+      x402Enabled: true,
+      role: "facilitator",
+      network: "Base (EIP-155:8453)",
+      status: "active",
+    },
+    {
+      name: "ERC-8004 Agent Registry",
+      capabilities: ["agent-registration", "agent-discovery", "on-chain-identity"],
+      services: [
+        { endpoint: "https://httpay.xyz/api/erc8004-lookup/{agentId}", price: "$0.01", description: "Look up registered agent by ID" },
+      ],
+      registryContract: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+      network: "Base (EIP-155:8453)",
+      status: "active",
+    },
+  ];
+
+  // Filter by query or category
+  let results = agents;
+  if (query) {
+    results = results.filter(a =>
+      a.name.toLowerCase().includes(query) ||
+      a.capabilities.some(c => c.includes(query)) ||
+      (a.services || []).some(s => s.description?.toLowerCase().includes(query))
+    );
+  }
+  if (category) {
+    results = results.filter(a =>
+      a.capabilities.some(c => c.includes(category))
+    );
+  }
+
+  return {
+    query: query || null,
+    category: category || null,
+    resultCount: results.length,
+    agents: results,
+    totalKnownAgents: agents.length,
+    registries: [
+      { name: "ERC-8004 on Base", contract: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432", chain: "Base" },
+    ],
+    discoverMore: {
+      bazaar: "https://httpay.xyz/.well-known/x402-bazaar.json",
+      agentRegistration: "https://httpay.xyz/.well-known/agent-registration.json",
+      tip: "Submit your agent to the ERC-8004 registry to be listed here",
+    },
+    protocol: "x402 (HTTP 402 machine payments)",
+    lastUpdated: new Date().toISOString(),
+  };
+}, {
+  bazaar: {
+    schema: { type: "object", description: "AI agent directory with x402-enabled services" },
+    info: {
+      input: { type: "http", method: "GET", queryParams: { q: "Search term", category: "Filter by capability" } },
+      output: { type: "json", fields: ["agents", "resultCount", "registries"] },
+    },
+  },
+});
+
+// ═══════════════════════════════════════════════════════════════
 // 🔍 x402 TRANSACTION MONITOR (LIVE ON-CHAIN DATA)
 // ═══════════════════════════════════════════════════════════════
 

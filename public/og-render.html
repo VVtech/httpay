@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  width: 1200px;
+  height: 630px;
+  background: #0a0a0a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  overflow: hidden;
+  position: relative;
+}
+/* Grid pattern */
+body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+/* Subtle glow */
+.glow {
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  background: radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.content {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+}
+.title {
+  font-size: 96px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -2px;
+  margin-bottom: 24px;
+}
+.subtitle {
+  font-size: 28px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.5);
+  letter-spacing: 2px;
+}
+.accent {
+  display: inline-block;
+  width: 60px;
+  height: 3px;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  border-radius: 2px;
+  margin-bottom: 32px;
+}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="content">
+  <div class="title">httpay.xyz</div>
+  <div class="accent"></div>
+  <div class="subtitle">Pay-Per-Call APIs &nbsp;•&nbsp; x402 &nbsp;•&nbsp; USDC on Base</div>
+</div>
+</body>
+</html>

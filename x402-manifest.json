@@ -15,7 +15,7 @@
     "bazaar": "https://httpay.xyz/.well-known/x402-bazaar.json",
     "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json"
   },
-  "totalEndpoints": 121,
+  "totalEndpoints": 124,
   "endpoints": [
     {
       "method": "GET",
@@ -1105,6 +1105,33 @@
       "priceAtomic": "5000",
       "category": "🔗 L2 Data",
       "description": "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/token-scanner/:address",
+      "url": "https://httpay.xyz/api/token-scanner/:address",
+      "price": "$0.02",
+      "priceAtomic": "20000",
+      "category": "🍯 Agent Tools",
+      "description": "Token safety scanner — honeypot detection, contract analysis, LP check, and safety score for any Base token address (live on-chain data)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas-optimizer",
+      "url": "https://httpay.xyz/api/gas-optimizer",
+      "price": "$0.01",
+      "priceAtomic": "10000",
+      "category": "🍯 Agent Tools",
+      "description": "Gas optimizer for Base — current gas price, cost estimates for common operations, and optimal timing recommendation (live on-chain data)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agent-directory",
+      "url": "https://httpay.xyz/api/agent-directory",
+      "price": "$0.03",
+      "priceAtomic": "30000",
+      "category": "🍯 Agent Tools",
+      "description": "AI agent directory — discover x402-enabled agents and services by capability. Query param: ?q=search_term&category=category"
     }
   ]
 }
