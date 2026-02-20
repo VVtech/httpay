@@ -279,9 +279,32 @@ const day = () => new Date().toISOString().slice(0, 10);
 const ENDPOINTS = [];
 const HANDLERS = {};
 const FREE_ROUTES = new Set(["/api/cheapest-chain/:operation", "/api/gas/:chain"]);
+
+// Helper: auto-generate Bazaar discovery extension for every endpoint
+function autoBazaarDiscovery(method, path, description) {
+  // Extract path params as input schema
+  const paramMatches = path.match(/:(\w+)/g);
+  const input = {};
+  const inputSchema = { properties: {} };
+  if (paramMatches) {
+    for (const p of paramMatches) {
+      const name = p.slice(1);
+      input[name] = `{${name}}`;
+      inputSchema.properties[name] = { type: "string", description: name };
+    }
+  }
+  return declareDiscoveryExtension({
+    method: method.toUpperCase(),
+    ...(paramMatches ? { input, inputSchema } : {}),
+    output: { example: { description } },
+  });
+}
+
 function reg(method, path, price, category, description, handler, discovery) {
   const free = FREE_ROUTES.has(path);
-  ENDPOINTS.push({ method, path, price: free ? "FREE" : price, category, description, free, discovery: discovery || null });
+  // Auto-generate Bazaar discovery if not explicitly provided
+  const bazaarDiscovery = discovery || autoBazaarDiscovery(method, path, description);
+  ENDPOINTS.push({ method, path, price: free ? "FREE" : price, category, description, free, discovery: bazaarDiscovery });
   HANDLERS[`${method}:${path}`] = async (req, res) => {
     try {
       const result = await handler(req);
@@ -3153,13 +3176,26 @@ app.get('/', (req, res) => {
 const USDC_DECIMALS = 6;
 const USDC_ADDRESS = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 
-function createPaymentMiddleware(payTo, price, network, description, facilitatorObj) {
+function createPaymentMiddleware(payTo, price, network, description, facilitatorObj, bazaarDiscovery) {
   // Convert price string like "$0.001" to atomic USDC amount
   const priceNum = parseFloat(price.replace("$", ""));
   const maxAmountRequired = String(Math.round(priceNum * (10 ** USDC_DECIMALS)));
 
   return async function x402Middleware(req, res, next) {
     const resourceUrl = `${req.protocol}://${req.headers.host}${req.path}`;
+
+    // Enrich Bazaar discovery extension with live HTTP context
+    let extensions;
+    if (bazaarDiscovery?.bazaar) {
+      try {
+        const enriched = bazaarResourceServerExtension.enrichDeclaration(
+          bazaarDiscovery.bazaar,
+          { method: req.method, url: resourceUrl }
+        );
+        extensions = { bazaar: enriched };
+      } catch (_) { /* non-critical */ }
+    }
+
     const paymentRequirements = [{
       scheme: "exact",
       network: network,
@@ -3174,7 +3210,8 @@ function createPaymentMiddleware(payTo, price, network, description, facilitator
         name: "USD Coin",
         version: "2",
         chainId: 8453
-      }
+      },
+      ...(extensions ? { extensions } : {})
     }];
 
     const payment = req.header("X-PAYMENT");
@@ -3277,7 +3314,7 @@ for (const ep of ENDPOINTS) {
   if (ep.free) {
     app[ep.method](ep.path, HANDLERS[`${ep.method}:${ep.path}`]);
   } else {
-    const paymentMw = createPaymentMiddleware(PAY_TO, ep.price, "base", ep.description, facilitator);
+    const paymentMw = createPaymentMiddleware(PAY_TO, ep.price, "base", ep.description, facilitator, ep.discovery);
     app[ep.method](ep.path, paymentMw, HANDLERS[`${ep.method}:${ep.path}`]);
   }
 }
