@@ -5410,8 +5410,8 @@ app.get("/.well-known/ai-plugin.json", (req, res) => {
     schema_version: "v1",
     name_for_human: "httpay.xyz",
     name_for_model: "httpay",
-    description_for_human: "143 pay-per-call APIs on Base. Crypto, DeFi, web tools. Pay with USDC via x402.",
-    description_for_model: "Access 143 API endpoints for crypto prices, DeFi analytics, web scraping, screenshots, and more. All endpoints accept x402 micropayments in USDC on Base. Price range $0.001-$0.05 per call.",
+    description_for_human: "149 pay-per-call APIs on Base. Crypto, DeFi, web tools. Pay with USDC via x402.",
+    description_for_model: "Access 149 API endpoints for crypto prices, DeFi analytics, web scraping, screenshots, image OCR, and more. All endpoints accept x402 micropayments in USDC on Base. Price range $0.001-$0.05 per call.",
     auth: { type: "none" },
     api: { type: "openapi", url: "https://httpay.xyz/openapi.json" }
   });
@@ -6033,6 +6033,97 @@ reg("get", "/api/whois/:domain", "$0.003", "🔥 Agent Essentials",
       };
     } catch (e) {
       return { error: "WHOIS lookup failed: " + e.message, domain, hint: "Some domains or TLDs may restrict WHOIS access." };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🔍 WAVE 4 — Image OCR
+// ═══════════════════════════════════════════════════════════════
+
+// GET /api/image-ocr — Extract text from an image via OCR.space API
+reg("get", "/api/image-ocr", "$0.01", "🔥 Agent Essentials",
+  "Extract text from any image URL using OCR. Returns extracted text, confidence, and detected language. Powered by OCR.space. Supports JPEG, PNG, PDF, GIF, TIFF, BMP.",
+  async (req) => {
+    const url = req.query.url;
+    if (!url) {
+      return { error: "Missing required query parameter: ?url=<image URL>" };
+    }
+
+    // Validate URL
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        return { error: "Invalid URL: must start with http:// or https://" };
+      }
+    } catch {
+      return { error: "Invalid URL format. Provide a full URL e.g. ?url=https://example.com/image.png" };
+    }
+
+    const OCR_API_KEY = process.env.OCR_SPACE_API_KEY || "K85478065288957";
+    const ocrEndpoint = `https://api.ocr.space/parse/imageurl?apikey=${OCR_API_KEY}&url=${encodeURIComponent(url)}&detectOrientation=true&scale=true&isTable=false&OCREngine=2`;
+
+    try {
+      const response = await fetch(ocrEndpoint, {
+        method: "GET",
+        headers: { "User-Agent": "httpay.xyz/1.0" },
+        signal: AbortSignal.timeout(25000),
+      });
+
+      if (!response.ok) {
+        return { error: `OCR.space API error: HTTP ${response.status}`, imageUrl: url };
+      }
+
+      const data = await response.json();
+
+      // OCR.space error codes
+      if (data.IsErroredOnProcessing) {
+        const errMsg = (data.ParsedResults && data.ParsedResults[0]?.ErrorMessage) || data.ErrorMessage || "Unknown OCR error";
+        return { error: `OCR processing failed: ${errMsg}`, imageUrl: url };
+      }
+
+      if (!data.ParsedResults || data.ParsedResults.length === 0) {
+        return { error: "No text found in image", imageUrl: url, rawResponse: data };
+      }
+
+      const result = data.ParsedResults[0];
+      const extractedText = (result.ParsedText || "").trim();
+      const exitCode = result.FileParseExitCode;
+      // Exit codes: 1=parsed OK, -1=unknown file, -2=invalid API key, -3=unknown language, -4=file too large, -10=parse error
+      const parseSuccess = exitCode === 1;
+
+      // Confidence comes from TextOverlay if available
+      let confidence = null;
+      if (result.TextOverlay && result.TextOverlay.Lines && result.TextOverlay.Lines.length > 0) {
+        const wordConfidences = [];
+        for (const line of result.TextOverlay.Lines) {
+          for (const word of (line.Words || [])) {
+            if (word.WordConf != null) wordConfidences.push(parseFloat(word.WordConf));
+          }
+        }
+        if (wordConfidences.length > 0) {
+          confidence = parseFloat((wordConfidences.reduce((a, b) => a + b, 0) / wordConfidences.length).toFixed(2));
+        }
+      }
+
+      return {
+        imageUrl: url,
+        extractedText,
+        charCount: extractedText.length,
+        wordCount: extractedText.trim() ? extractedText.trim().split(/\s+/).length : 0,
+        language: data.ParsedResults[0]?.Language || "eng",
+        confidence,
+        parseSuccess,
+        ocrEngine: "OCR.space (Engine 2)",
+        processingTimeMs: data.ProcessingTimeInMilliseconds ? parseInt(data.ProcessingTimeInMilliseconds) : null,
+        extractedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      if (e.name === "TimeoutError" || e.name === "AbortError") {
+        return { error: "OCR request timed out (25s). Try a smaller or simpler image.", imageUrl: url };
+      }
+      return { error: "OCR failed: " + e.message, imageUrl: url };
     }
   }
 );

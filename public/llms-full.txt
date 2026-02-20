@@ -1,6 +1,6 @@
 # httpay.xyz — Complete API Reference
 
-> httpay.xyz is a pay-per-call API marketplace with 143+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
+> httpay.xyz is a pay-per-call API marketplace with 149+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
 
 ## Service Details
 
@@ -218,11 +218,12 @@ These endpoints provide exclusive data about the x402 ecosystem, curated only by
 - [GET /api/trending-tokens-base](https://httpay.xyz/api/trending-tokens-base?timeframe=h24): Top trending tokens on Base by volume/liquidity via GeckoTerminal — **$0.010**
 - [GET /api/protocol-tvl/:protocol](https://httpay.xyz/api/protocol-tvl/:protocol): TVL, yield, and risk metrics via DeFiLlama (Aave, Morpho, Aerodrome, 2000+ protocols) — **$0.010**
 
-## Agent Essentials (3 endpoints, $0.005)
+## Agent Essentials (4 endpoints, $0.005–$0.010)
 
 - [GET /api/email-validate](https://httpay.xyz/api/email-validate?email=test@example.com): Email validation: format check, MX record lookup, disposable domain detection — **$0.005**
 - [GET /api/ip-lookup/:ip](https://httpay.xyz/api/ip-lookup/me): IP geolocation, ISP, country, city, timezone, threat indicators (use "me" for caller's IP) — **$0.005**
 - [GET /api/github-profile/:username](https://httpay.xyz/api/github-profile/torvalds): GitHub public profile: bio, stats, top repos, languages, contribution activity — **$0.005**
+- [GET /api/image-ocr](https://httpay.xyz/api/image-ocr?url=https://example.com/image.png): Extract text from any image URL using OCR. Returns extracted text, confidence, and detected language — **$0.010**
 
 ## Free / System Endpoints
 

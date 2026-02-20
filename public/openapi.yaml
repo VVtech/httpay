@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: httpay.xyz API
   description: |
-    httpay.xyz is a pay-per-call API marketplace with 143+ endpoints.
+    httpay.xyz is a pay-per-call API marketplace with 149+ endpoints.
     Built on the x402 HTTP payment protocol — pay with USDC on Base, no signup or API keys required.
     
     ## Payment

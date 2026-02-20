@@ -1,6 +1,6 @@
 # httpay.xyz
 
-> httpay.xyz is a pay-per-call API marketplace with 143+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
+> httpay.xyz is a pay-per-call API marketplace with 149+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
 
 ## Overview
 
@@ -11,7 +11,7 @@ httpay.xyz provides micro-APIs for crypto data, analysis, tools, and entertainme
 - Settlement asset: USDC (Base, chain ID 8453)
 - Pay-to address: `0x5f5d6FcB315871c26F720dc6fEf17052dD984359`
 - Price range: $0.001–$0.05 per call
-- Total endpoints: 143+
+- Total endpoints: 149+
 - ERC-8004 registered agent: #18032
 - MCP server: `npx @alfredz0x/httpay-mcp`
 
@@ -74,7 +74,7 @@ GET https://httpay.xyz/api/fortune
 
 ## Links
 
-- [Full endpoint catalog](https://httpay.xyz/llms-full.txt): All 143 endpoints with prices and descriptions
+- [Full endpoint catalog](https://httpay.xyz/llms-full.txt): All 149 endpoints with prices and descriptions
 - [OpenAPI spec](https://httpay.xyz/openapi.yaml): Machine-readable API spec
 - [x402 manifest](https://httpay.xyz/x402-manifest.json): x402 protocol manifest
 - [Bazaar discovery](https://httpay.xyz/.well-known/x402-bazaar.json): Bazaar listing
