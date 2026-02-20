@@ -441,7 +441,7 @@ const day = () => new Date().toISOString().slice(0, 10);
 
 const ENDPOINTS = [];
 const HANDLERS = {};
-const FREE_ROUTES = new Set(["/api/cheapest-chain/:operation", "/api/gas/:chain"]);
+const FREE_ROUTES = new Set(["/api/cheapest-chain/:operation", "/api/gas/:chain", "/api/perps-funding-pulse"]);
 
 // Helper: auto-generate Bazaar discovery extension for every endpoint
 function autoBazaarDiscovery(method, path, description) {
@@ -2370,6 +2370,197 @@ reg("get", "/api/defi-yields", "$0.01", "Analysis", "Top DeFi yields across prot
     return { error: e.message };
   }
 });
+
+// ═══════════════════════════════════════════════════════════════
+// 🌊 YIELD POOL WATCHER — Daydreams Bounty Agent
+// Monitors DeFi yield pools with risk assessment + IL scoring
+// ═══════════════════════════════════════════════════════════════
+
+// Audited protocols lookup (well-known, battle-tested)
+const AUDITED_PROTOCOLS = new Set([
+  "aave", "aave-v3", "compound", "compound-v3", "curve", "curve-dex",
+  "uniswap", "uniswap-v3", "uniswap-v2", "balancer", "balancer-v2",
+  "aerodrome", "aerodrome-v1", "velodrome", "velodrome-v2",
+  "morpho", "morpho-blue", "spark", "makerdao", "maker",
+  "lido", "rocket-pool", "pendle", "convex-finance",
+  "sushiswap", "sushi", "pancakeswap", "pancakeswap-v3",
+  "moonwell", "baseName", "extra-finance",
+]);
+
+// Risk-scoring logic
+function computeILRisk(pool) {
+  // DeFiLlama sometimes provides ilRisk directly
+  if (pool.ilRisk && pool.ilRisk !== "no") return pool.ilRisk;
+  if (pool.stablecoin) return "Low";
+  const sym = (pool.symbol || "").toUpperCase();
+  // Stablecoin-only pools
+  if (/USD[CT]?|DAI|FRAX|USDB|LUSD|CRVUSD|GUSD|BUSD/.test(sym) && !/ETH|BTC|WBTC|SOL|AVAX/.test(sym)) return "Low";
+  // Correlated assets (same base asset)
+  if (/^(WETH|ETH|STETH|RETH|WSTETH|CBETH|WEETH)[/-]?(WETH|ETH|STETH|RETH|WSTETH|CBETH|WEETH)/.test(sym)) return "Very Low";
+  if (/^(WBTC|BTC|TBTC|CBBTC)[/-]?(WBTC|BTC|TBTC|CBBTC)/.test(sym)) return "Very Low";
+  // One stablecoin + one volatile = medium
+  if (/USD[CT]?|DAI|FRAX|USDB/.test(sym)) return "Medium";
+  // Volatile/volatile = high
+  return "High";
+}
+
+function computeRiskScore(pool) {
+  let score = 50; // base
+  // TVL weight: high TVL = lower risk
+  if (pool.tvlUsd > 10_000_000) score -= 20;
+  else if (pool.tvlUsd > 1_000_000) score -= 10;
+  else if (pool.tvlUsd < 200_000) score += 15;
+  // IL risk
+  const il = computeILRisk(pool);
+  if (il === "Very Low") score -= 15;
+  else if (il === "Low") score -= 10;
+  else if (il === "Medium") score += 5;
+  else if (il === "High") score += 20;
+  // Audit status
+  const proj = (pool.project || "").toLowerCase();
+  if (AUDITED_PROTOCOLS.has(proj)) score -= 15;
+  else score += 10;
+  // APY suspiciously high (>500%) = very high risk
+  if (pool.apy > 500) score += 30;
+  else if (pool.apy > 100) score += 15;
+  else if (pool.apy > 50) score += 5;
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+function riskScoreLabel(score) {
+  if (score <= 25) return "🟢 Low";
+  if (score <= 50) return "🟡 Medium";
+  if (score <= 75) return "🟠 High";
+  return "🔴 Very High";
+}
+
+// Demo data (cached sample — no API call needed)
+const DEMO_POOLS = [
+  { poolId: "demo-1", protocol: "aerodrome", chain: "Base", poolName: "USDC/ETH", symbol: "USDC-WETH", apyTotal: 18.45, apyBase: 8.21, apyReward: 10.24, tvlUsd: 4_200_000, ilRisk: "Medium", auditStatus: "Audited ✅", riskScore: 35, riskLabel: "🟡 Medium", stablecoin: false, underlyingTokens: ["USDC", "WETH"], url: "https://defillama.com/yields" },
+  { poolId: "demo-2", protocol: "moonwell", chain: "Base", poolName: "USDC Lending", symbol: "USDC", apyTotal: 6.92, apyBase: 4.31, apyReward: 2.61, tvlUsd: 28_000_000, ilRisk: "Low", auditStatus: "Audited ✅", riskScore: 18, riskLabel: "🟢 Low", stablecoin: true, underlyingTokens: ["USDC"], url: "https://defillama.com/yields" },
+  { poolId: "demo-3", protocol: "extra-finance", chain: "Base", poolName: "ETH/cbETH", symbol: "WETH-cbETH", apyTotal: 11.20, apyBase: 5.80, apyReward: 5.40, tvlUsd: 980_000, ilRisk: "Very Low", auditStatus: "Audited ✅", riskScore: 22, riskLabel: "🟢 Low", stablecoin: false, underlyingTokens: ["WETH", "cbETH"], url: "https://defillama.com/yields" },
+  { poolId: "demo-4", protocol: "aerodrome", chain: "Base", poolName: "USDC/DAI", symbol: "USDC-DAI", apyTotal: 9.10, apyBase: 3.40, apyReward: 5.70, tvlUsd: 1_500_000, ilRisk: "Low", auditStatus: "Audited ✅", riskScore: 20, riskLabel: "🟢 Low", stablecoin: true, underlyingTokens: ["USDC", "DAI"], url: "https://defillama.com/yields" },
+  { poolId: "demo-5", protocol: "uniswap-v3", chain: "Base", poolName: "WBTC/ETH", symbol: "WBTC-WETH", apyTotal: 22.60, apyBase: 22.60, apyReward: 0, tvlUsd: 750_000, ilRisk: "High", auditStatus: "Audited ✅", riskScore: 55, riskLabel: "🟡 Medium", stablecoin: false, underlyingTokens: ["WBTC", "WETH"], url: "https://defillama.com/yields" },
+];
+
+reg("get", "/api/yield-pool-watcher", "$0.005", "Analysis",
+  "Monitor DeFi yield pools with APY, TVL, IL risk and audit status. Live data from DeFiLlama. Filterable by chain, token, minApy, minTvl.",
+  async (req) => {
+    // Demo mode — return curated sample data immediately (no API call)
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      return {
+        demo: true,
+        chain: "Base",
+        filters: { demo: true },
+        count: DEMO_POOLS.length,
+        pools: DEMO_POOLS,
+        summary: {
+          avgApy: `${(DEMO_POOLS.reduce((s, p) => s + p.apyTotal, 0) / DEMO_POOLS.length).toFixed(2)}%`,
+          totalTvl: `$${DEMO_POOLS.reduce((s, p) => s + p.tvlUsd, 0).toLocaleString()}`,
+          lowRiskCount: DEMO_POOLS.filter(p => p.riskScore <= 25).length,
+          topPick: DEMO_POOLS[0].poolName + " @ " + DEMO_POOLS[0].apyTotal + "% APY",
+        },
+        tip: "Remove ?demo=true for live DeFiLlama data",
+        source: "Demo (cached sample)",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    // Parse query params
+    const chain = req.query.chain || "Base";
+    const minTvl = parseFloat(req.query.minTvl) || 100_000;
+    const minApy = parseFloat(req.query.minApy) || 0;
+    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
+    const tokenFilter = (req.query.token || "").toUpperCase();
+    const sortBy = req.query.sortBy || "apy"; // apy | tvl | risk
+
+    try {
+      // Fetch all pools from DeFiLlama
+      const r = await fetch("https://yields.llama.fi/pools", {
+        signal: AbortSignal.timeout(15000),
+        headers: { "User-Agent": "httpay-yield-watcher/1.0" },
+      });
+      if (!r.ok) throw new Error(`DeFiLlama returned HTTP ${r.status}`);
+      const data = await r.json();
+
+      // Normalize chain name (Base, Ethereum, Arbitrum, etc.)
+      const chainNorm = chain.charAt(0).toUpperCase() + chain.slice(1).toLowerCase();
+
+      // Filter pools
+      let pools = (data.data || []).filter(p => {
+        if (p.chain !== chainNorm && p.chain.toLowerCase() !== chain.toLowerCase()) return false;
+        if (p.tvlUsd < minTvl) return false;
+        if ((p.apy || 0) < minApy) return false;
+        if (p.apy <= 0) return false;
+        if (tokenFilter && !(p.symbol || "").toUpperCase().includes(tokenFilter)) return false;
+        return true;
+      });
+
+      // Sort
+      if (sortBy === "tvl") {
+        pools.sort((a, b) => b.tvlUsd - a.tvlUsd);
+      } else if (sortBy === "risk") {
+        pools.sort((a, b) => computeRiskScore(a) - computeRiskScore(b)); // lowest risk first
+      } else {
+        pools.sort((a, b) => b.apy - a.apy); // default: highest APY first
+      }
+
+      // Map to enriched format
+      const enriched = pools.slice(0, limit).map((p, i) => {
+        const riskScore = computeRiskScore(p);
+        const ilRisk = computeILRisk(p);
+        const isAudited = AUDITED_PROTOCOLS.has((p.project || "").toLowerCase());
+        return {
+          rank: i + 1,
+          poolId: p.pool,
+          protocol: p.project,
+          chain: p.chain,
+          poolName: p.symbol,
+          apyTotal: parseFloat((p.apy || 0).toFixed(2)),
+          apyBase: p.apyBase != null ? parseFloat(p.apyBase.toFixed(2)) : null,
+          apyReward: p.apyReward != null ? parseFloat(p.apyReward.toFixed(2)) : null,
+          tvlUsd: Math.round(p.tvlUsd),
+          tvlFormatted: `$${Math.round(p.tvlUsd).toLocaleString()}`,
+          ilRisk,
+          auditStatus: isAudited ? "Audited ✅" : "Unknown ⚠️",
+          riskScore,
+          riskLabel: riskScoreLabel(riskScore),
+          stablecoin: p.stablecoin || false,
+          underlyingTokens: p.underlyingTokens || [],
+          rewardTokens: p.rewardTokens || [],
+          url: p.pool ? `https://defillama.com/yields?pool=${p.pool}` : "https://defillama.com/yields",
+        };
+      });
+
+      // Summary stats
+      const avgApy = enriched.length > 0
+        ? (enriched.reduce((s, p) => s + p.apyTotal, 0) / enriched.length).toFixed(2)
+        : "0.00";
+      const lowRiskPools = enriched.filter(p => p.riskScore <= 25);
+      const topPick = lowRiskPools.length > 0 ? lowRiskPools[0] : enriched[0];
+
+      return {
+        chain: chainNorm,
+        filters: { chain: chainNorm, minTvl, minApy, limit, token: tokenFilter || null, sortBy },
+        count: enriched.length,
+        pools: enriched,
+        summary: {
+          avgApy: `${avgApy}%`,
+          totalTvl: `$${enriched.reduce((s, p) => s + p.tvlUsd, 0).toLocaleString()}`,
+          lowRiskCount: lowRiskPools.length,
+          topPick: topPick ? `${topPick.protocol}/${topPick.poolName} @ ${topPick.apyTotal}% APY (risk: ${topPick.riskLabel})` : null,
+          highestApy: enriched[0] ? `${enriched[0].apyTotal}% on ${enriched[0].protocol}/${enriched[0].poolName}` : null,
+          safestYield: lowRiskPools[0] ? `${lowRiskPools[0].apyTotal}% on ${lowRiskPools[0].protocol}/${lowRiskPools[0].poolName}` : null,
+        },
+        tip: "Use ?token=USDC to filter by token, ?sortBy=risk for lowest-risk first, ?minApy=10 to filter by minimum APY",
+        source: "DeFiLlama Yields API",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return { error: e.message, hint: "Try ?demo=true for sample data", chain };
+    }
+  }
+);
 
 // 5. Contract Info — get contract details from Basescan
 reg("get", "/api/contract-info/:address", "$0.01", "Tools", "Get contract name, verified status, ABI summary from Basescan", async (req) => {
@@ -4679,6 +4870,261 @@ reg("get", "/api/protocol-tvl/:protocol", "$0.01", "🧠 Agent Decision Data",
     } catch (e) {
       return { error: e.message, protocol };
     }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 PERPS FUNDING PULSE — Daydreams Bounty Endpoint
+// Aggregates perpetual futures funding rates from Hyperliquid,
+// dYdX, and GMX. Sorted by absolute rate (highest arbitrage first).
+// ═══════════════════════════════════════════════════════════════
+
+// Cached demo data for ?demo=true mode
+const DEMO_FUNDING_DATA = [
+  { protocol: "Hyperliquid", asset: "BTC", fundingRate8h: 0.0112, fundingRateAnnualized: 12.26, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$4.2B", source: "Hyperliquid DEX (Arbitrum/L1)" },
+  { protocol: "Hyperliquid", asset: "ETH", fundingRate8h: 0.0089, fundingRateAnnualized: 9.74, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$1.8B", source: "Hyperliquid DEX (Arbitrum/L1)" },
+  { protocol: "dYdX", asset: "BTC", fundingRate8h: 0.0078, fundingRateAnnualized: 8.54, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$320M", source: "dYdX v4 (Cosmos)" },
+  { protocol: "dYdX", asset: "ETH", fundingRate8h: 0.0065, fundingRateAnnualized: 7.12, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$180M", source: "dYdX v4 (Cosmos)" },
+  { protocol: "GMX", asset: "BTC", fundingRate8h: -0.0031, fundingRateAnnualized: -3.39, direction: "shorts pay longs", nextFundingTime: null, openInterest: "$95M", source: "GMX v2 (Arbitrum)" },
+  { protocol: "Hyperliquid", asset: "SOL", fundingRate8h: 0.0042, fundingRateAnnualized: 4.60, direction: "longs pay shorts", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$210M", source: "Hyperliquid DEX (Arbitrum/L1)" },
+  { protocol: "GMX", asset: "ETH", fundingRate8h: 0.0018, fundingRateAnnualized: 1.97, direction: "longs pay shorts", nextFundingTime: null, openInterest: "$78M", source: "GMX v2 (Arbitrum)" },
+  { protocol: "dYdX", asset: "SOL", fundingRate8h: -0.0011, fundingRateAnnualized: -1.20, direction: "shorts pay longs", nextFundingTime: "2026-02-21T10:00:00Z", openInterest: "$42M", source: "dYdX v4 (Cosmos)" },
+];
+
+// Cache for live data (5 min TTL)
+let perpsFundingCache = { data: null, ts: 0 };
+const PERPS_CACHE_TTL = 300000; // 5 minutes
+
+reg("get", "/api/perps-funding-pulse", "$0.005", "📊 DeFi Analytics",
+  "Perpetual futures funding rates aggregated from Hyperliquid, dYdX, and GMX. Filter by asset or threshold. Sorted by absolute rate (highest arbitrage opportunity first). Use ?demo=true for sample data.",
+  async (req) => {
+    const assetFilter = (req.query.asset || "").toUpperCase().trim();
+    const threshold = parseFloat(req.query.threshold || "0");
+    const isDemo = req.query.demo === "true" || req.query.demo === "1";
+
+    // Demo mode — return pre-cached sample data
+    if (isDemo) {
+      let results = DEMO_FUNDING_DATA;
+      if (assetFilter) results = results.filter(r => r.asset === assetFilter);
+      if (threshold > 0) results = results.filter(r => Math.abs(r.fundingRateAnnualized / 100) >= threshold);
+      results = results.sort((a, b) => Math.abs(b.fundingRateAnnualized) - Math.abs(a.fundingRateAnnualized));
+      return {
+        mode: "demo",
+        note: "Sample data — use live mode by removing ?demo=true (requires x402 payment)",
+        generatedAt: new Date().toISOString(),
+        filters: { asset: assetFilter || null, thresholdAnnualized: threshold > 0 ? `${threshold * 100}%` : null },
+        count: results.length,
+        summary: {
+          highestRate: results[0] ? `${results[0].asset} on ${results[0].protocol}: ${results[0].fundingRateAnnualized.toFixed(2)}% annualized` : null,
+          bestArbitrageSpread: results.length >= 2 ? `${Math.abs(results[0].fundingRateAnnualized - results[results.length-1].fundingRateAnnualized).toFixed(2)}% annualized spread` : null,
+        },
+        fundingRates: results,
+      };
+    }
+
+    // Live mode — fetch real data with cache
+    const now = Date.now();
+    if (perpsFundingCache.data && now - perpsFundingCache.ts < PERPS_CACHE_TTL) {
+      // Return cached live data
+      let results = perpsFundingCache.data;
+      if (assetFilter) results = results.filter(r => r.asset === assetFilter);
+      if (threshold > 0) results = results.filter(r => Math.abs(r.fundingRateAnnualized / 100) >= threshold);
+      results = results.sort((a, b) => Math.abs(b.fundingRateAnnualized) - Math.abs(a.fundingRateAnnualized));
+      return {
+        mode: "live",
+        cachedAt: new Date(perpsFundingCache.ts).toISOString(),
+        generatedAt: new Date().toISOString(),
+        filters: { asset: assetFilter || null, thresholdAnnualized: threshold > 0 ? `${threshold * 100}%` : null },
+        count: results.length,
+        summary: {
+          highestRate: results[0] ? `${results[0].asset} on ${results[0].protocol}: ${results[0].fundingRateAnnualized.toFixed(2)}% annualized` : null,
+          bestArbitrageSpread: results.length >= 2 ? `${Math.abs(results[0].fundingRateAnnualized - results[results.length-1].fundingRateAnnualized).toFixed(2)}% annualized spread` : null,
+        },
+        fundingRates: results,
+      };
+    }
+
+    // Fetch live data from all sources in parallel
+    const allRates = [];
+    const errors = [];
+
+    // ── 1. Hyperliquid ─────────────────────────────────────────
+    try {
+      const hlRes = await fetch("https://api.hyperliquid.xyz/info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (hlRes.ok) {
+        const [meta, assetCtxs] = await hlRes.json();
+        const universe = meta.universe || [];
+        // Funding rates are hourly in Hyperliquid, so *8 for 8h, *24*365 for annual
+        for (let i = 0; i < universe.length && i < assetCtxs.length; i++) {
+          const asset = universe[i].name;
+          const ctx = assetCtxs[i];
+          const fundingHourly = parseFloat(ctx.funding || 0);  // hourly rate as decimal
+          const funding8h = fundingHourly * 8;
+          const fundingAnnualized = fundingHourly * 24 * 365 * 100; // as percentage
+          const openInterestUsd = parseFloat(ctx.openInterest || 0) * parseFloat(ctx.markPx || 0);
+
+          allRates.push({
+            protocol: "Hyperliquid",
+            asset,
+            fundingRate8h: parseFloat((funding8h * 100).toFixed(6)),   // as % per 8h
+            fundingRateAnnualized: parseFloat(fundingAnnualized.toFixed(4)),
+            direction: fundingHourly >= 0 ? "longs pay shorts" : "shorts pay longs",
+            nextFundingTime: new Date(Math.ceil(Date.now() / 3600000) * 3600000).toISOString(), // next hour
+            openInterest: openInterestUsd > 0 ? `$${(openInterestUsd / 1e6).toFixed(1)}M` : null,
+            markPrice: ctx.markPx ? `$${parseFloat(ctx.markPx).toFixed(2)}` : null,
+            source: "Hyperliquid DEX",
+          });
+        }
+      } else {
+        errors.push({ protocol: "Hyperliquid", error: `HTTP ${hlRes.status}` });
+      }
+    } catch (e) {
+      errors.push({ protocol: "Hyperliquid", error: e.message });
+    }
+
+    // ── 2. dYdX v4 ────────────────────────────────────────────
+    try {
+      const dydxRes = await fetch("https://indexer.dydx.trade/v4/perpetualMarkets", {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (dydxRes.ok) {
+        const dydxData = await dydxRes.json();
+        const markets = dydxData.markets || {};
+        for (const [marketId, market] of Object.entries(markets)) {
+          // Market IDs like "BTC-USD", extract base asset
+          const asset = marketId.split("-")[0];
+          const nextFundingRate = parseFloat(market.nextFundingRate || 0); // per 8 hours
+          const fundingAnnualized = nextFundingRate * (365 * 3) * 100; // 3 periods/day × 365
+
+          const openInterestUsd = parseFloat(market.openInterest || 0) * parseFloat(market.oraclePrice || 0);
+
+          allRates.push({
+            protocol: "dYdX",
+            asset,
+            fundingRate8h: parseFloat((nextFundingRate * 100).toFixed(6)),
+            fundingRateAnnualized: parseFloat(fundingAnnualized.toFixed(4)),
+            direction: nextFundingRate >= 0 ? "longs pay shorts" : "shorts pay longs",
+            nextFundingTime: market.nextFundingAt || null,
+            openInterest: openInterestUsd > 0 ? `$${(openInterestUsd / 1e6).toFixed(1)}M` : null,
+            markPrice: market.oraclePrice ? `$${parseFloat(market.oraclePrice).toFixed(2)}` : null,
+            source: "dYdX v4 (Cosmos)",
+          });
+        }
+      } else {
+        errors.push({ protocol: "dYdX", error: `HTTP ${dydxRes.status}` });
+      }
+    } catch (e) {
+      errors.push({ protocol: "dYdX", error: e.message });
+    }
+
+    // ── 3. GMX v2 (Arbitrum) ──────────────────────────────────
+    // GMX uses a borrowing fee model, not traditional funding. We approximate from
+    // the synthetics fees endpoint which provides per-hour rates.
+    try {
+      const gmxRes = await fetch("https://arbitrum-api.gmxinfra.io/markets", {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (gmxRes.ok) {
+        const gmxData = await gmxRes.json();
+        const markets = gmxData.markets || gmxData || [];
+        const marketList = Array.isArray(markets) ? markets : Object.values(markets);
+        for (const market of marketList.slice(0, 30)) {
+          // GMX markets have indexToken (the tracked asset), longInterestUsd, shortInterestUsd
+          const asset = market.indexTokenSymbol || market.marketTokenSymbol || market.name?.split("/")[0] || null;
+          if (!asset || asset === "SWAP") continue;
+
+          // GMX provides borrowing rates as per-second or per-hour fractions
+          // Use longBorrowingFactor if available
+          const longRate = parseFloat(market.longBorrowingFactor || market.longInterestBorrowingFeeRatePerHour || 0);
+          const shortRate = parseFloat(market.shortBorrowingFactor || market.shortInterestBorrowingFeeRatePerHour || 0);
+          // Net funding direction
+          const netRate = longRate - shortRate;
+          const netAnnualized = netRate * 24 * 365 * 100;
+
+          if (longRate === 0 && shortRate === 0) continue; // skip empty markets
+
+          const totalOI = parseFloat(market.longInterestUsd || 0) + parseFloat(market.shortInterestUsd || 0);
+
+          allRates.push({
+            protocol: "GMX",
+            asset,
+            fundingRate8h: parseFloat((netRate * 8 * 100).toFixed(6)),
+            fundingRateAnnualized: parseFloat(netAnnualized.toFixed(4)),
+            longBorrowRateAnnualized: parseFloat((longRate * 24 * 365 * 100).toFixed(4)),
+            shortBorrowRateAnnualized: parseFloat((shortRate * 24 * 365 * 100).toFixed(4)),
+            direction: netRate >= 0 ? "longs pay shorts" : "shorts pay longs",
+            nextFundingTime: null, // GMX is continuous, not per-period
+            openInterest: totalOI > 0 ? `$${(totalOI / 1e6).toFixed(1)}M` : null,
+            source: "GMX v2 (Arbitrum)",
+            note: "GMX uses continuous borrowing fees, not traditional periodic funding",
+          });
+        }
+      } else {
+        errors.push({ protocol: "GMX", error: `HTTP ${gmxRes.status}` });
+      }
+    } catch (e) {
+      errors.push({ protocol: "GMX", error: e.message });
+    }
+
+    // Cache the results
+    perpsFundingCache = { data: allRates, ts: Date.now() };
+
+    // Apply filters and sort
+    let results = allRates;
+    if (assetFilter) results = results.filter(r => r.asset === assetFilter);
+    if (threshold > 0) results = results.filter(r => Math.abs(r.fundingRateAnnualized / 100) >= threshold);
+    results = results.sort((a, b) => Math.abs(b.fundingRateAnnualized) - Math.abs(a.fundingRateAnnualized));
+
+    // Top opportunities (arbitrage: same asset, opposite-sign rates across protocols)
+    const arbitrageOpps = [];
+    const byAsset = {};
+    for (const r of results) {
+      if (!byAsset[r.asset]) byAsset[r.asset] = [];
+      byAsset[r.asset].push(r);
+    }
+    for (const [asset, rates] of Object.entries(byAsset)) {
+      if (rates.length < 2) continue;
+      const maxRate = Math.max(...rates.map(r => r.fundingRateAnnualized));
+      const minRate = Math.min(...rates.map(r => r.fundingRateAnnualized));
+      const spread = Math.abs(maxRate - minRate);
+      if (spread > 1) { // at least 1% annualized spread
+        const highSide = rates.find(r => r.fundingRateAnnualized === maxRate);
+        const lowSide = rates.find(r => r.fundingRateAnnualized === minRate);
+        arbitrageOpps.push({
+          asset,
+          strategy: `Short on ${highSide.protocol} (receive ${maxRate.toFixed(2)}% funding), Long on ${lowSide.protocol} (pay ${minRate.toFixed(2)}%)`,
+          spread: `${spread.toFixed(2)}% annualized`,
+          spreadRaw: spread,
+        });
+      }
+    }
+    arbitrageOpps.sort((a, b) => b.spreadRaw - a.spreadRaw);
+
+    return {
+      mode: "live",
+      generatedAt: new Date().toISOString(),
+      filters: { asset: assetFilter || null, thresholdAnnualized: threshold > 0 ? `${threshold * 100}%` : null },
+      count: results.length,
+      totalRatesFetched: allRates.length,
+      sources: ["Hyperliquid", "dYdX v4", "GMX v2"],
+      errors: errors.length > 0 ? errors : undefined,
+      summary: {
+        highestRate: results[0] ? `${results[0].asset} on ${results[0].protocol}: ${results[0].fundingRateAnnualized.toFixed(2)}% annualized` : null,
+        bestArbitrageSpread: arbitrageOpps[0] ? arbitrageOpps[0].spread : null,
+        avgAbsRateTopTen: results.slice(0, 10).length > 0
+          ? `${(results.slice(0, 10).reduce((s, r) => s + Math.abs(r.fundingRateAnnualized), 0) / Math.min(results.length, 10)).toFixed(2)}%`
+          : null,
+      },
+      arbitrageOpportunities: arbitrageOpps.slice(0, 5),
+      fundingRates: results.slice(0, 100), // cap at 100 entries
+    };
   }
 );
 
@@ -7607,6 +8053,290 @@ reg("post", "/api/html-strip", "$0.001", "🔧 Utility",
       tagCount: (raw.match(/<[^>]+>/g) || []).length,
       source: "Node.js built-in regex",
       strippedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🌉 BRIDGE ROUTE PINGER — Cross-chain route finder (Daydreams bounty)
+// Finds best bridge routes via Li.Fi API, sorted by cost
+// ═══════════════════════════════════════════════════════════════
+
+// Token address map: token symbol → { chainId → address }
+const BRIDGE_TOKEN_ADDRESSES = {
+  USDC: {
+    1:     "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // Ethereum
+    8453:  "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", // Base
+    42161: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", // Arbitrum
+    10:    "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", // Optimism
+    137:   "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", // Polygon
+  },
+  USDT: {
+    1:     "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+    8453:  "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+    42161: "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+    10:    "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",
+    137:   "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+  },
+  ETH: {
+    1:     "0x0000000000000000000000000000000000000000",
+    8453:  "0x0000000000000000000000000000000000000000",
+    42161: "0x0000000000000000000000000000000000000000",
+    10:    "0x0000000000000000000000000000000000000000",
+  },
+  WETH: {
+    1:     "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    8453:  "0x4200000000000000000000000000000000000006",
+    42161: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+    10:    "0x4200000000000000000000000000000000000006",
+    137:   "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619",
+  },
+  DAI: {
+    1:     "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+    8453:  "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb",
+    42161: "0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1",
+    10:    "0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1",
+    137:   "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+  },
+};
+
+// Chain ID lookup (supports numbers or common names)
+const BRIDGE_CHAIN_IDS = {
+  "ethereum": 1, "eth": 1, "1": 1,
+  "base": 8453, "8453": 8453,
+  "arbitrum": 42161, "arb": 42161, "42161": 42161,
+  "optimism": 10, "op": 10, "10": 10,
+  "polygon": 137, "matic": 137, "137": 137,
+};
+
+// Token decimals by symbol
+const BRIDGE_TOKEN_DECIMALS = {
+  USDC: 6, USDT: 6, ETH: 18, WETH: 18, DAI: 18,
+};
+
+// Chain names for display
+const BRIDGE_CHAIN_NAMES = {
+  1: "Ethereum", 8453: "Base", 42161: "Arbitrum One", 10: "Optimism", 137: "Polygon",
+};
+
+// Demo data for USDC Base→Ethereum
+const BRIDGE_DEMO_DATA = {
+  fromChain: { id: 8453, name: "Base" },
+  toChain: { id: 1, name: "Ethereum" },
+  token: "USDC",
+  fromAmount: "100",
+  fromAmountUSD: "100.00",
+  routes: [
+    {
+      rank: 1,
+      bridge: "Across Protocol",
+      bridgeKey: "across",
+      outputAmount: "99.73",
+      outputAmountUSD: "99.73",
+      totalCostUSD: "0.27",
+      gasCostUSD: "0.01",
+      bridgeFeeUSD: "0.26",
+      estimatedTimeSeconds: 3,
+      estimatedTimeHuman: "~3 seconds",
+      savings: "Best output",
+    },
+    {
+      rank: 2,
+      bridge: "Polymer (Standard)",
+      bridgeKey: "polymerStandard",
+      outputAmount: "99.75",
+      outputAmountUSD: "99.75",
+      totalCostUSD: "0.25",
+      gasCostUSD: "0.01",
+      bridgeFeeUSD: "0.24",
+      estimatedTimeSeconds: 1080,
+      estimatedTimeHuman: "~18 minutes",
+      savings: null,
+    },
+    {
+      rank: 3,
+      bridge: "Stargate",
+      bridgeKey: "stargate",
+      outputAmount: "99.50",
+      outputAmountUSD: "99.50",
+      totalCostUSD: "0.50",
+      gasCostUSD: "0.02",
+      bridgeFeeUSD: "0.48",
+      estimatedTimeSeconds: 900,
+      estimatedTimeHuman: "~15 minutes",
+      savings: null,
+    },
+  ],
+  source: "demo",
+  note: "Demo data for USDC Base→Ethereum. Use ?demo=false for live Li.Fi data.",
+  fetchedAt: new Date().toISOString(),
+};
+
+reg("get", "/api/bridge-route-pinger", "$0.005", "🌉 Bridge Tools",
+  "Find the best cross-chain bridge routes for any token transfer. Powered by Li.Fi. Returns top routes sorted by cost (cheapest first). Params: ?fromChain=8453&toChain=1&token=USDC&amount=100. Demo: ?demo=true.",
+  async (req) => {
+    // Demo mode — return sample data without hitting Li.Fi
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      return BRIDGE_DEMO_DATA;
+    }
+
+    // Parse params
+    const fromChainParam = (req.query.fromChain || "8453").toString().toLowerCase().trim();
+    const toChainParam   = (req.query.toChain   || "1").toString().toLowerCase().trim();
+    const tokenParam     = (req.query.token      || "USDC").toUpperCase().trim();
+    const amountHuman    = parseFloat(req.query.amount || "100");
+
+    // Resolve chain IDs
+    const fromChainId = BRIDGE_CHAIN_IDS[fromChainParam] || parseInt(fromChainParam) || 8453;
+    const toChainId   = BRIDGE_CHAIN_IDS[toChainParam]   || parseInt(toChainParam)   || 1;
+
+    if (fromChainId === toChainId) {
+      return { error: "fromChain and toChain must be different chains", fromChainId, toChainId };
+    }
+
+    // Resolve token addresses
+    const tokenMap = BRIDGE_TOKEN_ADDRESSES[tokenParam];
+    if (!tokenMap) {
+      return {
+        error: `Token "${tokenParam}" not supported. Supported: ${Object.keys(BRIDGE_TOKEN_ADDRESSES).join(", ")}`,
+        token: tokenParam,
+      };
+    }
+
+    const fromTokenAddress = tokenMap[fromChainId];
+    const toTokenAddress   = tokenMap[toChainId];
+
+    if (!fromTokenAddress) {
+      return { error: `${tokenParam} not supported on chain ${fromChainId} (${BRIDGE_CHAIN_NAMES[fromChainId] || "Unknown"})` };
+    }
+    if (!toTokenAddress) {
+      return { error: `${tokenParam} not supported on chain ${toChainId} (${BRIDGE_CHAIN_NAMES[toChainId] || "Unknown"})` };
+    }
+
+    // Convert amount to smallest units
+    const decimals   = BRIDGE_TOKEN_DECIMALS[tokenParam] || 18;
+    const fromAmount = Math.round(amountHuman * Math.pow(10, decimals)).toString();
+
+    // Use a neutral/known address as fromAddress (Li.Fi rejects zero address)
+    const FROM_ADDRESS = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"; // Vitalik's public address
+
+    const LIFI_BASE = "https://li.quest/v1/quote";
+    const orders = ["CHEAPEST", "FASTEST", "RECOMMENDED", "SAFEST"];
+
+    // Fetch all 4 route orderings in parallel
+    const quotePromises = orders.map(async (order) => {
+      const url = `${LIFI_BASE}?fromChain=${fromChainId}&toChain=${toChainId}&fromToken=${tokenParam}&toToken=${tokenParam}&fromAmount=${fromAmount}&fromAddress=${FROM_ADDRESS}&order=${order}`;
+      try {
+        const r = await fetch(url, {
+          headers: { "Accept": "application/json" },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch {
+        return null;
+      }
+    });
+
+    const rawRoutes = await Promise.all(quotePromises);
+
+    // Deduplicate routes by bridge key (tool) — keep first occurrence
+    const seen = new Set();
+    const uniqueRoutes = rawRoutes
+      .filter(r => r && r.tool && r.estimate)
+      .filter(r => {
+        if (seen.has(r.tool)) return false;
+        seen.add(r.tool);
+        return true;
+      });
+
+    if (uniqueRoutes.length === 0) {
+      return {
+        error: "No bridge routes found for this pair",
+        fromChain: BRIDGE_CHAIN_NAMES[fromChainId] || fromChainId,
+        toChain: BRIDGE_CHAIN_NAMES[toChainId] || toChainId,
+        token: tokenParam,
+        amount: amountHuman,
+        hint: "Try a different chain pair or token. Li.Fi supports: Base, Ethereum, Arbitrum, Optimism, Polygon.",
+        source: "Li.Fi",
+      };
+    }
+
+    // Format each route
+    const formatDuration = (seconds) => {
+      if (seconds < 60)  return `~${seconds} seconds`;
+      if (seconds < 3600) return `~${Math.round(seconds / 60)} minutes`;
+      return `~${(seconds / 3600).toFixed(1)} hours`;
+    };
+
+    const routes = uniqueRoutes.map((r) => {
+      const est = r.estimate;
+      const fromUSD = parseFloat(est.fromAmountUSD || "0");
+      const toUSD   = parseFloat(est.toAmountUSD   || "0");
+      const totalCostUSD = fromUSD - toUSD;
+
+      // Gas costs
+      const gasCostUSD = (est.gasCosts || []).reduce((sum, g) => sum + parseFloat(g.amountUSD || "0"), 0);
+
+      // Bridge fees (included in the spread, but show explicit ones too)
+      const explicitFeeUSD = (est.feeCosts || [])
+        .filter(f => !f.included)
+        .reduce((sum, f) => sum + parseFloat(f.amountUSD || "0"), 0);
+      const bridgeFeeUSD = Math.max(0, totalCostUSD - gasCostUSD);
+
+      // Output amount in human-readable
+      const toAmountRaw = parseFloat(est.toAmount || "0");
+      const outputAmount = (toAmountRaw / Math.pow(10, decimals)).toFixed(decimals > 6 ? 8 : decimals);
+
+      return {
+        bridge:              r.toolDetails?.name || r.tool,
+        bridgeKey:           r.tool,
+        outputAmount:        outputAmount,
+        outputAmountUSD:     toUSD.toFixed(4),
+        totalCostUSD:        totalCostUSD.toFixed(4),
+        gasCostUSD:          gasCostUSD.toFixed(4),
+        bridgeFeeUSD:        bridgeFeeUSD.toFixed(4),
+        estimatedTimeSeconds: est.executionDuration || 0,
+        estimatedTimeHuman:  formatDuration(est.executionDuration || 0),
+        logoURI:             r.toolDetails?.logoURI || null,
+        // raw for agents who want to do their own math
+        _raw: {
+          fromAmountUSD:  est.fromAmountUSD,
+          toAmount:       est.toAmount,
+          toAmountMin:    est.toAmountMin,
+          feeCosts:       est.feeCosts,
+          gasCosts:       est.gasCosts,
+        },
+      };
+    });
+
+    // Sort: highest output (least cost) first = best for user
+    routes.sort((a, b) => parseFloat(b.outputAmountUSD) - parseFloat(a.outputAmountUSD));
+
+    // Add rank + best label
+    routes.forEach((r, i) => {
+      r.rank = i + 1;
+      r.label = i === 0 ? "💰 Best Output" : i === routes.findIndex(x => x.estimatedTimeSeconds === Math.min(...routes.map(y => y.estimatedTimeSeconds))) ? "⚡ Fastest" : null;
+    });
+
+    return {
+      fromChain:    { id: fromChainId, name: BRIDGE_CHAIN_NAMES[fromChainId] || `Chain ${fromChainId}` },
+      toChain:      { id: toChainId,   name: BRIDGE_CHAIN_NAMES[toChainId]   || `Chain ${toChainId}` },
+      token:        tokenParam,
+      fromAmount:   amountHuman.toString(),
+      fromAmountUSD: routes[0]?._raw?.fromAmountUSD || null,
+      routeCount:   routes.length,
+      routes,
+      bestRoute: {
+        bridge:    routes[0].bridge,
+        outputUSD: routes[0].outputAmountUSD,
+        costUSD:   routes[0].totalCostUSD,
+        timeHuman: routes[0].estimatedTimeHuman,
+      },
+      source:      "Li.Fi",
+      lifiDocs:    "https://docs.li.fi",
+      fetchedAt:   new Date().toISOString(),
+      tip:         "Routes sorted by output amount (highest first = most received). Add ?demo=true for sample data.",
     };
   }
 );
