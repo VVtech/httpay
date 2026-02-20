@@ -6592,6 +6592,173 @@ reg("get", "/api/website-audit", "$0.02", "⚡ Power Chain",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 🌐 WAVE 6 — NETWORK UTILITIES (Zero external dependencies)
+// DNS lookup + SSL certificate checker using Node.js built-ins
+// ═══════════════════════════════════════════════════════════════
+
+// 1. GET /api/dns-lookup/:domain — Comprehensive DNS record lookup ($0.003)
+reg("get", "/api/dns-lookup/:domain", "$0.003", "🌐 Network Tools",
+  "Comprehensive DNS record lookup for any domain. Returns A, AAAA, MX, NS, TXT, CNAME, and SOA records using Node.js built-in dns module. Zero external dependencies.",
+  async (req) => {
+    const domain = req.params.domain.toLowerCase().trim();
+    if (!domain || !/^[a-z0-9][a-z0-9\-\.]{0,253}[a-z0-9]$/.test(domain)) {
+      return { error: "Invalid domain format. Provide a valid domain like 'example.com'.", domain };
+    }
+
+    const dns = require("node:dns").promises;
+    const records = {};
+    const errors = {};
+
+    // Run all DNS lookups in parallel
+    await Promise.all([
+      dns.resolve4(domain)
+        .then(r => { records.A = r; })
+        .catch(e => { records.A = []; errors.A = e.code || e.message; }),
+
+      dns.resolve6(domain)
+        .then(r => { records.AAAA = r; })
+        .catch(e => { records.AAAA = []; errors.AAAA = e.code || e.message; }),
+
+      dns.resolveMx(domain)
+        .then(r => { records.MX = r.sort((a, b) => a.priority - b.priority).map(m => ({ priority: m.priority, exchange: m.exchange })); })
+        .catch(e => { records.MX = []; errors.MX = e.code || e.message; }),
+
+      dns.resolveNs(domain)
+        .then(r => { records.NS = r; })
+        .catch(e => { records.NS = []; errors.NS = e.code || e.message; }),
+
+      dns.resolveTxt(domain)
+        .then(r => { records.TXT = r.map(t => t.join("")); })
+        .catch(e => { records.TXT = []; errors.TXT = e.code || e.message; }),
+
+      dns.resolveCname(domain)
+        .then(r => { records.CNAME = r; })
+        .catch(e => { records.CNAME = []; errors.CNAME = e.code || e.message; }),
+
+      dns.resolveSoa(domain)
+        .then(r => { records.SOA = { nsname: r.nsname, hostmaster: r.hostmaster, serial: r.serial, refresh: r.refresh, retry: r.retry, expire: r.expire, minttl: r.minttl }; })
+        .catch(e => { records.SOA = null; errors.SOA = e.code || e.message; }),
+    ]);
+
+    const totalRecords = (records.A?.length || 0) + (records.AAAA?.length || 0) + (records.MX?.length || 0) +
+      (records.NS?.length || 0) + (records.TXT?.length || 0) + (records.CNAME?.length || 0) + (records.SOA ? 1 : 0);
+
+    return {
+      domain,
+      records,
+      totalRecords,
+      lookupErrors: Object.keys(errors).length > 0 ? errors : undefined,
+      note: "CNAME and A records are usually mutually exclusive at the apex. Errors like ENODATA mean record type not found.",
+      source: "Node.js built-in dns.promises",
+      checkedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 2. GET /api/ssl-check/:domain — SSL certificate checker ($0.005)
+reg("get", "/api/ssl-check/:domain", "$0.005", "🌐 Network Tools",
+  "SSL/TLS certificate checker for any domain. Returns issuer, subject, validity dates, days remaining, expiry status, serial number, and protocol. Uses Node.js built-in tls module. Zero external dependencies.",
+  async (req) => {
+    const domain = req.params.domain.toLowerCase().trim().replace(/^https?:\/\//, "").split("/")[0];
+    const port = parseInt(req.query.port || "443");
+
+    if (!domain || domain.length < 3 || !/^[a-z0-9][a-z0-9\-\.]+$/.test(domain)) {
+      return { error: "Invalid domain. Provide a domain like 'example.com' (no protocol or path).", domain };
+    }
+    if (isNaN(port) || port < 1 || port > 65535) {
+      return { error: "Invalid port. Must be 1-65535.", port };
+    }
+
+    const tls = require("node:tls");
+
+    try {
+      const cert = await new Promise((resolve, reject) => {
+        const socket = tls.connect(
+          { host: domain, port, servername: domain, rejectUnauthorized: false },
+          () => {
+            const peerCert = socket.getPeerCertificate(true);
+            const protocol = socket.getProtocol();
+            socket.end();
+            if (!peerCert || !peerCert.subject) {
+              reject(new Error("No certificate returned by server"));
+            } else {
+              resolve({ cert: peerCert, protocol });
+            }
+          }
+        );
+        socket.setTimeout(10000, () => {
+          socket.destroy();
+          reject(new Error("TLS connection timed out after 10s"));
+        });
+        socket.on("error", reject);
+      });
+
+      const c = cert.cert;
+      const validFrom = new Date(c.valid_from);
+      const validTo = new Date(c.valid_to);
+      const now = new Date();
+      const daysRemaining = Math.floor((validTo - now) / 86400000);
+      const isExpired = daysRemaining < 0;
+
+      // Format subject/issuer objects to readable strings
+      function formatDN(obj) {
+        if (!obj) return null;
+        return Object.entries(obj).map(([k, v]) => `${k}=${v}`).join(", ");
+      }
+
+      // Extract SANs (Subject Alternative Names)
+      const sans = c.subjectaltname
+        ? c.subjectaltname.split(", ").map(s => s.replace(/^DNS:/, "").replace(/^IP Address:/, "IP:"))
+        : null;
+
+      return {
+        domain,
+        port,
+        ssl: {
+          subject: formatDN(c.subject),
+          issuer: formatDN(c.issuer),
+          commonName: c.subject?.CN || null,
+          organization: c.subject?.O || null,
+          issuerCommonName: c.issuer?.CN || null,
+          issuerOrganization: c.issuer?.O || null,
+          validFrom: validFrom.toISOString(),
+          validTo: validTo.toISOString(),
+          daysRemaining,
+          isExpired,
+          isExpiringSoon: !isExpired && daysRemaining <= 30,
+          serialNumber: c.serialNumber || null,
+          fingerprint: c.fingerprint || null,
+          fingerprint256: c.fingerprint256 || null,
+          subjectAltNames: sans,
+          protocol: cert.protocol,
+          bits: c.bits || null,
+          version: c.version || null,
+        },
+        status: isExpired
+          ? "🔴 EXPIRED"
+          : daysRemaining <= 7
+          ? "🔴 CRITICAL — expiring in <7 days"
+          : daysRemaining <= 30
+          ? "🟡 WARNING — expiring soon"
+          : "🟢 VALID",
+        source: "Node.js built-in tls module",
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return {
+        domain,
+        port,
+        error: e.message,
+        ssl: null,
+        status: "❌ CONNECTION FAILED",
+        hint: "Check that the domain has HTTPS enabled and is reachable. Common errors: ENOTFOUND (DNS), ECONNREFUSED (port closed), timeout.",
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
