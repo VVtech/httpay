@@ -10990,21 +10990,22 @@ contract VulnerableVault {
 // Vulnerability pattern checkers — each returns {found, findings[]}
 function checkOracleStaleness(source) {
   const findings = [];
-  // Look for latestRoundData calls
-  const latestRoundPattern = /latestRoundData\s*\(/g;
-  const updatedAtPattern = /updatedAt/g;
-  const answeredInRoundPattern = /answeredInRound/g;
+  const hasLatestRound = /latestRoundData\s*\(/.test(source);
+  if (!hasLatestRound) return findings;
 
-  const hasLatestRound = latestRoundPattern.test(source);
-  const hasUpdatedAt = updatedAtPattern.test(source);
-  const hasAnsweredIn = answeredInRoundPattern.test(source);
+  // Look for updatedAt being USED in an actual validation (not just declared in interface)
+  // Valid patterns: require(...updatedAt...), if(...updatedAt...), updatedAt >= x, updatedAt + x
+  const hasUpdatedAtCheck = /updatedAt\s*[\+\-\*><!]=|updatedAt\s*[><!]\s|\brequire\b[^;]*updatedAt|\bif\b[^;]*updatedAt/.test(source);
+  const hasAnsweredInRoundCheck = /answeredInRound\s*>=\s*roundId|\brequire\b[^;]*answeredInRound/.test(source);
 
-  if (hasLatestRound && !hasUpdatedAt && !hasAnsweredIn) {
-    // Find the context
+  if (!hasUpdatedAtCheck && !hasAnsweredInRoundCheck) {
+    // Find the call site (not the interface declaration)
     const lines = source.split("\n");
     const snippets = [];
     lines.forEach((line, i) => {
-      if (line.includes("latestRoundData")) {
+      // Only capture actual call sites, not interface/function declarations
+      if (line.includes("latestRoundData") && !line.trim().startsWith("//") &&
+          !line.trim().startsWith("*") && !line.includes("function latestRoundData")) {
         snippets.push(`L${i + 1}: ${line.trim()}`);
       }
     });
@@ -11013,14 +11014,14 @@ function checkOracleStaleness(source) {
       severity: "High",
       check: "Oracle Staleness",
       description: "latestRoundData() called without validating updatedAt or answeredInRound. Stale oracle data can lead to incorrect pricing and financial loss.",
-      recommendation: "Always check `updatedAt + heartbeatInterval >= block.timestamp` and `answeredInRound >= roundId` after calling latestRoundData().",
+      recommendation: "Always check `require(updatedAt + heartbeatInterval >= block.timestamp)` and `require(answeredInRound >= roundId)` after calling latestRoundData().",
       codeSnippet: snippets.slice(0, 3).join("\n"),
     });
-  } else if (hasLatestRound && hasUpdatedAt) {
+  } else {
     findings.push({
       severity: "Info",
       check: "Oracle Staleness",
-      description: "latestRoundData() found with updatedAt check — staleness protection appears present.",
+      description: "latestRoundData() found with staleness validation (updatedAt or answeredInRound check detected).",
       recommendation: "Verify the heartbeat interval check is tight enough for your use case.",
       codeSnippet: null,
     });
