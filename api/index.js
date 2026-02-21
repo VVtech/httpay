@@ -10559,6 +10559,346 @@ reg("get", "/api/protocol-tvl-monitor", "$0.005", "📊 DeFi Analysis",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 📊 DEX VOLUME TRACKER — Real-time DEX volume on Base
+// Powered by DeFiLlama DEX overview API
+// ═══════════════════════════════════════════════════════════════
+
+// Demo data for dex-volume-tracker
+const DEX_VOLUME_DEMO = {
+  dexes: [
+    { name: "Aerodrome", slug: "aerodrome", volume24h: 98_250_000, volumeChange24h: 14.2, marketShare: 38.4 },
+    { name: "Uniswap V3", slug: "uniswap-v3", volume24h: 72_100_000, volumeChange24h: -5.8, marketShare: 28.2 },
+    { name: "BaseSwap", slug: "baseswap", volume24h: 24_800_000, volumeChange24h: 31.7, marketShare: 9.7 },
+    { name: "SushiSwap", slug: "sushiswap", volume24h: 17_400_000, volumeChange24h: 3.1, marketShare: 6.8 },
+    { name: "Curve", slug: "curve", volume24h: 13_600_000, volumeChange24h: -2.4, marketShare: 5.3 },
+    { name: "Balancer", slug: "balancer", volume24h: 9_100_000, volumeChange24h: 8.6, marketShare: 3.6 },
+    { name: "Alienbase", slug: "alienbase", volume24h: 6_200_000, volumeChange24h: 22.3, marketShare: 2.4 },
+    { name: "SwapBased", slug: "swapbased", volume24h: 4_900_000, volumeChange24h: -11.2, marketShare: 1.9 },
+    { name: "Maverick", slug: "maverick-protocol", volume24h: 3_800_000, volumeChange24h: 5.7, marketShare: 1.5 },
+    { name: "Pancakeswap", slug: "pancakeswap", volume24h: 2_700_000, volumeChange24h: 0.9, marketShare: 1.1 },
+    { name: "Synthswap", slug: "synthswap", volume24h: 1_400_000, volumeChange24h: 44.1, marketShare: 0.6 },
+    { name: "KiloEx", slug: "kiloex", volume24h: 1_050_000, volumeChange24h: -8.3, marketShare: 0.4 },
+  ],
+};
+
+reg("get", "/api/dex-volume-tracker", "$0.005", "📊 DeFi Analysis",
+  "Real-time DEX volume tracker on Base. Top DEXes by 24h volume, market share, and growth rate. Live data from DeFiLlama. Supports ?chain=base&period=24h&demo=true.",
+  async (req) => {
+    const chain = (req.query.chain || "base").toLowerCase();
+    const period = req.query.period || "24h";
+    const limit = Math.min(parseInt(req.query.limit) || 15, 30);
+
+    // Demo mode — instant response with curated sample data
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      const demo = DEX_VOLUME_DEMO.dexes.slice(0, limit);
+      const totalVolume = demo.reduce((s, d) => s + d.volume24h, 0);
+      const dominant = demo[0];
+      const fastestGrowing = demo.slice().sort((a, b) => b.volumeChange24h - a.volumeChange24h)[0];
+      return {
+        demo: true,
+        chain: "Base",
+        period,
+        updatedAt: new Date().toISOString(),
+        summary: {
+          totalDexVolume24h: totalVolume,
+          totalDexVolumeFormatted: `$${(totalVolume / 1e6).toFixed(2)}M`,
+          dominantDex: dominant.name,
+          dominantDexShare: `${dominant.marketShare.toFixed(1)}%`,
+          fastestGrowing: fastestGrowing.name,
+          fastestGrowingChange: `+${fastestGrowing.volumeChange24h.toFixed(1)}%`,
+          activeDexes: demo.length,
+        },
+        dexes: demo.map((d, i) => ({
+          rank: i + 1,
+          name: d.name,
+          slug: d.slug,
+          volume24h: d.volume24h,
+          volume24hFormatted: `$${(d.volume24h / 1e6).toFixed(2)}M`,
+          change24h: `${d.volumeChange24h > 0 ? "+" : ""}${d.volumeChange24h.toFixed(1)}%`,
+          marketShare: `${d.marketShare.toFixed(1)}%`,
+          trend: d.volumeChange24h > 10 ? "🚀 Surging" : d.volumeChange24h > 0 ? "📈 Growing" : d.volumeChange24h > -10 ? "📉 Slight dip" : "⚠️ Falling",
+        })),
+        source: "Demo (cached sample)",
+        tip: "Remove ?demo=true for live DeFiLlama data",
+      };
+    }
+
+    // Live data from DeFiLlama DEX overview API
+    try {
+      const llamaChain = chain.charAt(0).toUpperCase() + chain.slice(1); // "Base"
+      const r = await fetch(`https://api.llama.fi/overview/dexs/${llamaChain}?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true&dataType=dailyVolume`, {
+        signal: AbortSignal.timeout(15000),
+        headers: { "User-Agent": "httpay-dex-tracker/1.0" },
+      });
+
+      if (!r.ok) throw new Error(`DeFiLlama returned HTTP ${r.status}`);
+      const data = await r.json();
+
+      const protocols = (data.protocols || [])
+        .filter(p => (p.total24h || 0) > 0)
+        .sort((a, b) => (b.total24h || 0) - (a.total24h || 0))
+        .slice(0, limit);
+
+      const totalVolume = protocols.reduce((s, p) => s + (p.total24h || 0), 0);
+
+      const enriched = protocols.map((p, i) => {
+        const vol24h = p.total24h || 0;
+        const vol48h = p.total48hto24h || 0; // previous period
+        const change = vol48h > 0 ? ((vol24h - vol48h) / vol48h) * 100 : null;
+        const share = totalVolume > 0 ? (vol24h / totalVolume) * 100 : 0;
+        return {
+          rank: i + 1,
+          name: p.displayName || p.name,
+          slug: p.module || p.slug || p.name,
+          volume24h: Math.round(vol24h),
+          volume24hFormatted: `$${vol24h >= 1e9 ? (vol24h / 1e9).toFixed(2) + "B" : (vol24h / 1e6).toFixed(2) + "M"}`,
+          change24h: change !== null ? `${change > 0 ? "+" : ""}${change.toFixed(1)}%` : null,
+          change24hRaw: change,
+          marketShare: `${share.toFixed(1)}%`,
+          marketShareRaw: parseFloat(share.toFixed(2)),
+          chains: p.chains || [llamaChain],
+          trend: change === null ? "❓ No prior data" : change > 20 ? "🚀 Surging" : change > 5 ? "📈 Growing" : change > -5 ? "➡️ Stable" : change > -20 ? "📉 Slight dip" : "⚠️ Falling",
+          defillama: `https://defillama.com/dex/${p.module || p.name}`,
+        };
+      });
+
+      const dominant = enriched[0] || null;
+      const fastestGrowing = enriched
+        .filter(d => d.change24hRaw !== null)
+        .sort((a, b) => (b.change24hRaw || 0) - (a.change24hRaw || 0))[0] || null;
+
+      return {
+        chain: llamaChain,
+        period,
+        updatedAt: new Date().toISOString(),
+        summary: {
+          totalDexVolume24h: Math.round(totalVolume),
+          totalDexVolumeFormatted: `$${totalVolume >= 1e9 ? (totalVolume / 1e9).toFixed(2) + "B" : (totalVolume / 1e6).toFixed(2) + "M"}`,
+          dominantDex: dominant?.name || null,
+          dominantDexShare: dominant?.marketShare || null,
+          fastestGrowing: fastestGrowing?.name || null,
+          fastestGrowingChange: fastestGrowing?.change24h || null,
+          activeDexes: enriched.length,
+        },
+        dexes: enriched,
+        source: "DeFiLlama DEX Overview API",
+        tip: "Add ?chain=ethereum or ?chain=arbitrum for other chains. Use ?limit=N to adjust result count.",
+      };
+    } catch (e) {
+      return {
+        error: e.message,
+        hint: "Try ?demo=true for cached sample data",
+        chain,
+      };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 💵 STABLECOIN FLOW MONITOR — USDC/USDT/DAI inflows on Base
+// Powered by DeFiLlama stablecoins API
+// ═══════════════════════════════════════════════════════════════
+
+// Key stablecoin gecko IDs that have robust Base data
+const STABLECOIN_IDS = {
+  "USDC": "usd-coin",
+  "USDT": "tether",
+  "DAI": "dai",
+  "FRAX": "frax",
+  "USDB": "usdb",
+  "crvUSD": "crvusd",
+  "LUSD": "liquity-usd",
+};
+
+// Demo data for stablecoin-flow-monitor
+const STABLECOIN_DEMO_DATA = [
+  { symbol: "USDC", supplyOnBase: 1_420_000_000, supplyChange7d: 48_000_000, changePercent7d: 3.5, price: 1.000, netFlow7d: "Inflow", mintsBurns: { minted7d: 312_000_000, burned7d: 264_000_000 }, dominance: 68.1 },
+  { symbol: "USDT", supplyOnBase: 380_000_000, supplyChange7d: -12_000_000, changePercent7d: -3.1, price: 1.000, netFlow7d: "Outflow", mintsBurns: { minted7d: 55_000_000, burned7d: 67_000_000 }, dominance: 18.2 },
+  { symbol: "DAI", supplyOnBase: 145_000_000, supplyChange7d: 5_600_000, changePercent7d: 4.0, price: 1.000, netFlow7d: "Inflow", mintsBurns: { minted7d: 28_000_000, burned7d: 22_400_000 }, dominance: 7.0 },
+  { symbol: "FRAX", supplyOnBase: 62_000_000, supplyChange7d: -800_000, changePercent7d: -1.3, price: 0.9998, netFlow7d: "Slight Outflow", mintsBurns: { minted7d: 8_000_000, burned7d: 8_800_000 }, dominance: 3.0 },
+  { symbol: "crvUSD", supplyOnBase: 55_000_000, supplyChange7d: 9_200_000, changePercent7d: 20.1, price: 1.000, netFlow7d: "Inflow", mintsBurns: { minted7d: 14_000_000, burned7d: 4_800_000 }, dominance: 2.6 },
+  { symbol: "LUSD", supplyOnBase: 23_000_000, supplyChange7d: -600_000, changePercent7d: -2.5, price: 1.001, netFlow7d: "Slight Outflow", mintsBurns: { minted7d: 3_200_000, burned7d: 3_800_000 }, dominance: 1.1 },
+];
+
+reg("get", "/api/stablecoin-flow-monitor", "$0.005", "📊 DeFi Analysis",
+  "Stablecoin flow monitor for Base — tracks USDC/USDT/DAI/FRAX supply, 7d changes, net mint/burn flows, and total stablecoin TVL. Live data from DeFiLlama. Supports ?chain=base&period=7d&demo=true.",
+  async (req) => {
+    const chain = (req.query.chain || "base").toLowerCase();
+    const period = req.query.period || "7d";
+    // Map period to DeFiLlama field names
+    const periodDays = period === "30d" ? 30 : period === "1d" ? 1 : 7;
+
+    // Demo mode — instant response
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      const totalTvl = STABLECOIN_DEMO_DATA.reduce((s, c) => s + c.supplyOnBase, 0);
+      const totalInflow = STABLECOIN_DEMO_DATA.filter(c => c.supplyChange7d > 0).reduce((s, c) => s + c.supplyChange7d, 0);
+      const totalOutflow = Math.abs(STABLECOIN_DEMO_DATA.filter(c => c.supplyChange7d < 0).reduce((s, c) => s + c.supplyChange7d, 0));
+      const dominant = STABLECOIN_DEMO_DATA[0];
+      const fastest = STABLECOIN_DEMO_DATA.slice().sort((a, b) => b.changePercent7d - a.changePercent7d)[0];
+      return {
+        demo: true,
+        chain: "Base",
+        period,
+        updatedAt: new Date().toISOString(),
+        summary: {
+          totalStablecoinTvl: totalTvl,
+          totalStablecoinTvlFormatted: `$${(totalTvl / 1e9).toFixed(2)}B`,
+          netFlow7d: totalInflow - totalOutflow,
+          netFlowFormatted: `${totalInflow > totalOutflow ? "+" : ""}$${((totalInflow - totalOutflow) / 1e6).toFixed(1)}M`,
+          totalInflow7d: `$${(totalInflow / 1e6).toFixed(1)}M`,
+          totalOutflow7d: `$${(totalOutflow / 1e6).toFixed(1)}M`,
+          dominantStablecoin: dominant.symbol,
+          dominantShare: `${dominant.dominance.toFixed(1)}%`,
+          fastestGrowing: fastest.symbol,
+          fastestGrowingChange: `+${fastest.changePercent7d.toFixed(1)}%`,
+          marketSentiment: (totalInflow - totalOutflow) > 0 ? "Net inflow — bullish signal 🟢" : "Net outflow — cautious signal 🔴",
+          activeStablecoins: STABLECOIN_DEMO_DATA.length,
+        },
+        stablecoins: STABLECOIN_DEMO_DATA.map((s, i) => ({
+          rank: i + 1,
+          symbol: s.symbol,
+          supplyOnBase: s.supplyOnBase,
+          supplyFormatted: `$${s.supplyOnBase >= 1e9 ? (s.supplyOnBase / 1e9).toFixed(2) + "B" : (s.supplyOnBase / 1e6).toFixed(1) + "M"}`,
+          price: s.price,
+          change7d: s.supplyChange7d,
+          change7dFormatted: `${s.supplyChange7d > 0 ? "+" : ""}$${Math.abs(s.supplyChange7d / 1e6).toFixed(1)}M`,
+          changePercent7d: `${s.changePercent7d > 0 ? "+" : ""}${s.changePercent7d.toFixed(1)}%`,
+          netFlow7d: s.netFlow7d,
+          mintsBurns7d: {
+            minted: `$${(s.mintsBurns.minted7d / 1e6).toFixed(1)}M`,
+            burned: `$${(s.mintsBurns.burned7d / 1e6).toFixed(1)}M`,
+          },
+          dominance: `${s.dominance.toFixed(1)}%`,
+          flowSignal: s.supplyChange7d > 0 ? "🟢 Inflow" : s.supplyChange7d < 0 ? "🔴 Outflow" : "⚪ Neutral",
+        })),
+        source: "Demo (cached sample)",
+        tip: "Remove ?demo=true for live DeFiLlama data. Use ?period=1d or ?period=30d to change window.",
+      };
+    }
+
+    // Live data from DeFiLlama stablecoins API
+    try {
+      // Fetch all stablecoins with prices
+      const r = await fetch("https://stablecoins.llama.fi/stablecoins?includePrices=true", {
+        signal: AbortSignal.timeout(15000),
+        headers: { "User-Agent": "httpay-stablecoin-monitor/1.0" },
+      });
+      if (!r.ok) throw new Error(`DeFiLlama stablecoins API returned HTTP ${r.status}`);
+      const data = await r.json();
+
+      const llamaChain = chain.charAt(0).toUpperCase() + chain.slice(1); // "Base"
+
+      // Filter to stablecoins with significant Base chain presence
+      const stablecoins = (data.peggedAssets || [])
+        .filter(s => {
+          const chainData = s.chainCirculating?.[llamaChain];
+          return chainData && (chainData.current?.peggedUSD || 0) > 100_000; // at least $100K on chain
+        })
+        .map(s => {
+          const chainData = s.chainCirculating?.[llamaChain] || {};
+          const current = chainData.current?.peggedUSD || 0;
+
+          // Get previous period supply for change calculation
+          // DeFiLlama provides circulating history at the top level too
+          const circulatingPrev = (() => {
+            if (periodDays === 1) return chainData.circulatingPrevDay?.peggedUSD || null;
+            if (periodDays === 7) return chainData.circulatingPrevWeek?.peggedUSD || null;
+            if (periodDays === 30) return chainData.circulatingPrevMonth?.peggedUSD || null;
+            return null;
+          })();
+
+          const change = circulatingPrev != null ? current - circulatingPrev : null;
+          const changePct = (circulatingPrev != null && circulatingPrev > 0)
+            ? ((change / circulatingPrev) * 100)
+            : null;
+
+          return {
+            id: s.id,
+            symbol: (s.symbol || "").toUpperCase(),
+            name: s.name,
+            pegType: s.pegType || "USD",
+            price: s.price ?? 1.0,
+            supplyOnChain: Math.round(current),
+            supplyPrev: circulatingPrev != null ? Math.round(circulatingPrev) : null,
+            change: change != null ? Math.round(change) : null,
+            changePct: changePct != null ? parseFloat(changePct.toFixed(2)) : null,
+            dominance: 0, // filled in later
+          };
+        })
+        .sort((a, b) => b.supplyOnChain - a.supplyOnChain);
+
+      // Calculate dominance
+      const totalTvl = stablecoins.reduce((s, c) => s + c.supplyOnChain, 0);
+      for (const s of stablecoins) {
+        s.dominance = totalTvl > 0 ? parseFloat(((s.supplyOnChain / totalTvl) * 100).toFixed(2)) : 0;
+      }
+
+      // Compute net flows
+      const withChange = stablecoins.filter(s => s.change != null);
+      const totalInflow = withChange.filter(s => s.change > 0).reduce((sum, s) => sum + s.change, 0);
+      const totalOutflow = Math.abs(withChange.filter(s => s.change < 0).reduce((sum, s) => sum + s.change, 0));
+      const netFlow = totalInflow - totalOutflow;
+
+      const dominant = stablecoins[0] || null;
+      const fastestGrowing = stablecoins
+        .filter(s => s.changePct != null)
+        .sort((a, b) => (b.changePct || 0) - (a.changePct || 0))[0] || null;
+
+      const enriched = stablecoins.map((s, i) => ({
+        rank: i + 1,
+        symbol: s.symbol,
+        name: s.name,
+        supplyOnBase: s.supplyOnChain,
+        supplyFormatted: `$${s.supplyOnChain >= 1e9 ? (s.supplyOnChain / 1e9).toFixed(2) + "B" : (s.supplyOnChain / 1e6).toFixed(2) + "M"}`,
+        price: s.price,
+        pegType: s.pegType,
+        [`change${period}`]: s.change,
+        [`change${period}Formatted`]: s.change != null
+          ? `${s.change > 0 ? "+" : ""}$${Math.abs(s.change / 1e6).toFixed(2)}M`
+          : null,
+        [`changePct${period}`]: s.changePct != null
+          ? `${s.changePct > 0 ? "+" : ""}${s.changePct.toFixed(1)}%`
+          : null,
+        dominance: `${s.dominance.toFixed(2)}%`,
+        netFlow: s.change == null ? null : s.change > 0 ? "Inflow 🟢" : s.change < 0 ? "Outflow 🔴" : "Neutral ⚪",
+        flowSignal: s.change == null ? "❓ No data" : s.change > 5_000_000 ? "🔥 Strong inflow" : s.change > 0 ? "🟢 Inflow" : s.change < -5_000_000 ? "⚠️ Strong outflow" : s.change < 0 ? "🔴 Outflow" : "⚪ Stable",
+        defillama: `https://defillama.com/stablecoin/${s.id}`,
+      }));
+
+      return {
+        chain: llamaChain,
+        period,
+        updatedAt: new Date().toISOString(),
+        summary: {
+          totalStablecoinTvl: totalTvl,
+          totalStablecoinTvlFormatted: `$${totalTvl >= 1e9 ? (totalTvl / 1e9).toFixed(2) + "B" : (totalTvl / 1e6).toFixed(2) + "M"}`,
+          netFlow: netFlow,
+          netFlowFormatted: `${netFlow > 0 ? "+" : ""}$${Math.abs(netFlow / 1e6).toFixed(2)}M`,
+          totalInflow: `$${(totalInflow / 1e6).toFixed(2)}M`,
+          totalOutflow: `$${(totalOutflow / 1e6).toFixed(2)}M`,
+          dominantStablecoin: dominant?.symbol || null,
+          dominantShare: dominant ? `${dominant.dominance.toFixed(2)}%` : null,
+          fastestGrowing: fastestGrowing?.symbol || null,
+          fastestGrowingChange: fastestGrowing?.changePct != null ? `+${fastestGrowing.changePct.toFixed(1)}%` : null,
+          marketSentiment: netFlow > 10_000_000 ? "Strong net inflow — bullish signal 🟢🟢" : netFlow > 0 ? "Net inflow — mildly bullish 🟢" : netFlow < -10_000_000 ? "Strong net outflow — bearish signal 🔴🔴" : "Net outflow — mildly bearish 🔴",
+          activeStablecoins: enriched.length,
+        },
+        stablecoins: enriched,
+        source: "DeFiLlama Stablecoins API",
+        tip: "Use ?period=1d or ?period=30d to change the comparison window. Add ?chain=ethereum for Ethereum data.",
+      };
+    } catch (e) {
+      return {
+        error: e.message,
+        hint: "Try ?demo=true for cached sample data",
+        chain,
+        period,
+      };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
