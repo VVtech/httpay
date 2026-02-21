@@ -423,6 +423,21 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
   });
 });
 
+// x402scan Discovery Document - https://x402scan.com
+// Follows the x402 Discovery Document spec: https://github.com/Merit-Systems/x402scan/blob/main/docs/DISCOVERY.md
+app.get("/.well-known/x402", (req, res) => {
+  // Only include static endpoints (no path params) that can be validated by x402scan
+  const staticResources = (ENDPOINTS || [])
+    .filter(ep => !ep.path.includes(":"))
+    .map(ep => `${BASE_URL}${ep.path}`);
+  res.setHeader("Content-Type", "application/json");
+  res.json({
+    version: 1,
+    resources: staticResources,
+    instructions: "httpay.xyz is a pay-per-call API marketplace with 186 endpoints. Pay with USDC on Base via x402. No API keys or subscriptions required. Use an x402-compatible client (x402-fetch, x402-axios, or the MCP server `npx @alfredz0x/httpay-mcp`) to handle payments automatically. See https://httpay.xyz for full documentation."
+  });
+});
+
 // Official Bazaar extension from @x402/extensions
 const { declareDiscoveryExtension, bazaarResourceServerExtension } = require("@x402/extensions/bazaar");
 
