@@ -8367,6 +8367,492 @@ reg("get", "/api/bridge-route-pinger", "$0.005", "🌉 Bridge Tools",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 📊 LP IL ESTIMATOR — Demo data
+// ═══════════════════════════════════════════════════════════════
+const IL_DEMO_DATA = {
+  mode: "demo",
+  note: "Sample ETH/USDC calculation — remove ?demo=true to use live mode with custom params",
+  inputs: {
+    tokenA: "ETH",
+    tokenB: "USDC",
+    entryPriceA: 3000,
+    currentPriceA: 3500,
+    liquidityUsd: 10000,
+  },
+  priceRatio: parseFloat((3500 / 3000).toFixed(6)),
+  ilPct: parseFloat(((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1).toFixed(6)),
+  ilPctFormatted: `${(((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1) * 100).toFixed(4)}%`,
+  ilUsd: parseFloat((Math.abs((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1) * 10000).toFixed(4)),
+  holdValueUsd: parseFloat((10000 * (1 + (3500 - 3000) / 3000 / 2)).toFixed(4)),
+  lpValueUsd: parseFloat((10000 * (1 + (3500 - 3000) / 3000 / 2) * (1 + ((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1))).toFixed(4)),
+  vsHolding: {
+    holdReturn: `${(((1 + (3500 - 3000) / 3000 / 2) - 1) * 100).toFixed(2)}%`,
+    lpReturnBeforeFees: `${(((1 + (3500 - 3000) / 3000 / 2) * (1 + ((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1)) - 1) * 100).toFixed(2)}%`,
+    ilCostPct: `${(Math.abs((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1) * 100).toFixed(4)}%`,
+    breakEvenApy: `${(Math.abs((2 * Math.sqrt(3500 / 3000) / (1 + 3500 / 3000)) - 1) * 100 * (365 / 30)).toFixed(2)}% APY (to recover IL in 30 days)`,
+  },
+  interpretation: "ETH price rose 16.7%. IL is ~0.38%, costing ~$38 on a $10k position. You need ~4.6% APY in fees to break even over 30 days.",
+  formula: "IL = 2×√(priceRatio) / (1 + priceRatio) − 1",
+  source: "Demo (no API call)",
+  tip: "Pass ?tokenA=ETH&tokenB=USDC&entryPriceA=3000&currentPriceA=3500&liquidityUsd=10000 for custom calculations",
+};
+
+// ═══════════════════════════════════════════════════════════════
+// 🔒 SMART CONTRACT RISK SCORER — Demo + known audited protocols
+// ═══════════════════════════════════════════════════════════════
+const KNOWN_AUDITED = new Set([
+  "aave", "uniswap", "compound", "aerodrome", "curve", "balancer", "maker", "dydx",
+  "gmx", "synthetix", "convex", "frax", "lido", "rocketpool", "chainlink",
+  "optimism", "arbitrum", "polygon", "base", "sushiswap", "1inch",
+  "pancakeswap", "velodrome", "morpho", "spark", "euler", "across",
+  "stargate", "hop", "celer", "layerzero",
+]);
+
+const RISK_DEMO_DATA = {
+  mode: "demo",
+  note: "Sample analysis of Aave V3 on Base — remove ?demo=true for live on-chain scoring",
+  address: "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5",
+  chain: "base",
+  protocol: "Aave V3",
+  riskScore: 12,
+  riskLabel: "Very Low Risk ✅",
+  riskFactors: {
+    contractAge: {
+      score: 5,
+      maxScore: 20,
+      label: "Low Risk",
+      detail: "Contract deployed Jan 2023 (~24 months old). Old contracts have more battle-testing.",
+    },
+    verified: {
+      score: 0,
+      maxScore: 20,
+      label: "Verified ✅",
+      detail: "Source code verified on Basescan. Code is transparent and auditable.",
+    },
+    proxyContract: {
+      score: 5,
+      maxScore: 15,
+      label: "Proxy Detected",
+      detail: "Upgradeable proxy pattern. Implementation can be upgraded by admin — moderate risk.",
+    },
+    tvl: {
+      score: 0,
+      maxScore: 15,
+      label: "High TVL ✅",
+      detail: "Aave V3 on Base holds ~$450M TVL. High TVL indicates market trust.",
+    },
+    auditStatus: {
+      score: 0,
+      maxScore: 20,
+      label: "Audited by Top Firms ✅",
+      detail: "Audited by OpenZeppelin, Trail of Bits, Sigma Prime. Multi-firm audit = very low smart contract risk.",
+    },
+    tokenApprovals: {
+      score: 2,
+      maxScore: 10,
+      label: "Normal",
+      detail: "Standard ERC-20 approval patterns. No unlimited-approval red flags detected.",
+    },
+  },
+  summary: {
+    totalScore: 12,
+    outOf: 100,
+    verdict: "This contract is considered very safe. It is audited, verified, has high TVL, and a long track record.",
+    recommendation: "Suitable for significant DeFi interaction. Monitor proxy upgrade events for implementation changes.",
+  },
+  sources: ["Basescan (Base)", "DeFiLlama", "Known Audited Protocols DB"],
+  fetchedAt: new Date().toISOString(),
+};
+
+// Chain configs for explorer APIs
+const EXPLORER_APIS = {
+  base:     { url: "https://api.basescan.org/api",     key: process.env.BASESCAN_API_KEY    || "" },
+  ethereum: { url: "https://api.etherscan.io/api",     key: process.env.ETHERSCAN_API_KEY   || "" },
+  arbitrum: { url: "https://api.arbiscan.io/api",      key: process.env.ARBISCAN_API_KEY    || "" },
+  optimism: { url: "https://api-optimistic.etherscan.io/api", key: process.env.OPTIMISM_API_KEY || "" },
+  polygon:  { url: "https://api.polygonscan.com/api",  key: process.env.POLYGONSCAN_API_KEY || "" },
+};
+
+// ═══════════════════════════════════════════════════════════════
+// /api/lp-il-estimator — LP Impermanent Loss Calculator
+// ═══════════════════════════════════════════════════════════════
+reg("get", "/api/lp-il-estimator", "$0.005", "📊 DeFi Analysis",
+  "LP Impermanent Loss Estimator — calculates IL for any Uniswap V2-style liquidity position. Params: ?tokenA=ETH&tokenB=USDC&entryPriceA=3000&currentPriceA=3500&liquidityUsd=10000. Demo: ?demo=true.",
+  async (req) => {
+    // Demo mode
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      return IL_DEMO_DATA;
+    }
+
+    // Parse inputs
+    const tokenA       = (req.query.tokenA || "ETH").toUpperCase().trim();
+    const tokenB       = (req.query.tokenB || "USDC").toUpperCase().trim();
+    const entryPriceA  = parseFloat(req.query.entryPriceA);
+    const liquidityUsd = parseFloat(req.query.liquidityUsd || "10000");
+
+    // We need current price — either provided or fetch from CoinGecko
+    let currentPriceA = parseFloat(req.query.currentPriceA || "0");
+    let priceSource = "provided";
+
+    if (!entryPriceA || isNaN(entryPriceA)) {
+      return {
+        error: "Missing required parameter: entryPriceA",
+        hint: "Provide ?entryPriceA=3000 (the price of tokenA in tokenB terms when you entered the LP position)",
+        example: "/api/lp-il-estimator?tokenA=ETH&tokenB=USDC&entryPriceA=3000&currentPriceA=3500",
+      };
+    }
+
+    // If currentPriceA not provided, try CoinGecko
+    if (!currentPriceA || isNaN(currentPriceA)) {
+      try {
+        const COIN_IDS = {
+          ETH: "ethereum", WETH: "ethereum", BTC: "bitcoin", WBTC: "wrapped-bitcoin",
+          USDC: "usd-coin", USDT: "tether", DAI: "dai", MATIC: "matic-network",
+          ARB: "arbitrum", OP: "optimism", LINK: "chainlink", AAVE: "aave",
+          UNI: "uniswap", CRV: "curve-dao-token", LDO: "lido-dao",
+          cbBTC: "coinbase-wrapped-btc", cbETH: "coinbase-wrapped-staked-eth",
+        };
+        const coinId = COIN_IDS[tokenA];
+        if (!coinId) throw new Error(`Unknown token: ${tokenA}. Please provide ?currentPriceA=<price>`);
+
+        const cgRes = await fetch(
+          `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`,
+          { signal: AbortSignal.timeout(8000), headers: { "Accept": "application/json" } }
+        );
+        if (!cgRes.ok) throw new Error(`CoinGecko HTTP ${cgRes.status}`);
+        const cgData = await cgRes.json();
+        currentPriceA = cgData[coinId]?.usd;
+        if (!currentPriceA) throw new Error("CoinGecko returned no price");
+        priceSource = "CoinGecko (live)";
+      } catch (err) {
+        return {
+          error: `Could not auto-fetch current price for ${tokenA}: ${err.message}`,
+          hint: "Provide ?currentPriceA=<current price> manually",
+          example: `/api/lp-il-estimator?tokenA=${tokenA}&tokenB=${tokenB}&entryPriceA=${entryPriceA}&currentPriceA=3500`,
+        };
+      }
+    }
+
+    // Core IL calculation (Uniswap V2 CPMM formula)
+    // priceRatio = currentPrice / entryPrice
+    // IL = 2×√(priceRatio) / (1 + priceRatio) − 1
+    const priceRatio = currentPriceA / entryPriceA;
+    const ilFactor   = (2 * Math.sqrt(priceRatio) / (1 + priceRatio)) - 1; // always ≤ 0
+    const ilPct      = ilFactor * 100; // negative = loss
+
+    // Value calculations assuming 50/50 split at entry
+    // At entry: 50% tokenA, 50% tokenB by value
+    const entryValueA = liquidityUsd / 2;
+    const entryValueB = liquidityUsd / 2;
+    const entryQtyA   = entryValueA / entryPriceA;  // tokens of A in pool
+    const entryQtyB   = entryValueB;                  // units of B in pool
+
+    // HOLD value at current price
+    const holdValue = entryQtyA * currentPriceA + entryQtyB;
+
+    // LP value at current price (invariant k = sqrt(x*y))
+    // LP qty: qtyA_lp = sqrt(k / currentPriceA), qtyB_lp = sqrt(k * currentPriceA)
+    const k = entryQtyA * entryQtyB;
+    const lpQtyA = Math.sqrt(k / currentPriceA);
+    const lpQtyB = Math.sqrt(k * currentPriceA);
+    const lpValue = lpQtyA * currentPriceA + lpQtyB;
+
+    const ilUsd          = lpValue - holdValue;               // negative = loss vs hold
+    const priceChangePct = ((currentPriceA - entryPriceA) / entryPriceA) * 100;
+
+    // Break-even APY: how much in fees you need per year to cover IL
+    // Over 1 year: breakEvenApy = abs(ilFactor)
+    // Over 30 days: breakEvenApy_30d = abs(ilFactor) * (365 / 30)
+    const breakEvenApy30d = Math.abs(ilFactor) * (365 / 30) * 100;
+    const breakEvenApy365 = Math.abs(ilFactor) * 100;
+
+    // IL severity label
+    const absPct = Math.abs(ilPct);
+    const severity =
+      absPct < 0.1  ? "Negligible" :
+      absPct < 0.5  ? "Very Low"   :
+      absPct < 2    ? "Low"        :
+      absPct < 5    ? "Moderate"   :
+      absPct < 10   ? "High"       : "Very High";
+
+    return {
+      inputs: {
+        tokenA,
+        tokenB,
+        entryPriceA,
+        currentPriceA,
+        liquidityUsd,
+        priceSource,
+      },
+      priceChange: {
+        absolute:   `${tokenA} moved from $${entryPriceA.toFixed(2)} → $${currentPriceA.toFixed(2)}`,
+        pct:        `${priceChangePct >= 0 ? "+" : ""}${priceChangePct.toFixed(2)}%`,
+        priceRatio: parseFloat(priceRatio.toFixed(6)),
+        direction:  currentPriceA > entryPriceA ? "up" : currentPriceA < entryPriceA ? "down" : "unchanged",
+      },
+      impermanentLoss: {
+        pct:           `${ilPct.toFixed(4)}%`,
+        pctRaw:        parseFloat(ilPct.toFixed(6)),
+        usd:           parseFloat(ilUsd.toFixed(4)),
+        usdFormatted:  `$${Math.abs(ilUsd).toFixed(2)} ${ilUsd < 0 ? "loss" : "gain"} vs holding`,
+        severity,
+      },
+      portfolioComparison: {
+        lpValueUsd:           parseFloat(lpValue.toFixed(4)),
+        holdValueUsd:         parseFloat(holdValue.toFixed(4)),
+        lpReturnPct:          `${((lpValue / liquidityUsd - 1) * 100).toFixed(2)}%`,
+        holdReturnPct:        `${((holdValue / liquidityUsd - 1) * 100).toFixed(2)}%`,
+        lpQtyA:               parseFloat(lpQtyA.toFixed(6)),
+        lpQtyB:               parseFloat(lpQtyB.toFixed(4)),
+        verdict:              ilUsd < -0.01
+          ? `Providing liquidity costs you $${Math.abs(ilUsd).toFixed(2)} vs just holding — you need fee income to compensate.`
+          : "IL is effectively zero at this price level.",
+      },
+      breakEvenApy: {
+        annualized:   `${breakEvenApy365.toFixed(4)}%`,
+        toRecover30d: `${breakEvenApy30d.toFixed(2)}% APY (to recover IL within 30 days)`,
+        toRecover7d:  `${(Math.abs(ilFactor) * (365 / 7) * 100).toFixed(2)}% APY (to recover IL within 7 days)`,
+        note:         "If your pool earns less than the break-even APY in fees, you'd have been better off just holding.",
+      },
+      formula: "IL = 2×√(priceRatio) / (1 + priceRatio) − 1  [Uniswap V2 CPMM]",
+      source:  priceSource,
+      fetchedAt: new Date().toISOString(),
+      tip: "This formula applies to Uniswap V2 / constant-product AMMs. Concentrated liquidity (V3) IL differs and depends on your price range.",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// /api/smart-contract-risk-scorer — On-chain contract risk scoring
+// ═══════════════════════════════════════════════════════════════
+reg("get", "/api/smart-contract-risk-scorer", "$0.01", "🔒 Security Tools",
+  "Smart Contract Risk Scorer — analyzes a contract's risk based on age, verification, proxy status, TVL, and audit status. Params: ?address=0x...&chain=base. Demo: ?demo=true.",
+  async (req) => {
+    // Demo mode
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      return RISK_DEMO_DATA;
+    }
+
+    const address = (req.query.address || "").trim().toLowerCase();
+    const chain   = (req.query.chain   || "base").trim().toLowerCase();
+
+    if (!address || !/^0x[0-9a-f]{40}$/i.test(address)) {
+      return {
+        error: "Missing or invalid ?address= parameter",
+        hint: "Provide a valid EVM address like ?address=0xA238Dd80C259a72e81d7e4664a9801593F98d1c5&chain=base",
+        supportedChains: Object.keys(EXPLORER_APIS),
+      };
+    }
+
+    const explorer = EXPLORER_APIS[chain];
+    if (!explorer) {
+      return {
+        error: `Unsupported chain: "${chain}"`,
+        supportedChains: Object.keys(EXPLORER_APIS),
+      };
+    }
+
+    const results = { address, chain, riskFactors: {}, errors: [] };
+    let totalPenalty = 0;
+
+    // ── 1. Contract creation (age) ─────────────────────────────
+    let deployedAt = null;
+    let deployedBlock = null;
+    try {
+      const txUrl = `${explorer.url}?module=account&action=txlist&address=${address}&startblock=0&endblock=99999999&page=1&offset=1&sort=asc${explorer.key ? `&apikey=${explorer.key}` : ""}`;
+      const txRes = await fetch(txUrl, { signal: AbortSignal.timeout(10000) });
+      if (txRes.ok) {
+        const txData = await txRes.json();
+        const firstTx = txData.result?.[0];
+        if (firstTx && firstTx.timeStamp) {
+          deployedAt    = new Date(parseInt(firstTx.timeStamp) * 1000);
+          deployedBlock = firstTx.blockNumber;
+          const ageMs   = Date.now() - deployedAt.getTime();
+          const ageDays = ageMs / (1000 * 60 * 60 * 24);
+          // Penalty: 0 if > 365 days, scaled up to 20 for brand new
+          const agePenalty = ageDays >= 365 ? 0 : ageDays >= 180 ? 5 : ageDays >= 90 ? 10 : ageDays >= 30 ? 15 : 20;
+          totalPenalty += agePenalty;
+          results.riskFactors.contractAge = {
+            score:    agePenalty,
+            maxScore: 20,
+            label:    agePenalty === 0 ? "Mature (>1 year) ✅" : agePenalty <= 5 ? "Established (>6mo)" : agePenalty <= 10 ? "Moderate age (>3mo)" : "New contract ⚠️",
+            detail:   `Deployed ${Math.round(ageDays)} days ago (${deployedAt.toISOString().slice(0, 10)}). Block ${deployedBlock}.`,
+            ageDays:  Math.round(ageDays),
+            deployedAt: deployedAt.toISOString(),
+          };
+        } else {
+          results.riskFactors.contractAge = { score: 10, maxScore: 20, label: "Unknown age", detail: "Could not determine deployment date from transaction list." };
+          totalPenalty += 10;
+        }
+      }
+    } catch (e) {
+      results.errors.push({ factor: "contractAge", error: e.message });
+      results.riskFactors.contractAge = { score: 10, maxScore: 20, label: "Lookup failed", detail: e.message };
+      totalPenalty += 10;
+    }
+
+    // ── 2. Verification status ─────────────────────────────────
+    try {
+      const verUrl = `${explorer.url}?module=contract&action=getsourcecode&address=${address}${explorer.key ? `&apikey=${explorer.key}` : ""}`;
+      const verRes = await fetch(verUrl, { signal: AbortSignal.timeout(10000) });
+      if (verRes.ok) {
+        const verData = await verRes.json();
+        const src = verData.result?.[0];
+        const isVerified      = src && src.SourceCode && src.SourceCode.length > 0;
+        const contractName    = src?.ContractName || null;
+        const compilerVersion = src?.CompilerVersion || null;
+        const isProxy         = src && (src.Proxy === "1" || (src.Implementation && src.Implementation.length > 0));
+        const implAddress     = src?.Implementation || null;
+
+        const verPenalty = isVerified ? 0 : 20;
+        totalPenalty += verPenalty;
+        results.riskFactors.verified = {
+          score:    verPenalty,
+          maxScore: 20,
+          label:    isVerified ? "Source Verified ✅" : "Unverified ❌",
+          detail:   isVerified
+            ? `Contract "${contractName}" verified. Compiler: ${compilerVersion}.`
+            : "Source code is NOT verified. Cannot inspect contract logic — high risk.",
+          contractName,
+          compilerVersion,
+          isVerified,
+        };
+
+        // ── 3. Proxy detection ─────────────────────────────────
+        const proxyPenalty = isProxy ? 10 : 0;
+        totalPenalty += proxyPenalty;
+        results.riskFactors.proxyContract = {
+          score:    proxyPenalty,
+          maxScore: 15,
+          label:    isProxy ? "Upgradeable Proxy ⚠️" : "Non-upgradeable ✅",
+          detail:   isProxy
+            ? `Proxy pattern detected. Implementation: ${implAddress || "unknown"}. Admin can upgrade contract logic.`
+            : "No proxy pattern detected. Contract logic is immutable.",
+          isProxy,
+          implementationAddress: implAddress || null,
+        };
+
+        // Check if known audited protocol via contract name
+        if (contractName) {
+          const nameLower = contractName.toLowerCase();
+          const knownProtocol = [...KNOWN_AUDITED].find(p => nameLower.includes(p));
+          if (knownProtocol) {
+            results._detectedProtocol = knownProtocol;
+          }
+        }
+      }
+    } catch (e) {
+      results.errors.push({ factor: "verification", error: e.message });
+      results.riskFactors.verified      = { score: 20, maxScore: 20, label: "Lookup failed", detail: e.message };
+      results.riskFactors.proxyContract = { score: 7,  maxScore: 15, label: "Lookup failed", detail: e.message };
+      totalPenalty += 27;
+    }
+
+    // ── 4. TVL check via DeFiLlama ─────────────────────────────
+    try {
+      const llamaRes = await fetch(
+        `https://api.llama.fi/protocol/${address}`,
+        { signal: AbortSignal.timeout(10000), headers: { "Accept": "application/json" } }
+      );
+      if (llamaRes.ok) {
+        const llamaData = await llamaRes.json();
+        const tvl = llamaData.currentChainTvls?.[chain.charAt(0).toUpperCase() + chain.slice(1)]
+          || llamaData.tvl?.[llamaData.tvl.length - 1]?.totalLiquidityUSD
+          || 0;
+        const tvlPenalty = tvl > 100_000_000 ? 0 : tvl > 10_000_000 ? 3 : tvl > 1_000_000 ? 7 : tvl > 0 ? 10 : 12;
+        totalPenalty += tvlPenalty;
+        results.riskFactors.tvl = {
+          score:    tvlPenalty,
+          maxScore: 15,
+          label:    tvl > 100e6 ? "Very High TVL ✅" : tvl > 10e6 ? "High TVL ✅" : tvl > 1e6 ? "Moderate TVL" : tvl > 0 ? "Low TVL ⚠️" : "Not in DeFiLlama",
+          detail:   tvl > 0
+            ? `DeFiLlama TVL: $${(tvl / 1e6).toFixed(2)}M on ${chain}. High TVL = greater market trust and more security scrutiny.`
+            : "Not found in DeFiLlama. May not be a DeFi protocol, or TVL is tracked differently.",
+          tvlUsd: Math.round(tvl),
+          tvlFormatted: tvl > 0 ? `$${(tvl / 1e6).toFixed(2)}M` : null,
+          protocol: llamaData.name || null,
+        };
+        if (llamaData.name) results._detectedProtocol = llamaData.name.toLowerCase();
+      } else {
+        // Try searching by name
+        totalPenalty += 8;
+        results.riskFactors.tvl = { score: 8, maxScore: 15, label: "Not tracked", detail: "Contract not found in DeFiLlama protocol database." };
+      }
+    } catch (e) {
+      results.errors.push({ factor: "tvl", error: e.message });
+      results.riskFactors.tvl = { score: 8, maxScore: 15, label: "Lookup failed", detail: e.message };
+      totalPenalty += 8;
+    }
+
+    // ── 5. Audit status ────────────────────────────────────────
+    const detectedProtocol = results._detectedProtocol || "";
+    const isKnownAudited   = [...KNOWN_AUDITED].some(p => detectedProtocol.includes(p) || address.includes(p));
+    const auditPenalty     = isKnownAudited ? 0 : 15;
+    totalPenalty += auditPenalty;
+    results.riskFactors.auditStatus = {
+      score:    auditPenalty,
+      maxScore: 20,
+      label:    isKnownAudited ? "Known Audited Protocol ✅" : "Audit Unknown ⚠️",
+      detail:   isKnownAudited
+        ? `"${detectedProtocol}" is on the known-audited protocols list (Aave, Uniswap, Compound, Aerodrome, etc.).`
+        : "Not found in known-audited protocols list. This doesn't mean unaudited — just unrecognized. Check Immunefi or protocol docs.",
+      knownAuditedProtocols: [...KNOWN_AUDITED].sort().join(", "),
+    };
+
+    // ── 6. Token approval risk (static heuristic) ──────────────
+    // We don't have easy free-tier API for this, so use a heuristic
+    const approvalPenalty = results.riskFactors.proxyContract?.isProxy ? 5 : 2;
+    totalPenalty += approvalPenalty;
+    results.riskFactors.tokenApprovals = {
+      score:    approvalPenalty,
+      maxScore: 10,
+      label:    approvalPenalty <= 2 ? "Standard patterns" : "Elevated (proxy) ⚠️",
+      detail:   results.riskFactors.proxyContract?.isProxy
+        ? "Proxy contracts can change approval logic on upgrade. Review implementation address for unlimited-approval patterns."
+        : "Standard interaction patterns assumed. Review allowances on revoke.cash before interacting.",
+    };
+
+    // ── Final scoring ──────────────────────────────────────────
+    const riskScore = Math.min(100, Math.max(0, totalPenalty));
+    const riskLabel =
+      riskScore <= 10  ? "Very Low Risk ✅"  :
+      riskScore <= 25  ? "Low Risk ✅"        :
+      riskScore <= 45  ? "Moderate Risk ⚠️"  :
+      riskScore <= 65  ? "High Risk 🔴"       : "Very High Risk 🚨";
+
+    const verdict =
+      riskScore <= 10 ? "This contract shows very low risk signals. It's verified, mature, potentially audited, and has strong TVL backing." :
+      riskScore <= 25 ? "Low risk overall. Some minor factors (e.g. newer contract or unknown audit) but generally safe-looking." :
+      riskScore <= 45 ? "Moderate risk. Exercise caution — review the specific risk factors before significant interaction." :
+      riskScore <= 65 ? "High risk detected. Multiple concerning signals. Do thorough research before interacting." :
+      "Very high risk. Multiple major red flags. Extreme caution advised — consider avoiding this contract.";
+
+    delete results._detectedProtocol;
+
+    return {
+      address,
+      chain,
+      riskScore,
+      riskLabel,
+      riskFactors: results.riskFactors,
+      summary: {
+        totalScore: riskScore,
+        outOf: 100,
+        verdict,
+        maxPossiblePenalty: 100,
+        recommendation: riskScore <= 25
+          ? "Generally safe to interact with, but always DYOR."
+          : "Review flagged risk factors carefully before committing funds.",
+      },
+      errors: results.errors.length > 0 ? results.errors : undefined,
+      sources: ["Basescan/Etherscan", "DeFiLlama", "Known Audited Protocols DB"],
+      fetchedAt: new Date().toISOString(),
+      tip: "Score is 0 (best) to 100 (worst). Add ?demo=true to see a sample Aave V3 analysis.",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
