@@ -10899,6 +10899,654 @@ reg("get", "/api/stablecoin-flow-monitor", "$0.005", "📊 DeFi Analysis",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 🔒 SECURITY TOOLS — Smart Contract Audit Scanner ($0.05)
+// Automated vulnerability scanner using pattern matching + live source code
+// ═══════════════════════════════════════════════════════════════
+
+// Well-known audited protocols — these get an "Audited ✅" badge
+const AUDITED_CONTRACTS = new Set([
+  // Aave
+  "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2", // Aave V3 Pool (Ethereum)
+  "0xa238dd80c259a72e81d7e4664a9801593f98d1c5", // Aave V3 Pool (Base)
+  // Uniswap
+  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad", // Uniswap Universal Router (Base)
+  "0x2626664c2603336e57b271c5c0b26f421741e481", // Uniswap V3 Router (Base)
+  // Compound
+  "0x3d9819210a31b4961b30ef54be2aed79b9c9cd3b", // Compound Comptroller (Ethereum)
+  // Aerodrome
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43", // Aerodrome Router (Base)
+  // Curve
+  "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f", // Curve Router (Ethereum)
+]);
+
+// Known protocol name → audit status
+const AUDITED_PROTOCOL_NAMES = [
+  "aave", "uniswap", "compound", "curve", "balancer", "maker", "makerdao",
+  "aerodrome", "velodrome", "morpho", "lido", "pendle", "convex", "sushiswap",
+  "pancakeswap", "dydx", "gmx", "chainlink", "openzeppelin", "gnosis",
+  "rocket pool", "frax", "synthetix", "1inch", "paraswap", "cowswap",
+  "stargate", "layerzero", "across", "hop", "optimism", "arbitrum",
+  "moonwell", "seamless", "extra finance",
+];
+
+// Demo: a known vulnerable ERC-20 contract (reentrancy + unchecked return)
+const DEMO_VULNERABLE_SOURCE = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+interface IERC20 {
+    function transfer(address to, uint256 amount) external returns (bool);
+    function approve(address spender, uint256 amount) external returns (bool);
+}
+
+interface AggregatorV3Interface {
+    function latestRoundData() external view returns (
+        uint80 roundId, int256 answer, uint256 startedAt,
+        uint256 updatedAt, uint80 answeredInRound
+    );
+}
+
+contract VulnerableVault {
+    mapping(address => uint256) public balances;
+    AggregatorV3Interface public priceFeed;
+    IERC20 public token;
+    address public owner;
+
+    constructor(address _feed, address _token) {
+        priceFeed = AggregatorV3Interface(_feed);
+        token = IERC20(_token);
+        owner = msg.sender;
+    }
+
+    // VULNERABILITY 1: Oracle staleness — updatedAt never checked
+    function getPrice() public view returns (int256) {
+        (, int256 price, , , ) = priceFeed.latestRoundData();
+        return price;
+    }
+
+    // VULNERABILITY 2 + 3: Reentrancy — external call before state update
+    function withdraw(uint256 amount) external {
+        require(balances[msg.sender] >= amount, "Insufficient");
+        // External call BEFORE state update — reentrancy risk!
+        (bool success, ) = msg.sender.call{value: amount}("");
+        require(success, "Transfer failed");
+        balances[msg.sender] -= amount; // State updated AFTER external call
+    }
+
+    // VULNERABILITY 4: Unchecked return value from transfer
+    function claimTokens(address to, uint256 amount) external {
+        token.transfer(to, amount); // Return value ignored!
+    }
+
+    // VULNERABILITY 5: Dangling approval — no revocation after use
+    function approveForAll(address spender) external {
+        token.approve(spender, type(uint256).max); // Approve max, never revoked
+    }
+
+    function deposit() external payable {
+        balances[msg.sender] += msg.value;
+    }
+}`;
+
+// Vulnerability pattern checkers — each returns {found, findings[]}
+function checkOracleStaleness(source) {
+  const findings = [];
+  // Look for latestRoundData calls
+  const latestRoundPattern = /latestRoundData\s*\(/g;
+  const updatedAtPattern = /updatedAt/g;
+  const answeredInRoundPattern = /answeredInRound/g;
+
+  const hasLatestRound = latestRoundPattern.test(source);
+  const hasUpdatedAt = updatedAtPattern.test(source);
+  const hasAnsweredIn = answeredInRoundPattern.test(source);
+
+  if (hasLatestRound && !hasUpdatedAt && !hasAnsweredIn) {
+    // Find the context
+    const lines = source.split("\n");
+    const snippets = [];
+    lines.forEach((line, i) => {
+      if (line.includes("latestRoundData")) {
+        snippets.push(`L${i + 1}: ${line.trim()}`);
+      }
+    });
+
+    findings.push({
+      severity: "High",
+      check: "Oracle Staleness",
+      description: "latestRoundData() called without validating updatedAt or answeredInRound. Stale oracle data can lead to incorrect pricing and financial loss.",
+      recommendation: "Always check `updatedAt + heartbeatInterval >= block.timestamp` and `answeredInRound >= roundId` after calling latestRoundData().",
+      codeSnippet: snippets.slice(0, 3).join("\n"),
+    });
+  } else if (hasLatestRound && hasUpdatedAt) {
+    findings.push({
+      severity: "Info",
+      check: "Oracle Staleness",
+      description: "latestRoundData() found with updatedAt check — staleness protection appears present.",
+      recommendation: "Verify the heartbeat interval check is tight enough for your use case.",
+      codeSnippet: null,
+    });
+  }
+  return findings;
+}
+
+function checkDanglingApprovals(source) {
+  const findings = [];
+  const approvePattern = /\.approve\s*\(|forceApprove\s*\(/g;
+  const revokePattern = /\.approve\s*\(\s*\w+\s*,\s*0\s*\)|safeApprove\s*\(\s*\w+\s*,\s*0\s*\)/g;
+
+  const approveMatches = source.match(approvePattern) || [];
+  const revokeMatches = source.match(revokePattern) || [];
+
+  if (approveMatches.length > 0) {
+    const hasMaxApprove = /approve\s*\([^,]+,\s*(?:type\s*\(\s*uint256\s*\)\.max|2\s*\*\*\s*256\s*-\s*1|115792089237316195423570985008687907853269984665640564039457584007913129639935)/g.test(source);
+
+    if (hasMaxApprove && revokeMatches.length === 0) {
+      const lines = source.split("\n");
+      const snippets = [];
+      lines.forEach((line, i) => {
+        if (line.includes("approve") && !line.trim().startsWith("//")) {
+          snippets.push(`L${i + 1}: ${line.trim()}`);
+        }
+      });
+
+      findings.push({
+        severity: "Medium",
+        check: "Dangling Approvals",
+        description: "Unlimited token approvals (type(uint256).max) found without revocation. If the approved spender is compromised, all approved tokens are at risk.",
+        recommendation: "Use approve-then-revoke patterns. Grant exact amounts needed. Consider using SafeERC20.forceApprove() and revoking after use with approve(spender, 0).",
+        codeSnippet: snippets.slice(0, 3).join("\n"),
+      });
+    } else if (approveMatches.length > 0) {
+      findings.push({
+        severity: "Low",
+        check: "Dangling Approvals",
+        description: `${approveMatches.length} approve() call(s) found. Verify all approvals are scoped to exact amounts and revoked after use.`,
+        recommendation: "Audit each approve() call. Use exact amounts rather than unlimited approvals where possible.",
+        codeSnippet: null,
+      });
+    }
+  }
+  return findings;
+}
+
+function checkReentrancy(source) {
+  const findings = [];
+  // Look for external calls (call{value:}, send, transfer) followed by state changes
+  const externalCallPattern = /\.call\s*\{[^}]*value[^}]*\}|\.call\s*\(|\.send\s*\(|\.transfer\s*\(/g;
+  const stateChangeAfterCall = /\.call[^;]*;\s*\n(?:[^;]*\n){0,5}[^;]*\s*(?:balances|balance|amount|total|supply|state)\s*[-+]?=/g;
+
+  const externalCalls = source.match(externalCallPattern) || [];
+  const reentrancyRisk = stateChangeAfterCall.test(source);
+
+  // Check for CEI (Checks-Effects-Interactions) violations
+  // Simple heuristic: external call before -= or assignment on balances
+  const lines = source.split("\n");
+  let hasCallBeforeStateUpdate = false;
+  let callSnippets = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if ((line.includes(".call{") || line.includes(".call(") || line.includes(".send(")) && !line.trim().startsWith("//")) {
+      // Check next 5 lines for state updates
+      for (let j = i + 1; j < Math.min(i + 6, lines.length); j++) {
+        if (/balances|balance|amount|total|supply|pending/.test(lines[j]) &&
+            /[-+]?=/.test(lines[j]) && !lines[j].trim().startsWith("//")) {
+          hasCallBeforeStateUpdate = true;
+          callSnippets.push(`L${i + 1}: ${line.trim()}`);
+          callSnippets.push(`L${j + 1}: ${lines[j].trim()} ← state update after external call`);
+          break;
+        }
+      }
+    }
+  }
+
+  const hasReentrancyGuard = /nonReentrant|ReentrancyGuard|reentrancyLock|locked\s*=\s*true/g.test(source);
+
+  if (hasCallBeforeStateUpdate && !hasReentrancyGuard) {
+    findings.push({
+      severity: "Critical",
+      check: "Reentrancy Risk",
+      description: "External call detected before state update (violates Checks-Effects-Interactions pattern). No reentrancy guard found. Attacker could drain funds by re-entering the function.",
+      recommendation: "Apply the CEI pattern: update all state before making external calls. Use OpenZeppelin's ReentrancyGuard (nonReentrant modifier). Consider using a mutex lock.",
+      codeSnippet: callSnippets.slice(0, 6).join("\n"),
+    });
+  } else if (externalCalls.length > 0 && !hasReentrancyGuard) {
+    findings.push({
+      severity: "Medium",
+      check: "Reentrancy Risk",
+      description: `${externalCalls.length} external call(s) found without reentrancy guard. While no direct CEI violation detected, consider adding protection.`,
+      recommendation: "Add OpenZeppelin ReentrancyGuard or use a mutex. Ensure state updates always happen before external calls.",
+      codeSnippet: null,
+    });
+  } else if (hasReentrancyGuard) {
+    findings.push({
+      severity: "Info",
+      check: "Reentrancy Risk",
+      description: "Reentrancy guard (nonReentrant or equivalent) detected. External calls appear protected.",
+      recommendation: "Verify guard is applied to all external-call functions.",
+      codeSnippet: null,
+    });
+  }
+  return findings;
+}
+
+function checkUncheckedReturns(source) {
+  const findings = [];
+  // IERC20 transfer without checking return value
+  // Look for token.transfer() or .transfer() where return is not captured
+  const lines = source.split("\n");
+  const uncheckedTransfers = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith("//") || line.startsWith("*")) continue;
+
+    // Pattern: token.transfer(...) or IERC20(...).transfer(...) without bool/return
+    if (/\w+\.transfer\s*\(/.test(line) &&
+        !line.startsWith("bool ") && !line.startsWith("require") &&
+        !line.includes("= ") && !line.includes("bool ") &&
+        !line.includes("SafeERC20") && !line.includes("safeTransfer")) {
+      uncheckedTransfers.push(`L${i + 1}: ${line}`);
+    }
+
+    // Low-level .send() without require
+    if (/\.send\s*\(/.test(line) && !line.includes("require") && !line.includes("bool ")) {
+      uncheckedTransfers.push(`L${i + 1}: ${line} ← .send() return unchecked`);
+    }
+  }
+
+  const usesSafeERC20 = /SafeERC20|safeTransfer|safeTransferFrom/.test(source);
+
+  if (uncheckedTransfers.length > 0 && !usesSafeERC20) {
+    findings.push({
+      severity: "High",
+      check: "Unchecked Return Values",
+      description: `${uncheckedTransfers.length} transfer() call(s) with unchecked return value. Non-standard ERC-20 tokens may return false instead of reverting on failure, silently failing transfers.`,
+      recommendation: "Use OpenZeppelin's SafeERC20.safeTransfer() which checks return values and reverts on failure. Or manually check: `require(token.transfer(to, amount), 'Transfer failed')`.",
+      codeSnippet: uncheckedTransfers.slice(0, 3).join("\n"),
+    });
+  } else if (usesSafeERC20) {
+    findings.push({
+      severity: "Info",
+      check: "Unchecked Return Values",
+      description: "SafeERC20 detected — transfer return values are properly handled.",
+      recommendation: "No action needed.",
+      codeSnippet: null,
+    });
+  }
+  return findings;
+}
+
+function checkProxyPattern(source) {
+  const findings = [];
+  const isProxy = /delegatecall|IMPLEMENTATION_SLOT|_IMPLEMENTATION_SLOT|EIP1967|upgradeable|Upgradeable|UUPSUpgradeable|TransparentUpgrade|ProxyAdmin/.test(source);
+  const hasAdminControl = /onlyOwner|onlyAdmin|onlyProxyAdmin|_authorizeUpgrade/.test(source);
+
+  if (isProxy) {
+    const isUUPS = /UUPSUpgradeable|_authorizeUpgrade/.test(source);
+    const isTransparent = /TransparentUpgradeableProxy|ProxyAdmin/.test(source);
+    const proxyType = isUUPS ? "UUPS" : isTransparent ? "Transparent Proxy" : "Custom Proxy";
+
+    findings.push({
+      severity: "Medium",
+      check: "Proxy / Upgradeable Contract",
+      description: `Upgradeable proxy pattern detected (${proxyType}). The implementation can be changed by the admin. This introduces centralization risk — admin could upgrade to malicious code.`,
+      recommendation: "Verify the proxy admin is a multisig or timelock. Check upgrade authorization function (_authorizeUpgrade). Consider if upgradeability is necessary.",
+      codeSnippet: isUUPS ? "UUPS proxy: admin can call upgradeToAndCall()" : "Transparent proxy: ProxyAdmin controls upgrades",
+    });
+
+    if (!hasAdminControl) {
+      findings.push({
+        severity: "High",
+        check: "Proxy Admin Control",
+        description: "Proxy upgrade functions found without clear access control. Anyone may be able to upgrade the implementation.",
+        recommendation: "Ensure upgrade functions are protected by onlyOwner, onlyAdmin, or a governance mechanism.",
+        codeSnippet: null,
+      });
+    }
+  }
+  return findings;
+}
+
+function checkAccessControl(source) {
+  const findings = [];
+  const hasOwner = /onlyOwner|Ownable/.test(source);
+  const hasRoles = /AccessControl|hasRole|grantRole/.test(source);
+  const hasRenounce = /renounceOwnership|renounced/.test(source);
+  const selfDestructPresent = /selfdestruct|suicide\s*\(/.test(source);
+
+  if (selfDestructPresent) {
+    findings.push({
+      severity: "High",
+      check: "Self-Destruct Present",
+      description: "selfdestruct() found in contract. If called, the contract code is removed and all ETH sent to a target. Dangerous if admin-controlled.",
+      recommendation: "Remove selfdestruct if not required. If needed, protect with multisig and timelock.",
+      codeSnippet: null,
+    });
+  }
+
+  if (hasOwner && !hasRoles) {
+    findings.push({
+      severity: "Low",
+      check: "Centralized Access Control",
+      description: "Single owner/admin pattern (Ownable). If the owner key is compromised, all privileged functions are at risk.",
+      recommendation: "Consider upgrading to multi-sig ownership (e.g., Gnosis Safe) or role-based access control (OpenZeppelin AccessControl).",
+      codeSnippet: null,
+    });
+  }
+  return findings;
+}
+
+function computeAuditRiskScore(findings) {
+  let score = 0; // 0 = safest, 100 = most risky
+  const weights = { Critical: 30, High: 20, Medium: 10, Low: 5, Info: 0 };
+  for (const f of findings) {
+    score += weights[f.severity] || 0;
+  }
+  return Math.min(100, score);
+}
+
+function riskScoreToLabel(score) {
+  if (score >= 70) return "🔴 Critical";
+  if (score >= 45) return "🟠 High";
+  if (score >= 20) return "🟡 Medium";
+  if (score >= 5) return "🟢 Low";
+  return "✅ Minimal";
+}
+
+async function fetchContractSource(address, chain) {
+  // Select appropriate block explorer API
+  const chainConfig = {
+    base: { url: "https://api.basescan.org/api", apiKey: process.env.BASESCAN_API_KEY || "" },
+    ethereum: { url: "https://api.etherscan.io/api", apiKey: process.env.ETHERSCAN_API_KEY || process.env.BASESCAN_API_KEY || "" },
+    arbitrum: { url: "https://api.arbiscan.io/api", apiKey: process.env.BASESCAN_API_KEY || "" },
+    optimism: { url: "https://api-optimistic.etherscan.io/api", apiKey: process.env.BASESCAN_API_KEY || "" },
+    polygon: { url: "https://api.polygonscan.com/api", apiKey: process.env.BASESCAN_API_KEY || "" },
+  };
+
+  const config = chainConfig[chain.toLowerCase()] || chainConfig.base;
+  const srcUrl = `${config.url}?module=contract&action=getsourcecode&address=${address}&apikey=${config.apiKey}`;
+  const txUrl = `${config.url}?module=account&action=txlist&address=${address}&startblock=0&endblock=1&sort=asc&apikey=${config.apiKey}`;
+
+  const [srcRes, txRes] = await Promise.allSettled([
+    fetch(srcUrl, { signal: AbortSignal.timeout(10000) }).then(r => r.json()),
+    fetch(txUrl, { signal: AbortSignal.timeout(8000) }).then(r => r.json()),
+  ]);
+
+  const srcData = srcRes.status === "fulfilled" ? srcRes.value : null;
+  const txData = txRes.status === "fulfilled" ? txRes.value : null;
+
+  const info = srcData?.result?.[0] || {};
+  const isVerified = info.ABI && info.ABI !== "Contract source code not verified";
+
+  // Extract contract age from earliest transaction
+  let deployedAt = null;
+  let deployedBlock = null;
+  if (txData?.result && Array.isArray(txData.result) && txData.result.length > 0) {
+    const firstTx = txData.result[0];
+    if (firstTx.timeStamp) {
+      deployedAt = new Date(parseInt(firstTx.timeStamp) * 1000).toISOString();
+      deployedBlock = firstTx.blockNumber;
+    }
+  }
+
+  // Extract all source files for multi-file contracts
+  let sourceCode = "";
+  if (isVerified && info.SourceCode) {
+    try {
+      // Handle JSON-encoded multi-file source
+      let raw = info.SourceCode;
+      if (raw.startsWith("{{")) {
+        // Double-braced JSON (Etherscan format)
+        const parsed = JSON.parse(raw.slice(1, -1));
+        sourceCode = Object.values(parsed.sources || {}).map(s => s.content).join("\n\n");
+      } else if (raw.startsWith("{")) {
+        const parsed = JSON.parse(raw);
+        if (parsed.sources) {
+          sourceCode = Object.values(parsed.sources).map(s => s.content || "").join("\n\n");
+        } else {
+          sourceCode = raw;
+        }
+      } else {
+        sourceCode = raw;
+      }
+    } catch {
+      sourceCode = info.SourceCode || "";
+    }
+  }
+
+  return {
+    isVerified,
+    contractName: info.ContractName || null,
+    compiler: info.CompilerVersion || null,
+    isProxy: info.Proxy === "1",
+    implementation: info.Implementation || null,
+    sourceCode,
+    deployedAt,
+    deployedBlock,
+  };
+}
+
+// Known audit status lookup — check contract name + address
+function checkKnownAuditStatus(contractName, address, sourceCode) {
+  const addressLower = (address || "").toLowerCase();
+  const nameLower = (contractName || "").toLowerCase();
+  const sourceLower = (sourceCode || "").toLowerCase();
+
+  // Check address against known audited contracts
+  if (AUDITED_CONTRACTS.has(addressLower)) {
+    return { status: "Audited ✅", detail: "This contract address is in our audited protocol database." };
+  }
+
+  // Check protocol name
+  for (const name of AUDITED_PROTOCOL_NAMES) {
+    if (nameLower.includes(name) || sourceLower.includes(`@title ${name}`) || sourceLower.includes(`* ${name}`)) {
+      return { status: "Likely Audited ✅", detail: `Contract name matches known audited protocol: ${name}` };
+    }
+  }
+
+  // Check for audit comments in source
+  const hasAuditComment = /audit(?:ed)?(?:\s+by)?:?\s+(\w+)|security\s+review|bug\s+bounty/gi.test(sourceCode);
+  if (hasAuditComment) {
+    return { status: "Audit Evidence Found 📋", detail: "Audit-related comments or security review references found in source code." };
+  }
+
+  return { status: "No Audit Found ⚠️", detail: "No known audit found for this contract. Always DYOR before interacting." };
+}
+
+reg("get", "/api/contract-audit-scanner", "$0.05", "🔒 Security Tools",
+  "Automated smart contract security scanner — checks for reentrancy, oracle staleness, unchecked returns, proxy risks, and more. Returns risk score and actionable findings.",
+  async (req) => {
+    const address = req.query.address;
+    const chain = (req.query.chain || "base").toLowerCase();
+    const isDemo = req.query.demo === "true" || req.query.demo === "1" || !address;
+
+    // ─── DEMO MODE ───────────────────────────────────────────────
+    if (isDemo) {
+      const demoSource = DEMO_VULNERABLE_SOURCE;
+      const allFindings = [
+        ...checkOracleStaleness(demoSource),
+        ...checkDanglingApprovals(demoSource),
+        ...checkReentrancy(demoSource),
+        ...checkUncheckedReturns(demoSource),
+        ...checkProxyPattern(demoSource),
+        ...checkAccessControl(demoSource),
+      ];
+
+      const riskScore = computeAuditRiskScore(allFindings);
+      const criticalCount = allFindings.filter(f => f.severity === "Critical").length;
+      const highCount = allFindings.filter(f => f.severity === "High").length;
+      const mediumCount = allFindings.filter(f => f.severity === "Medium").length;
+
+      return {
+        demo: true,
+        address: "0xVulnerableVault (Demo Contract)",
+        chain: "base",
+        contractName: "VulnerableVault",
+        verified: true,
+        auditStatus: "No Audit Found ⚠️",
+        deployedAt: null,
+        isProxy: false,
+        riskScore,
+        riskLabel: riskScoreToLabel(riskScore),
+        summary: {
+          totalFindings: allFindings.filter(f => f.severity !== "Info").length,
+          critical: criticalCount,
+          high: highCount,
+          medium: mediumCount,
+          low: allFindings.filter(f => f.severity === "Low").length,
+          info: allFindings.filter(f => f.severity === "Info").length,
+        },
+        findings: allFindings,
+        topRecommendations: [
+          "Fix the reentrancy vulnerability immediately — move state updates before external calls",
+          "Add staleness check to Chainlink oracle: require(updatedAt + 1 hours >= block.timestamp)",
+          "Replace token.transfer() with SafeERC20.safeTransfer()",
+          "Replace unlimited approvals with exact amounts, revoke after use",
+        ],
+        note: "Demo mode — showing analysis of a known-vulnerable contract pattern. Pass ?address=0x...&chain=base for live analysis.",
+        sourceCodePreview: demoSource.slice(0, 500) + "...",
+        scannedAt: new Date().toISOString(),
+      };
+    }
+
+    // ─── LIVE MODE ────────────────────────────────────────────────
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address. Must be 0x followed by 40 hex characters." };
+    }
+
+    let contractData;
+    try {
+      contractData = await fetchContractSource(address, chain);
+    } catch (e) {
+      return { error: `Failed to fetch contract data: ${e.message}`, address, chain };
+    }
+
+    const { isVerified, contractName, compiler, isProxy, implementation, sourceCode, deployedAt, deployedBlock } = contractData;
+
+    // If no source code, we can still report basic info
+    if (!isVerified || !sourceCode) {
+      return {
+        address,
+        chain,
+        contractName: contractName || "Unknown",
+        verified: false,
+        auditStatus: "Cannot Audit — Unverified ⛔",
+        deployedAt,
+        isProxy,
+        implementation: implementation || null,
+        riskScore: 75,
+        riskLabel: "🟠 High",
+        summary: {
+          totalFindings: 1,
+          critical: 0,
+          high: 1,
+          medium: 0,
+          low: 0,
+          info: 0,
+        },
+        findings: [{
+          severity: "High",
+          check: "Verification Status",
+          description: "Contract source code is NOT verified on the block explorer. Cannot perform static analysis. Unverified contracts are a significant red flag — you cannot audit what you cannot read.",
+          recommendation: "Only interact with verified contracts. If you own this contract, verify it on Basescan/Etherscan immediately.",
+          codeSnippet: null,
+        }],
+        topRecommendations: ["Do not interact with unverified contracts unless you have access to the source code separately."],
+        scannedAt: new Date().toISOString(),
+      };
+    }
+
+    // Run all vulnerability checks
+    const allFindings = [
+      ...checkOracleStaleness(sourceCode),
+      ...checkDanglingApprovals(sourceCode),
+      ...checkReentrancy(sourceCode),
+      ...checkUncheckedReturns(sourceCode),
+      ...checkProxyPattern(sourceCode),
+      ...checkAccessControl(sourceCode),
+    ];
+
+    // Add verification status as Info finding
+    allFindings.push({
+      severity: "Info",
+      check: "Verification Status",
+      description: `Source code verified on ${chain} block explorer. Compiler: ${compiler || "unknown"}.`,
+      recommendation: "Verified source code allows audit. Good practice.",
+      codeSnippet: null,
+    });
+
+    // Contract age finding
+    if (deployedAt) {
+      const ageMs = Date.now() - new Date(deployedAt).getTime();
+      const ageDays = Math.floor(ageMs / 86400000);
+      const ageMonths = Math.floor(ageDays / 30);
+      const isNew = ageDays < 30;
+      allFindings.push({
+        severity: isNew ? "Medium" : "Info",
+        check: "Contract Age",
+        description: isNew
+          ? `Contract deployed only ${ageDays} day(s) ago (${deployedAt.slice(0, 10)}). New contracts have less time to be battle-tested.`
+          : `Contract deployed ${ageMonths} month(s) ago (${deployedAt.slice(0, 10)}), block #${deployedBlock}. ${ageDays > 365 ? "Battle-tested contract with significant age." : "Moderate age."}`,
+        recommendation: isNew ? "Exercise extra caution with recently deployed contracts. Wait for community review." : "Contract has sufficient age for basic trust.",
+        codeSnippet: null,
+      });
+    }
+
+    // Proxy implementation note
+    if (isProxy && implementation) {
+      allFindings.push({
+        severity: "Medium",
+        check: "Proxy Implementation",
+        description: `This is a proxy contract. Implementation address: ${implementation}. Security depends on the implementation contract, not just this proxy.`,
+        recommendation: `Audit the implementation contract at ${implementation} as well.`,
+        codeSnippet: null,
+      });
+    }
+
+    const auditStatus = checkKnownAuditStatus(contractName, address, sourceCode);
+    const riskScore = computeAuditRiskScore(allFindings);
+
+    const recommendations = [];
+    const criticalFindings = allFindings.filter(f => f.severity === "Critical");
+    const highFindings = allFindings.filter(f => f.severity === "High");
+    for (const f of [...criticalFindings, ...highFindings].slice(0, 4)) {
+      recommendations.push(f.recommendation);
+    }
+    if (recommendations.length === 0) {
+      recommendations.push("No critical issues found. Continue with standard due diligence.");
+    }
+
+    return {
+      address,
+      chain,
+      contractName: contractName || "Unknown",
+      verified: isVerified,
+      compiler,
+      auditStatus: auditStatus.status,
+      auditDetail: auditStatus.detail,
+      deployedAt,
+      deployedBlock,
+      isProxy,
+      implementation: implementation || null,
+      riskScore,
+      riskLabel: riskScoreToLabel(riskScore),
+      summary: {
+        totalFindings: allFindings.filter(f => f.severity !== "Info").length,
+        critical: allFindings.filter(f => f.severity === "Critical").length,
+        high: allFindings.filter(f => f.severity === "High").length,
+        medium: allFindings.filter(f => f.severity === "Medium").length,
+        low: allFindings.filter(f => f.severity === "Low").length,
+        info: allFindings.filter(f => f.severity === "Info").length,
+      },
+      findings: allFindings,
+      topRecommendations: recommendations,
+      sourceCodeLength: sourceCode.length,
+      scannedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
