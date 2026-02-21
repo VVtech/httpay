@@ -10166,6 +10166,399 @@ reg("get", "/api/gas-tracker-advanced", "$0.005", "⛽ Gas Tools",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 🐋 WHALE TRACKER — Large token transfer monitor on Base
+// Daydreams Bounty Agent — monitors whale movements via Basescan
+// ═══════════════════════════════════════════════════════════════
+
+// Known token config for Base chain
+const WHALE_TOKEN_CONFIG = {
+  USDC:  { address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6,  cgId: "usd-coin",                   priceUsd: 1.00 },
+  WETH:  { address: "0x4200000000000000000000000000000000000006", decimals: 18, cgId: "ethereum",                    priceUsd: 3200 },
+  cbETH: { address: "0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22", decimals: 18, cgId: "coinbase-wrapped-staked-eth", priceUsd: 3400 },
+  cbBTC: { address: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", decimals: 8,  cgId: "bitcoin",                    priceUsd: 95000 },
+  USDT:  { address: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", decimals: 6,  cgId: "tether",                     priceUsd: 1.00 },
+};
+
+// Known entity labels for Base — frequently involved in whale txs
+const WHALE_ADDRESS_LABELS = {
+  "0x18cd499e3d7ed42feba1b3fd669b649d1bd4b70": "Aave V3 Pool",
+  "0x2626664c2603336e57b271c5c0b26f421741e481": "Uniswap V3 Router",
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43": "Aerodrome Router",
+  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "Circle (USDC)",
+  "0x4200000000000000000000000000000000000006": "WETH Contract",
+  "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": "cbBTC Contract",
+  "0x3154cf16ccdb4c6d922629664174b904d80f2c35": "Circle Reserve",
+  "0x420dd381b31aef6683db6b902084cb0ffc8a2b71": "Coinbase MPC Wallet",
+  "0x56c526b0159a258887e0d79ec3a80dfb940d0cd7": "Coinbase L2 Bridge",
+  "0x9a8f92a830a5cb89a3816e3d267cb7791c16b04d": "Coinbase Exchange",
+  "0x198ef1ec325a96cc354c7266a038be8b5c558f67": "Uniswap Universal Router",
+  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": "Uniswap Universal Router v2",
+  "0xb02c930c2825a960a50ba4ab005e8264498b64a0": "Aerodrome Factory",
+  "0x940181a94a35a4569e4529a3cdfb74e38fd98631": "Aerodrome (AERO)",
+  "0x00000000219ab540356cbb839cbe05303d7705fa": "ETH2 Deposit Contract",
+  "0x0d0707963952f2fba59dd06f2b425ace40b492fe": "Gate.io",
+  "0xf89d7b9c864f589bbf53a82105107622b35eaa40": "Bybit",
+  "0x7cbd4f9f5e3956a54c4b96cc69b8b87eb5c9a4cf": "Aerodrome CL Pool",
+  "0x78d3e68c76955889d58c14b3de88b37dba4782f2": "Moonwell Lending Pool",
+  "0x2ac8ac9f39cefd0cbf5e69cddb4d6bcd8a09b1a1": "Extra Finance Pool",
+  "0x57ce905cfc4b9026a2e5b30498f4fec50c7c5f37": "Morpho Blue",
+};
+
+function labelAddress(addr) {
+  const lower = (addr || "").toLowerCase();
+  return WHALE_ADDRESS_LABELS[lower] || null;
+}
+
+function classifyDirection(fromLabel, toLabel) {
+  const exchanges = new Set(["Coinbase Exchange", "Gate.io", "Bybit"]);
+  const defi = new Set(["Aave V3 Pool", "Uniswap V3 Router", "Uniswap Universal Router", "Uniswap Universal Router v2", "Aerodrome Router", "Aerodrome Factory", "Morpho Blue", "Moonwell Lending Pool", "Extra Finance Pool"]);
+  const isExchangeFrom = fromLabel && exchanges.has(fromLabel);
+  const isExchangeTo = toLabel && exchanges.has(toLabel);
+  const isDeFiFrom = fromLabel && defi.has(fromLabel);
+  const isDeFiTo = toLabel && defi.has(toLabel);
+  if (isExchangeFrom && !isExchangeTo) return "Exchange Withdrawal";
+  if (isExchangeTo && !isExchangeFrom) return "Exchange Deposit";
+  if (isDeFiTo && !isExchangeFrom) return "DeFi Deposit";
+  if (isDeFiFrom && !isExchangeTo) return "DeFi Withdrawal";
+  if (fromLabel && toLabel) return "Entity Transfer";
+  if (!fromLabel && !toLabel) return "Whale-to-Whale";
+  return "Unknown";
+}
+
+// Demo whale transfers
+const DEMO_WHALE_TRANSFERS = [
+  { txHash: "0xd8a4e1c3b2f09e7a1d654c3f2b1e09a7c4d3e2f1b09a8c7d6e5f4a3b2c1d0", token: "USDC", valueUsd: 8500000, value: "8500000.00", from: "0x9a8f92a830a5cb89a3816e3d267cb7791c16b04d", to: "0x18cd499e3d7ed42feba1b3fd669b649d1bd4b70", fromLabel: "Coinbase Exchange", toLabel: "Aave V3 Pool", direction: "DeFi Deposit", timestamp: "2026-02-21T04:12:33Z", blockNumber: 27845312 },
+  { txHash: "0xa1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1", token: "WETH", valueUsd: 5120000, value: "1600.00", from: "0x420dd381b31aef6683db6b902084cb0ffc8a2b71", to: "0x9a8f92a830a5cb89a3816e3d267cb7791c16b04d", fromLabel: "Coinbase MPC Wallet", toLabel: "Coinbase Exchange", direction: "Exchange Deposit", timestamp: "2026-02-21T03:55:01Z", blockNumber: 27845100 },
+  { txHash: "0xf1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c2b3a4f5e6d7c8b9a0f1", token: "USDC", valueUsd: 3750000, value: "3750000.00", from: "0x3154cf16ccdb4c6d922629664174b904d80f2c35", to: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", fromLabel: "Circle Reserve", toLabel: "Circle (USDC)", direction: "Entity Transfer", timestamp: "2026-02-21T03:20:45Z", blockNumber: 27844800 },
+  { txHash: "0xb9a8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0b9", token: "cbBTC", valueUsd: 2850000, value: "30.00", from: "0xf000000000000000000000000000000000000001", to: "0x2626664c2603336e57b271c5c0b26f421741e481", fromLabel: null, toLabel: "Uniswap V3 Router", direction: "DeFi Deposit", timestamp: "2026-02-21T02:47:18Z", blockNumber: 27844400 },
+  { txHash: "0xe5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0b9a8c7d6e5", token: "WETH", valueUsd: 2100000, value: "656.25", from: "0xb000000000000000000000000000000000000002", to: "0xc000000000000000000000000000000000000003", fromLabel: null, toLabel: null, direction: "Whale-to-Whale", timestamp: "2026-02-21T02:10:00Z", blockNumber: 27844100 },
+  { txHash: "0xc3d2e1f0b9a8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3", token: "USDC", valueUsd: 1250000, value: "1250000.00", from: "0x18cd499e3d7ed42feba1b3fd669b649d1bd4b70", to: "0xd000000000000000000000000000000000000004", fromLabel: "Aave V3 Pool", toLabel: null, direction: "DeFi Withdrawal", timestamp: "2026-02-21T01:33:22Z", blockNumber: 27843700 },
+];
+
+reg("get", "/api/whale-tracker", "$0.005", "🐋 Whale Tracking",
+  "Monitor large token transfers (whales) on Base. Tracks USDC, WETH, cbETH, cbBTC transfers above a USD threshold. Labels known entities (Coinbase, Aave, Uniswap, Aerodrome). Powered by Basescan.",
+  async (req) => {
+    const chain = (req.query.chain || "base").toLowerCase();
+    const minUsd = parseFloat(req.query.minUsd) || 100000;
+    const tokenFilter = (req.query.token || "ALL").toUpperCase();
+    const limit = Math.min(parseInt(req.query.limit) || 20, 50);
+
+    // Demo mode — instant response with sample data
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      const filtered = DEMO_WHALE_TRANSFERS.filter(t =>
+        tokenFilter === "ALL" || t.token === tokenFilter
+      ).filter(t => t.valueUsd >= minUsd);
+      return {
+        demo: true,
+        chain: "Base",
+        filters: { minUsd, token: tokenFilter, limit },
+        count: filtered.length,
+        transfers: filtered,
+        summary: {
+          totalVolume: `$${filtered.reduce((s, t) => s + t.valueUsd, 0).toLocaleString()}`,
+          largestTransfer: filtered[0] ? `$${filtered[0].valueUsd.toLocaleString()} (${filtered[0].token})` : null,
+          topDirection: "DeFi Deposit",
+          uniqueTokens: [...new Set(filtered.map(t => t.token))],
+        },
+        tip: "Remove ?demo=true for live Basescan data (requires BASESCAN_API_KEY)",
+        source: "Demo (cached sample)",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    // Live mode — fetch from Basescan
+    const BASESCAN_KEY = process.env.BASESCAN_API_KEY || "";
+    const tokensToFetch = tokenFilter === "ALL"
+      ? Object.entries(WHALE_TOKEN_CONFIG)
+      : Object.entries(WHALE_TOKEN_CONFIG).filter(([sym]) => sym === tokenFilter);
+
+    if (tokensToFetch.length === 0) {
+      return { error: `Unknown token "${tokenFilter}". Available: ${Object.keys(WHALE_TOKEN_CONFIG).join(", ")}`, chain };
+    }
+
+    // Fetch live prices from CoinGecko to get accurate USD values
+    let prices = {};
+    try {
+      const cgIds = tokensToFetch.map(([, cfg]) => cfg.cgId).join(",");
+      const pgRes = await fetch(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${cgIds}&vs_currencies=usd`,
+        { signal: AbortSignal.timeout(6000) }
+      );
+      if (pgRes.ok) {
+        const pgData = await pgRes.json();
+        for (const [sym, cfg] of tokensToFetch) {
+          prices[sym] = pgData[cfg.cgId]?.usd || cfg.priceUsd;
+        }
+      }
+    } catch {
+      // Fall back to hardcoded prices
+      for (const [sym, cfg] of tokensToFetch) prices[sym] = cfg.priceUsd;
+    }
+
+    // Fetch recent transfers from Basescan for each token
+    const allTransfers = [];
+    for (const [sym, cfg] of tokensToFetch) {
+      try {
+        const url = `https://api.basescan.org/api?module=account&action=tokentx` +
+          `&contractaddress=${cfg.address}&sort=desc&page=1&offset=100` +
+          (BASESCAN_KEY ? `&apikey=${BASESCAN_KEY}` : "");
+        const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        if (!r.ok) continue;
+        const data = await r.json();
+        if (data.status !== "1" || !Array.isArray(data.result)) continue;
+
+        const tokenPrice = prices[sym] || cfg.priceUsd;
+        for (const tx of data.result) {
+          const rawValue = BigInt(tx.value || "0");
+          const divisor = BigInt(10 ** cfg.decimals);
+          const tokenAmount = Number(rawValue) / (10 ** cfg.decimals);
+          const valueUsd = tokenAmount * tokenPrice;
+          if (valueUsd < minUsd) continue;
+
+          const fromLabel = labelAddress(tx.from);
+          const toLabel = labelAddress(tx.to);
+          allTransfers.push({
+            txHash: tx.hash,
+            token: sym,
+            valueUsd: Math.round(valueUsd),
+            value: tokenAmount.toFixed(4),
+            from: tx.from,
+            to: tx.to,
+            fromLabel,
+            toLabel,
+            direction: classifyDirection(fromLabel, toLabel),
+            timestamp: new Date(parseInt(tx.timeStamp) * 1000).toISOString(),
+            blockNumber: parseInt(tx.blockNumber),
+          });
+        }
+      } catch { /* skip failed token */ }
+    }
+
+    // Sort by USD value descending
+    allTransfers.sort((a, b) => b.valueUsd - a.valueUsd);
+    const result = allTransfers.slice(0, limit);
+
+    const totalVol = result.reduce((s, t) => s + t.valueUsd, 0);
+    const dirCounts = {};
+    for (const t of result) dirCounts[t.direction] = (dirCounts[t.direction] || 0) + 1;
+    const topDir = Object.entries(dirCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+
+    return {
+      chain: "Base",
+      filters: { minUsd, token: tokenFilter, limit },
+      count: result.length,
+      transfers: result,
+      summary: {
+        totalVolume: `$${totalVol.toLocaleString()}`,
+        largestTransfer: result[0] ? `$${result[0].valueUsd.toLocaleString()} (${result[0].token})` : null,
+        topDirection: topDir,
+        uniqueTokens: [...new Set(result.map(t => t.token))],
+        directionBreakdown: dirCounts,
+      },
+      pricesUsed: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, `$${v.toLocaleString()}` ])),
+      tip: "Use ?token=USDC to filter by token, ?minUsd=500000 for only the biggest whales, ?demo=true for sample data",
+      source: BASESCAN_KEY ? "Basescan API (live)" : "Basescan API (no key — rate limited)",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 PROTOCOL TVL MONITOR — Track DeFi protocol TVL on Base
+// Daydreams Bounty Agent — powered by DeFiLlama
+// ═══════════════════════════════════════════════════════════════
+
+// Demo TVL data (cached sample for instant response)
+const DEMO_TVL_PROTOCOLS = [
+  { rank: 1, name: "Aerodrome Finance", slug: "aerodrome", category: "DEX", tvl: 842000000, change1d: 2.4, change7d: 8.1, change30d: 21.3, trend: "📈 Rising", chains: ["Base"] },
+  { rank: 2, name: "Moonwell", slug: "moonwell", category: "Lending", tvl: 318000000, change1d: -1.2, change7d: 3.5, change30d: 15.8, trend: "📈 Rising", chains: ["Base", "Ethereum"] },
+  { rank: 3, name: "Aave V3", slug: "aave-v3", category: "Lending", tvl: 295000000, change1d: 0.8, change7d: -2.1, change30d: 5.4, trend: "📊 Stable", chains: ["Base", "Ethereum", "Arbitrum"] },
+  { rank: 4, name: "Uniswap V3", slug: "uniswap-v3", category: "DEX", tvl: 187000000, change1d: -0.5, change7d: 1.2, change30d: -3.1, trend: "📊 Stable", chains: ["Base", "Ethereum", "Arbitrum"] },
+  { rank: 5, name: "Extra Finance", slug: "extra-finance", category: "Yield", tvl: 142000000, change1d: 5.3, change7d: 18.7, change30d: 42.1, trend: "🔥 Surging", chains: ["Base"] },
+  { rank: 6, name: "Morpho Blue", slug: "morpho-blue", category: "Lending", tvl: 98000000, change1d: 1.1, change7d: 6.4, change30d: 28.9, trend: "📈 Rising", chains: ["Base", "Ethereum"] },
+  { rank: 7, name: "Compound V3", slug: "compound-v3", category: "Lending", tvl: 87000000, change1d: -2.3, change7d: -8.4, change30d: -12.5, trend: "📉 Declining", chains: ["Base", "Ethereum"] },
+  { rank: 8, name: "Curve", slug: "curve", category: "DEX", tvl: 72000000, change1d: 0.3, change7d: -1.8, change30d: 4.2, trend: "📊 Stable", chains: ["Base", "Ethereum"] },
+  { rank: 9, name: "Pendle Finance", slug: "pendle", category: "Yield", tvl: 65000000, change1d: 3.2, change7d: 12.5, change30d: 35.6, trend: "📈 Rising", chains: ["Base", "Ethereum"] },
+  { rank: 10, name: "BaseSwap", slug: "baseswap", category: "DEX", tvl: 48000000, change1d: -4.1, change7d: -15.2, change30d: -22.8, trend: "📉 Declining", chains: ["Base"] },
+];
+
+function tvlTrend(change7d) {
+  if (change7d > 15) return "🔥 Surging";
+  if (change7d > 5) return "📈 Rising";
+  if (change7d > -5) return "📊 Stable";
+  if (change7d > -15) return "📉 Declining";
+  return "💀 Falling";
+}
+
+function formatTvl(n) {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(0)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+reg("get", "/api/protocol-tvl-monitor", "$0.005", "📊 DeFi Analysis",
+  "Track TVL changes across DeFi protocols on Base. Returns top protocols with current TVL, 24h/7d/30d change %, trend, and category. Includes summary: total Base TVL, fastest growing, biggest drop. Powered by DeFiLlama.",
+  async (req) => {
+    const chain = (req.query.chain || "base");
+    const chainNorm = chain.charAt(0).toUpperCase() + chain.slice(1).toLowerCase();
+    const limit = Math.min(parseInt(req.query.limit) || 20, 100);
+    const category = (req.query.category || "").toLowerCase();
+    const sortBy = (req.query.sortBy || "tvl").toLowerCase(); // tvl | change1d | change7d | change30d
+
+    // Demo mode — instant response
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      let demos = [...DEMO_TVL_PROTOCOLS];
+      if (category) demos = demos.filter(p => p.category.toLowerCase().includes(category));
+      const totalTvl = demos.reduce((s, p) => s + p.tvl, 0);
+      const fastestGrowing = [...demos].sort((a, b) => b.change7d - a.change7d)[0];
+      const biggestDrop = [...demos].sort((a, b) => a.change7d - b.change7d)[0];
+      return {
+        demo: true,
+        chain: chainNorm,
+        filters: { limit, category: category || null, sortBy },
+        count: Math.min(demos.length, limit),
+        protocols: demos.slice(0, limit).map(p => ({
+          ...p,
+          tvlFormatted: formatTvl(p.tvl),
+          change1d: p.change1d !== null ? `${p.change1d > 0 ? "+" : ""}${p.change1d.toFixed(1)}%` : null,
+          change7d: p.change7d !== null ? `${p.change7d > 0 ? "+" : ""}${p.change7d.toFixed(1)}%` : null,
+          change30d: p.change30d !== null ? `${p.change30d > 0 ? "+" : ""}${p.change30d.toFixed(1)}%` : null,
+          defillamaUrl: `https://defillama.com/protocol/${p.slug}`,
+        })),
+        summary: {
+          totalBaseTvl: formatTvl(totalTvl),
+          totalBaseTvlRaw: totalTvl,
+          protocolCount: demos.length,
+          fastestGrowing: fastestGrowing ? { name: fastestGrowing.name, change7d: `+${fastestGrowing.change7d.toFixed(1)}%`, tvl: formatTvl(fastestGrowing.tvl) } : null,
+          biggestDrop: biggestDrop && biggestDrop.change7d < 0 ? { name: biggestDrop.name, change7d: `${biggestDrop.change7d.toFixed(1)}%`, tvl: formatTvl(biggestDrop.tvl) } : null,
+          categories: [...new Set(demos.map(p => p.category))],
+          dominantCategory: demos.reduce((acc, p) => {
+            acc[p.category] = (acc[p.category] || 0) + p.tvl;
+            return acc;
+          }, {}),
+        },
+        tip: "Remove ?demo=true for live DeFiLlama data. Use ?category=DEX to filter, ?sortBy=change7d for biggest gainers.",
+        source: "Demo (cached sample)",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    // Live mode — DeFiLlama
+    try {
+      // Fetch all protocols + chain TVL in parallel
+      const [protocolsRes, chainTvlRes] = await Promise.allSettled([
+        fetch("https://api.llama.fi/protocols", { signal: AbortSignal.timeout(15000) }),
+        fetch(`https://api.llama.fi/v2/historicalChainTvl/${chainNorm}`, { signal: AbortSignal.timeout(10000) }),
+      ]);
+
+      if (protocolsRes.status === "rejected") throw new Error("DeFiLlama protocols API failed");
+      const protocolsData = await protocolsRes.value.json();
+
+      // Get total chain TVL (latest data point)
+      let chainTvlTotal = null;
+      if (chainTvlRes.status === "fulfilled" && chainTvlRes.value.ok) {
+        const chainHistory = await chainTvlRes.value.json();
+        if (Array.isArray(chainHistory) && chainHistory.length > 0) {
+          chainTvlTotal = chainHistory[chainHistory.length - 1]?.tvl || null;
+        }
+      }
+
+      // Filter to protocols on the target chain
+      const protocols = (protocolsData || []).filter(p => {
+        const chainTvl = p.chainTvls?.[chainNorm];
+        if (!chainTvl) return false;
+        const tvl = typeof chainTvl === "object" ? chainTvl.tvl : chainTvl;
+        return tvl > 10000; // only include protocols with >$10K TVL on chain
+      });
+
+      // Apply category filter
+      const filtered = category
+        ? protocols.filter(p => (p.category || "").toLowerCase().includes(category))
+        : protocols;
+
+      // Sort
+      const sorted = filtered.sort((a, b) => {
+        const aTvl = typeof a.chainTvls?.[chainNorm] === "object" ? a.chainTvls[chainNorm].tvl : a.chainTvls?.[chainNorm] || 0;
+        const bTvl = typeof b.chainTvls?.[chainNorm] === "object" ? b.chainTvls[chainNorm].tvl : b.chainTvls?.[chainNorm] || 0;
+        if (sortBy === "change1d") return (b.change_1d || 0) - (a.change_1d || 0);
+        if (sortBy === "change7d") return (b.change_7d || 0) - (a.change_7d || 0);
+        if (sortBy === "change30d") return (b.change_1m || 0) - (a.change_1m || 0);
+        return bTvl - aTvl; // default: TVL descending
+      });
+
+      // Map to enriched format
+      const enriched = sorted.slice(0, limit).map((p, i) => {
+        const chainTvlRaw = typeof p.chainTvls?.[chainNorm] === "object"
+          ? p.chainTvls[chainNorm].tvl
+          : p.chainTvls?.[chainNorm] || 0;
+        const c1d = p.change_1d != null ? parseFloat(p.change_1d.toFixed(2)) : null;
+        const c7d = p.change_7d != null ? parseFloat(p.change_7d.toFixed(2)) : null;
+        const c1m = p.change_1m != null ? parseFloat(p.change_1m.toFixed(2)) : null;
+        return {
+          rank: i + 1,
+          name: p.name,
+          slug: p.slug,
+          category: p.category || "Unknown",
+          tvl: Math.round(chainTvlRaw),
+          tvlFormatted: formatTvl(chainTvlRaw),
+          change1d: c1d != null ? `${c1d > 0 ? "+" : ""}${c1d}%` : null,
+          change7d: c7d != null ? `${c7d > 0 ? "+" : ""}${c7d}%` : null,
+          change30d: c1m != null ? `${c1m > 0 ? "+" : ""}${c1m}%` : null,
+          change1dRaw: c1d,
+          change7dRaw: c7d,
+          change30dRaw: c1m,
+          trend: tvlTrend(c7d || 0),
+          chains: p.chains || [chainNorm],
+          logo: p.logo || null,
+          defillamaUrl: `https://defillama.com/protocol/${p.slug}`,
+        };
+      });
+
+      // Summary stats
+      const totalTvl = enriched.reduce((s, p) => s + p.tvl, 0);
+      const byCategory = enriched.reduce((acc, p) => {
+        acc[p.category] = (acc[p.category] || 0) + p.tvl;
+        return acc;
+      }, {});
+      const fastestGrowing = [...enriched].filter(p => p.change7dRaw != null).sort((a, b) => (b.change7dRaw || 0) - (a.change7dRaw || 0))[0];
+      const biggestDrop = [...enriched].filter(p => p.change7dRaw != null).sort((a, b) => (a.change7dRaw || 0) - (b.change7dRaw || 0))[0];
+
+      return {
+        chain: chainNorm,
+        filters: { limit, category: category || null, sortBy },
+        count: enriched.length,
+        protocols: enriched,
+        summary: {
+          totalBaseTvl: chainTvlTotal ? formatTvl(chainTvlTotal) : formatTvl(totalTvl),
+          totalBaseTvlRaw: chainTvlTotal || totalTvl,
+          protocolsTracked: enriched.length,
+          fastestGrowing: fastestGrowing && fastestGrowing.change7dRaw > 0
+            ? { name: fastestGrowing.name, change7d: fastestGrowing.change7d, tvl: fastestGrowing.tvlFormatted }
+            : null,
+          biggestDrop: biggestDrop && (biggestDrop.change7dRaw || 0) < 0
+            ? { name: biggestDrop.name, change7d: biggestDrop.change7d, tvl: biggestDrop.tvlFormatted }
+            : null,
+          categories: Object.entries(byCategory)
+            .sort((a, b) => b[1] - a[1])
+            .map(([cat, tvl]) => ({ category: cat, tvl: formatTvl(tvl), tvlRaw: Math.round(tvl) })),
+          topProtocol: enriched[0] ? `${enriched[0].name} (${ enriched[0].tvlFormatted})` : null,
+        },
+        tip: "Use ?category=DEX to filter, ?sortBy=change7d for biggest 7-day gainers, ?sortBy=change1d for 24h moves, ?limit=50 for more results",
+        source: "DeFiLlama API",
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (e) {
+      return {
+        error: e.message,
+        hint: "Try ?demo=true for cached sample data",
+        chain: chainNorm,
+      };
+    }
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
