@@ -14078,6 +14078,583 @@ reg("get", "/api/agent-messages/:agentId", "$0.001", "🤖 Agent Ecosystem",
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 🔐 AGENT-EXCLUSIVE SECURITY ENDPOINTS — Unique value, live data
+// ═══════════════════════════════════════════════════════════════
+
+// Known contract labels for Base mainnet
+const KNOWN_CONTRACTS = {
+  "0x000000000022d473030f116ddee9f6b43ac78ba3": { label: "Uniswap Permit2", trusted: true },
+  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": { label: "Uniswap UniversalRouter", trusted: true },
+  "0x2626664c2603336e57b271c5c0b26f421741e481": { label: "Uniswap V3 Router2", trusted: true },
+  "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24": { label: "Uniswap V2 Router", trusted: true },
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e": { label: "Aerodrome Router", trusted: true },
+  "0x420dd381b31aef6683db6b902084cb0ffece40da": { label: "Aerodrome Voter", trusted: true },
+  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": { label: "USDC (Circle)", trusted: true },
+  "0x4200000000000000000000000000000000000006": { label: "WETH", trusted: true },
+  "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": { label: "DAI (Base)", trusted: true },
+  "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb": { label: "Morpho Blue", trusted: true },
+  "0x23181f21dea5936e24163ffaba4ea3b316b57f3c": { label: "Aave V3 Pool", trusted: true },
+  "0xe592427a0aece92de3edee1f18e0157c05861564": { label: "Uniswap V3 SwapRouter", trusted: true },
+  "0xdef171fe48cf0115b1d80b88dc8eab59176fee57": { label: "ParaSwap AugustusSwapper", trusted: true },
+  "0x1111111254eeb25477b68fb85ed929f73a960582": { label: "1inch Router V5", trusted: true },
+  "0x6352a56caadc4f1e25cd6c75970fa768a3304e64": { label: "OpenOcean Exchange", trusted: true },
+};
+
+const UNLIMITED_APPROVAL = "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+
+// ─── 1. /api/approval-scanner/:address ($0.02) ───────────────
+reg(
+  "get",
+  "/api/approval-scanner/:address",
+  "$0.02",
+  "🔐 Agent Security",
+  "Scan a wallet's ERC-20 token approvals on Base — flags risky unlimited approvals to unknown contracts with risk scores and revocation recommendations.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid Ethereum address format" };
+    }
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    // Fetch all approval events for this wallet (as owner)
+    let approvalEvents = [];
+    try {
+      // BaseScan: get ERC-20 token transfer events to find which tokens the wallet holds/held
+      // Then get approval logs: topic0 = keccak256("Approval(address,address,uint256)")
+      // topic1 = owner address (padded to 32 bytes)
+      const ownerTopic = "0x000000000000000000000000" + addr.slice(2).toLowerCase();
+      const approvalTopic0 = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
+
+      const logsRes = await fetch(
+        `${base}?module=logs&action=getLogs&fromBlock=0&toBlock=latest&topic0=${approvalTopic0}&topic1=${ownerTopic}&topic0_1_opr=and&page=1&offset=200&apikey=${apiKey}`,
+        { signal: AbortSignal.timeout(12000) }
+      ).then(r => r.json()).catch(() => null);
+
+      approvalEvents = logsRes?.result || [];
+    } catch (_) { approvalEvents = []; }
+
+    // Also check GoPlus for wallet-level risk context
+    let goplusData = null;
+    try {
+      const gpRes = await fetch(
+        `https://api.gopluslabs.io/api/v1/address_security/${addr}?chain_id=8453`,
+        { signal: AbortSignal.timeout(8000) }
+      ).then(r => r.json()).catch(() => null);
+      goplusData = gpRes?.result || null;
+    } catch (_) { }
+
+    // Deduplicate: for each (token, spender) pair, keep the latest event
+    const approvalMap = new Map();
+    for (const log of approvalEvents) {
+      if (!log.topics || log.topics.length < 3) continue;
+      const tokenAddr = (log.address || "").toLowerCase();
+      const spenderPadded = log.topics[2] || "";
+      const spender = "0x" + spenderPadded.slice(-40);
+      const key = `${tokenAddr}:${spender}`;
+      const existing = approvalMap.get(key);
+      if (!existing || parseInt(log.blockNumber, 16) > parseInt(existing.blockNumber, 16)) {
+        // Decode amount from data field (uint256 hex)
+        let amount = "0";
+        try { amount = BigInt("0x" + (log.data || "0x").slice(2)).toString(); } catch (_) { }
+        approvalMap.set(key, {
+          tokenAddress: tokenAddr,
+          spenderAddress: spender,
+          amount,
+          blockNumber: log.blockNumber,
+          txHash: log.transactionHash,
+          timestamp: log.timeStamp ? new Date(parseInt(log.timeStamp, 16) * 1000).toISOString() : null,
+        });
+      }
+    }
+
+    // Filter out zero-amount approvals (revoked)
+    const activeApprovals = [...approvalMap.values()].filter(a => a.amount !== "0");
+
+    // Fetch token metadata for each unique token (batch)
+    const tokenAddresses = [...new Set(activeApprovals.map(a => a.tokenAddress))];
+    const tokenMeta = {};
+    await Promise.all(
+      tokenAddresses.slice(0, 20).map(async (ta) => {
+        try {
+          const r = await fetch(
+            `${base}?module=token&action=tokeninfo&contractaddress=${ta}&apikey=${apiKey}`,
+            { signal: AbortSignal.timeout(6000) }
+          ).then(x => x.json()).catch(() => null);
+          if (r?.result) {
+            const info = Array.isArray(r.result) ? r.result[0] : r.result;
+            tokenMeta[ta] = {
+              name: info?.tokenName || info?.name || "Unknown",
+              symbol: info?.symbol || "???",
+              decimals: parseInt(info?.divisor || info?.decimals || "18"),
+            };
+          }
+        } catch (_) { }
+      })
+    );
+
+    // Fetch GoPlus contract risk for each unique spender
+    const spenders = [...new Set(activeApprovals.map(a => a.spenderAddress))];
+    const spenderRisk = {};
+    await Promise.all(
+      spenders.slice(0, 15).map(async (sp) => {
+        try {
+          const r = await fetch(
+            `https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${sp}`,
+            { signal: AbortSignal.timeout(7000) }
+          ).then(x => x.json()).catch(() => null);
+          if (r?.result?.[sp.toLowerCase()]) {
+            spenderRisk[sp] = r.result[sp.toLowerCase()];
+          }
+        } catch (_) { }
+      })
+    );
+
+    // Build enriched approval list with risk scoring
+    const enriched = activeApprovals.map(ap => {
+      const isUnlimited = ap.amount === UNLIMITED_APPROVAL;
+      const token = tokenMeta[ap.tokenAddress] || { name: "Unknown Token", symbol: "???", decimals: 18 };
+      const knownSpender = KNOWN_CONTRACTS[ap.spenderAddress.toLowerCase()];
+      const gpRisk = spenderRisk[ap.spenderAddress] || null;
+
+      // Risk scoring
+      let riskScore = 0;
+      const riskFlags = [];
+
+      if (isUnlimited) {
+        riskScore += 40;
+        riskFlags.push("UNLIMITED_APPROVAL");
+      }
+      if (!knownSpender) {
+        riskScore += 25;
+        riskFlags.push("UNKNOWN_SPENDER");
+      }
+      if (gpRisk?.is_honeypot === "1") { riskScore += 30; riskFlags.push("HONEYPOT_CONTRACT"); }
+      if (gpRisk?.is_blacklisted === "1") { riskScore += 35; riskFlags.push("BLACKLISTED_CONTRACT"); }
+      if (gpRisk?.is_open_source === "0") { riskScore += 15; riskFlags.push("UNVERIFIED_CONTRACT"); }
+      if (gpRisk?.is_proxy === "1" && !knownSpender) { riskScore += 10; riskFlags.push("UPGRADEABLE_PROXY"); }
+
+      riskScore = Math.min(100, riskScore);
+
+      // Human-readable amount
+      let amountDisplay = "Unlimited";
+      if (!isUnlimited) {
+        const dec = token.decimals || 18;
+        const num = Number(BigInt(ap.amount)) / 10 ** dec;
+        amountDisplay = num.toLocaleString(undefined, { maximumFractionDigits: 4 });
+      }
+
+      return {
+        tokenAddress: ap.tokenAddress,
+        tokenName: token.name,
+        tokenSymbol: token.symbol,
+        spenderAddress: ap.spenderAddress,
+        spenderLabel: knownSpender?.label || gpRisk?.token_name || null,
+        spenderTrusted: knownSpender?.trusted || false,
+        amount: ap.amount,
+        amountDisplay,
+        isUnlimited,
+        riskScore,
+        riskLevel: riskScore >= 60 ? "🔴 HIGH" : riskScore >= 30 ? "🟡 MEDIUM" : "🟢 LOW",
+        riskFlags,
+        recommendation: riskScore >= 60
+          ? `REVOKE IMMEDIATELY — call approve(${ap.spenderAddress}, 0) on ${ap.tokenAddress}`
+          : riskScore >= 30
+          ? `Consider revoking — ${riskFlags.join(", ")}`
+          : "OK — low risk",
+        approvedAt: ap.timestamp,
+        txHash: ap.txHash,
+        basescanUrl: `https://basescan.org/tx/${ap.txHash}`,
+      };
+    });
+
+    // Sort by risk descending
+    enriched.sort((a, b) => b.riskScore - a.riskScore);
+
+    const highRisk = enriched.filter(a => a.riskScore >= 60);
+    const unlimitedCount = enriched.filter(a => a.isUnlimited).length;
+
+    return {
+      address: addr,
+      chain: "Base",
+      totalApprovals: enriched.length,
+      activeApprovals: enriched.length,
+      highRiskCount: highRisk.length,
+      unlimitedApprovals: unlimitedCount,
+      overallRisk: highRisk.length > 0 ? "🔴 HIGH RISK" : unlimitedCount > 3 ? "🟡 MEDIUM RISK" : "🟢 LOW RISK",
+      walletRisk: goplusData ? {
+        isMalicious: goplusData.malicious_address === "1",
+        isPhishing: goplusData.phishing_activities === "1",
+        isSanctioned: goplusData.sanctioned === "1",
+      } : null,
+      approvals: enriched,
+      summary: `${enriched.length} active approvals found. ${highRisk.length} high-risk, ${unlimitedCount} unlimited.`,
+      revokeGuide: "To revoke an approval: call token.approve(spenderAddress, 0) or use https://revoke.cash",
+      dataSource: "BaseScan approval events + GoPlus contract risk API",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ─── 2. /api/whale-alerts ($0.01) ────────────────────────────
+reg(
+  "get",
+  "/api/whale-alerts",
+  "$0.01",
+  "🔐 Agent Security",
+  "Real-time large transfer monitoring on Base — track whale movements for USDC, WETH, and cbBTC over the last N blocks. Params: ?minUsd=10000&token=USDC&limit=20",
+  async (req) => {
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    const minUsd = Math.max(1000, parseInt(req.query.minUsd || "10000"));
+    const limitRaw = Math.min(50, Math.max(1, parseInt(req.query.limit || "20")));
+    const tokenFilter = (req.query.token || "").toUpperCase();
+
+    // Supported tokens on Base
+    const TOKENS = {
+      USDC:  { address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6,  coingeckoId: "usd-coin" },
+      WETH:  { address: "0x4200000000000000000000000000000000000006", decimals: 18, coingeckoId: "weth" },
+      CBBTC: { address: "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf", decimals: 8,  coingeckoId: "coinbase-wrapped-btc" },
+    };
+
+    // Determine which tokens to scan
+    const tokensToScan = tokenFilter && TOKENS[tokenFilter]
+      ? { [tokenFilter]: TOKENS[tokenFilter] }
+      : TOKENS;
+
+    // Get current block
+    let currentBlock = 0;
+    try {
+      const blkRes = await fetch(`${base}?module=proxy&action=eth_blockNumber&apikey=${apiKey}`, { signal: AbortSignal.timeout(5000) });
+      const blkData = await blkRes.json();
+      currentBlock = parseInt(blkData.result, 16);
+    } catch (_) {}
+
+    // Base: ~2s per block → 1 hour ≈ 1800 blocks, 4 hours ≈ 7200
+    const lookbackBlocks = 7200; // ~4 hours for richer results
+    const fromBlock = Math.max(0, currentBlock - lookbackBlocks);
+
+    // Fetch prices for USD conversion
+    let prices = { "usd-coin": 1.0, weth: 2500, "coinbase-wrapped-btc": 95000 };
+    try {
+      const ids = [...new Set(Object.values(tokensToScan).map(t => t.coingeckoId))].join(",");
+      const pr = await fetch(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd`,
+        { signal: AbortSignal.timeout(6000) }
+      ).then(r => r.json()).catch(() => ({}));
+      for (const [id, data] of Object.entries(pr)) {
+        if (data?.usd) prices[id] = data.usd;
+      }
+    } catch (_) {}
+
+    // Known wallet labels for Base ecosystem
+    const WALLET_LABELS = {
+      ...Object.fromEntries(Object.entries(KNOWN_CONTRACTS).map(([k, v]) => [k, v.label])),
+      "0xd8da6bf26964af9d7eed9e03e53415d37aa96045": "Vitalik Buterin",
+      "0x47ac0fb4f2d84898e4d9e7b4dab3c24507a6d503": "Binance Cold Wallet",
+      "0x28c6c06298d514db089934071355e5743bf21d60": "Binance Hot Wallet",
+      "0x21a31ee1afc51d94c2efccaa2092ad1028285549": "Binance 15",
+      "0xdfd5293d8e347dfe59e90efd55b2956a1343963d": "Binance 16",
+      "0x9696f59e4d72e237be84ffd425dcad154bf96976": "Binance 17",
+      "0xa910f92acdaf488fa6ef02174fb86208ad7722ba": "Coinbase Custody",
+      "0x5041ed759dd4afc3a72b8192c143f72f4724081f": "OKX Exchange",
+    };
+
+    // Fetch transfers for each token in parallel
+    const allAlerts = [];
+    await Promise.all(
+      Object.entries(tokensToScan).map(async ([symbol, tokenInfo]) => {
+        try {
+          const r = await fetch(
+            `${base}?module=account&action=tokentx&contractaddress=${tokenInfo.address}&page=1&offset=200&startblock=${fromBlock}&sort=desc&apikey=${apiKey}`,
+            { signal: AbortSignal.timeout(12000) }
+          ).then(x => x.json()).catch(() => null);
+
+          const txs = r?.result || [];
+          const price = prices[tokenInfo.coingeckoId] || 1;
+
+          for (const tx of txs) {
+            const amount = Number(BigInt(tx.value || "0")) / 10 ** tokenInfo.decimals;
+            const amountUsd = amount * price;
+            if (amountUsd < minUsd) continue;
+
+            const fromLower = (tx.from || "").toLowerCase();
+            const toLower = (tx.to || "").toLowerCase();
+
+            allAlerts.push({
+              token: symbol,
+              tokenAddress: tokenInfo.address,
+              amount: amount.toFixed(symbol === "USDC" ? 2 : symbol === "CBBTC" ? 6 : 4),
+              amountUsd: amountUsd.toFixed(2),
+              amountDisplay: `$${Math.round(amountUsd).toLocaleString()}`,
+              from: tx.from,
+              fromLabel: WALLET_LABELS[fromLower] || KNOWN_CONTRACTS[fromLower]?.label || null,
+              to: tx.to,
+              toLabel: WALLET_LABELS[toLower] || KNOWN_CONTRACTS[toLower]?.label || null,
+              txHash: tx.hash,
+              blockNumber: parseInt(tx.blockNumber),
+              timestamp: tx.timeStamp ? new Date(parseInt(tx.timeStamp) * 1000).toISOString() : null,
+              basescanUrl: `https://basescan.org/tx/${tx.hash}`,
+              significance: amountUsd >= 1000000 ? "🐳 MEGA WHALE" : amountUsd >= 100000 ? "🐋 WHALE" : "🦈 LARGE",
+            });
+          }
+        } catch (_) {}
+      })
+    );
+
+    // Sort by USD value descending, limit results
+    allAlerts.sort((a, b) => parseFloat(b.amountUsd) - parseFloat(a.amountUsd));
+    const topAlerts = allAlerts.slice(0, limitRaw);
+
+    const totalVolume = allAlerts.reduce((s, a) => s + parseFloat(a.amountUsd), 0);
+    const whaleCount = allAlerts.filter(a => parseFloat(a.amountUsd) >= 100000).length;
+
+    // Token breakdown
+    const byToken = {};
+    for (const a of allAlerts) {
+      if (!byToken[a.token]) byToken[a.token] = { count: 0, totalUsd: 0 };
+      byToken[a.token].count++;
+      byToken[a.token].totalUsd += parseFloat(a.amountUsd);
+    }
+
+    return {
+      chain: "Base",
+      params: { minUsd, token: tokenFilter || "ALL", limit: limitRaw },
+      scanWindow: `~${Math.round(lookbackBlocks * 2 / 3600)}h (${lookbackBlocks} blocks)`,
+      currentBlock,
+      fromBlock,
+      totalTransfers: allAlerts.length,
+      whaleCount,
+      totalVolumeUsd: `$${Math.round(totalVolume).toLocaleString()}`,
+      byToken: Object.fromEntries(
+        Object.entries(byToken).map(([k, v]) => [k, {
+          count: v.count,
+          totalUsd: `$${Math.round(v.totalUsd).toLocaleString()}`,
+        }])
+      ),
+      prices: {
+        USDC: `$${prices["usd-coin"]}`,
+        WETH: `$${prices.weth.toLocaleString()}`,
+        CBBTC: `$${prices["coinbase-wrapped-btc"].toLocaleString()}`,
+      },
+      topAlert: topAlerts[0] || null,
+      alerts: topAlerts,
+      dataSource: "BaseScan live token transfer events",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ─── 3. /api/contract-scanner/:address ($0.03) ───────────────
+reg(
+  "get",
+  "/api/contract-scanner/:address",
+  "$0.03",
+  "🔐 Agent Security",
+  "Quick smart contract security assessment on Base — source analysis for reentrancy, unlimited mint, proxy risks; GoPlus flags; audit status. Returns risk score and actionable findings.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid Ethereum address format" };
+    }
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base = "https://api.basescan.org/api";
+
+    // Parallel fetches: source code, deployment tx, balance, GoPlus token security
+    const [srcRes, txRes, balRes, gpRes] = await Promise.all([
+      fetch(`${base}?module=contract&action=getsourcecode&address=${addr}&apikey=${apiKey}`, { signal: AbortSignal.timeout(12000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=3&sort=asc&apikey=${apiKey}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=balance&address=${addr}&apikey=${apiKey}`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null),
+      fetch(`https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${addr}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const src = srcRes?.result?.[0] || {};
+    const verified = !!(src.ABI && src.ABI !== "Contract source code not verified");
+    const sourceCode = (src.SourceCode || "").toLowerCase();
+    const sourceLen = sourceCode.length;
+    const isProxy = src.Proxy === "1";
+    const implementation = src.Implementation || null;
+    const contractName = src.ContractName || null;
+    const compiler = src.CompilerVersion || null;
+
+    // GoPlus data
+    const gp = gpRes?.result?.[addr.toLowerCase()] || null;
+
+    // ── ABI analysis ───────────────────────────────────────────
+    let abiSummary = null;
+    let functions = [], events = [];
+    if (verified && src.ABI) {
+      try {
+        const abi = JSON.parse(src.ABI);
+        functions = abi.filter(x => x.type === "function").map(x => x.name);
+        events = abi.filter(x => x.type === "event").map(x => x.name);
+        abiSummary = {
+          functionCount: functions.length,
+          eventCount: events.length,
+          hasOwner: functions.some(f => ["owner", "transferOwnership", "renounceOwnership"].includes(f)),
+          hasPause: functions.some(f => ["pause", "unpause"].includes(f)),
+          hasMint: functions.some(f => f.toLowerCase().includes("mint")),
+          hasBurn: functions.some(f => f.toLowerCase().includes("burn")),
+          hasUpgrade: functions.some(f => ["upgradeTo", "upgradeToAndCall", "implementation"].includes(f)),
+        };
+      } catch (_) {}
+    }
+
+    // ── Vulnerability pattern matching ─────────────────────────
+    const findings = [];
+
+    // HIGH severity
+    if (verified) {
+      // Reentrancy: external call before state update without guard
+      const hasExternalCall = sourceCode.includes(".call{") || sourceCode.includes(".call(");
+      const hasReentrancyGuard = sourceCode.includes("nonreentrant") || sourceCode.includes("reentrancyguard");
+      if (hasExternalCall && !hasReentrancyGuard) {
+        findings.push({ severity: "HIGH", pattern: "REENTRANCY_RISK", description: "External .call() detected without ReentrancyGuard. Funds may be drainable via reentrancy attack.", cwe: "CWE-841" });
+      }
+
+      if (sourceCode.includes("selfdestruct") || sourceCode.includes("suicide(")) {
+        findings.push({ severity: "HIGH", pattern: "SELF_DESTRUCT", description: "Contract contains selfdestruct — owner can permanently destroy it and drain ETH.", cwe: "CWE-664" });
+      }
+
+      if (/tx\.origin/.test(sourceCode)) {
+        findings.push({ severity: "HIGH", pattern: "TX_ORIGIN_AUTH", description: "Uses tx.origin for access control — vulnerable to phishing/relay attacks.", cwe: "CWE-287" });
+      }
+
+      // Unlimited mint with no cap
+      const hasMintFunc = sourceCode.includes("function mint") || sourceCode.includes("_mint(");
+      const hasMaxSupply = sourceCode.includes("maxsupply") || sourceCode.includes("max_supply") || sourceCode.includes("cap(");
+      if (hasMintFunc && !hasMaxSupply) {
+        findings.push({ severity: "HIGH", pattern: "UNLIMITED_MINT", description: "Mint function with no enforced supply cap — owner can inflate supply to zero.", cwe: "CWE-400" });
+      }
+
+      if (sourceCode.includes("delegatecall") && !sourceCode.includes("openzeppelin") && !isProxy) {
+        findings.push({ severity: "HIGH", pattern: "UNSAFE_DELEGATECALL", description: "Raw delegatecall without OpenZeppelin proxy pattern — arbitrary logic injection possible.", cwe: "CWE-829" });
+      }
+
+      // Integer overflow (old Solidity without SafeMath)
+      const solVersion = (src.CompilerVersion || "").match(/v(\d+)\.(\d+)/);
+      const isSolPre08 = solVersion && (parseInt(solVersion[1]) === 0 && parseInt(solVersion[2]) < 8);
+      if (isSolPre08 && (sourceCode.includes("+ ") || sourceCode.includes("* ")) && !sourceCode.includes("safemath")) {
+        findings.push({ severity: "HIGH", pattern: "INTEGER_OVERFLOW", description: "Pre-0.8 Solidity without SafeMath — arithmetic overflow/underflow vulnerabilities possible.", cwe: "CWE-190" });
+      }
+    }
+
+    // MEDIUM severity
+    if (verified) {
+      if (sourceCode.includes("blacklist") || sourceCode.includes("blocklist")) {
+        findings.push({ severity: "MEDIUM", pattern: "BLACKLIST_FUNCTION", description: "Blacklist capability — owner can block specific addresses from transferring tokens.", cwe: null });
+      }
+      if (sourceCode.includes("settaxfee") || sourceCode.includes("setfee") || /tax.*\d{2,}/.test(sourceCode)) {
+        findings.push({ severity: "MEDIUM", pattern: "MUTABLE_FEES", description: "Tax/fee parameters are mutable — owner can increase fees post-deployment.", cwe: null });
+      }
+      if (sourceCode.includes("tradingopen") || sourceCode.includes("tradingenabled") || sourceCode.includes("disabletransfer")) {
+        findings.push({ severity: "MEDIUM", pattern: "TRADING_TOGGLE", description: "Owner can disable transfers — potential exit scam vector.", cwe: null });
+      }
+      if (sourceCode.includes("block.timestamp") && sourceCode.includes("random")) {
+        findings.push({ severity: "MEDIUM", pattern: "TIMESTAMP_RANDOMNESS", description: "Randomness derived from block.timestamp — manipulable by validators.", cwe: "CWE-338" });
+      }
+      if (abiSummary?.hasPause) {
+        findings.push({ severity: "MEDIUM", pattern: "PAUSABLE", description: "Contract can be paused by privileged account — freezes all user interactions.", cwe: null });
+      }
+      if (isProxy) {
+        findings.push({ severity: "MEDIUM", pattern: "UPGRADEABLE_PROXY", description: `Proxy contract — underlying logic can be swapped. Implementation: ${implementation || "unknown"}.`, cwe: null });
+      }
+    }
+
+    // INFO
+    if (!verified) {
+      findings.push({ severity: "HIGH", pattern: "UNVERIFIED_SOURCE", description: "Source code not verified on BaseScan — cannot perform static analysis.", cwe: null });
+    }
+    if (abiSummary?.hasOwner) {
+      findings.push({ severity: "INFO", pattern: "OWNABLE", description: "Contract has privileged owner account with admin functions.", cwe: null });
+    }
+
+    // ── GoPlus flags ───────────────────────────────────────────
+    const goplusFlags = [];
+    if (gp) {
+      if (gp.is_honeypot === "1") goplusFlags.push({ flag: "IS_HONEYPOT", severity: "CRITICAL", detail: "GoPlus: contract identified as honeypot — tokens cannot be sold" });
+      if (gp.is_blacklisted === "1") goplusFlags.push({ flag: "BLACKLISTED", severity: "HIGH", detail: "GoPlus: contract is blacklisted" });
+      if (gp.is_open_source === "0") goplusFlags.push({ flag: "NOT_OPEN_SOURCE", severity: "MEDIUM", detail: "GoPlus: source code not open source" });
+      if (gp.is_proxy === "1") goplusFlags.push({ flag: "PROXY_CONTRACT", severity: "INFO", detail: "GoPlus: proxy contract detected" });
+      if (gp.is_mintable === "1") goplusFlags.push({ flag: "MINTABLE", severity: "MEDIUM", detail: "GoPlus: token is mintable" });
+      if (gp.owner_change_balance === "1") goplusFlags.push({ flag: "OWNER_CAN_CHANGE_BALANCE", severity: "CRITICAL", detail: "GoPlus: owner can modify holder balances directly" });
+      if (gp.hidden_owner === "1") goplusFlags.push({ flag: "HIDDEN_OWNER", severity: "HIGH", detail: "GoPlus: contract has a hidden owner" });
+      if (gp.selfdestruct === "1") goplusFlags.push({ flag: "SELF_DESTRUCT", severity: "HIGH", detail: "GoPlus: contract has selfdestruct capability" });
+      if (gp.external_call === "1") goplusFlags.push({ flag: "EXTERNAL_CALL", severity: "MEDIUM", detail: "GoPlus: contract makes external calls" });
+      if (gp.can_take_back_ownership === "1") goplusFlags.push({ flag: "OWNERSHIP_RECOVERY", severity: "HIGH", detail: "GoPlus: ownership can be reclaimed after renouncement" });
+      if (parseFloat(gp.buy_tax || "0") > 0.1) goplusFlags.push({ flag: "HIGH_BUY_TAX", severity: "MEDIUM", detail: `GoPlus: buy tax = ${(parseFloat(gp.buy_tax) * 100).toFixed(1)}%` });
+      if (parseFloat(gp.sell_tax || "0") > 0.1) goplusFlags.push({ flag: "HIGH_SELL_TAX", severity: "MEDIUM", detail: `GoPlus: sell tax = ${(parseFloat(gp.sell_tax) * 100).toFixed(1)}%` });
+    }
+
+    // ── Risk scoring ───────────────────────────────────────────
+    let riskPenalty = 0;
+    for (const f of findings) {
+      if (f.severity === "HIGH") riskPenalty += 20;
+      else if (f.severity === "MEDIUM") riskPenalty += 8;
+      else if (f.severity === "INFO") riskPenalty += 2;
+    }
+    for (const g of goplusFlags) {
+      if (g.severity === "CRITICAL") riskPenalty += 35;
+      else if (g.severity === "HIGH") riskPenalty += 18;
+      else if (g.severity === "MEDIUM") riskPenalty += 7;
+    }
+    if (!verified) riskPenalty += 20;
+    const riskScore = Math.min(100, riskPenalty);
+    const securityScore = Math.max(0, 100 - riskScore);
+
+    const deployTx = txRes?.result?.[0];
+    const deployedAt = deployTx ? new Date(parseInt(deployTx.timeStamp) * 1000).toISOString() : null;
+    const ageDays = deployTx ? Math.floor((Date.now() - parseInt(deployTx.timeStamp) * 1000) / 86400000) : null;
+
+    // Audit status check: look for audit mention in source or known audit hashes
+    const hasAuditComment = sourceCode.includes("audit") || sourceCode.includes("certik") || sourceCode.includes("consensys") || sourceCode.includes("trail of bits") || sourceCode.includes("openzeppelin audit");
+    const knownAudited = KNOWN_CONTRACTS[(addr).toLowerCase()]?.trusted || false;
+
+    return {
+      address: addr,
+      chain: "Base",
+      contractName,
+      compiler,
+      verified,
+      isProxy,
+      implementation: isProxy ? implementation : null,
+      deployedAt,
+      ageDays: ageDays !== null ? `${ageDays} days` : null,
+      balanceETH: balRes?.result ? (Number(balRes.result) / 1e18).toFixed(6) : "0",
+      riskScore,
+      securityScore,
+      riskLevel: riskScore >= 60 ? "🔴 HIGH RISK" : riskScore >= 30 ? "🟡 MEDIUM RISK" : "🟢 LOW RISK",
+      auditStatus: knownAudited ? "✅ KNOWN TRUSTED CONTRACT" : hasAuditComment ? "📋 AUDIT MENTIONED IN SOURCE" : "❓ NO AUDIT EVIDENCE FOUND",
+      findings: findings,
+      goplusFlags,
+      goplusSummary: gp ? {
+        isHoneypot: gp.is_honeypot === "1",
+        isOpenSource: gp.is_open_source === "1",
+        isMintable: gp.is_mintable === "1",
+        isProxy: gp.is_proxy === "1",
+        buyTax: gp.buy_tax ? `${(parseFloat(gp.buy_tax) * 100).toFixed(2)}%` : null,
+        sellTax: gp.sell_tax ? `${(parseFloat(gp.sell_tax) * 100).toFixed(2)}%` : null,
+        holderCount: gp.holder_count || null,
+        lpHolderCount: gp.lp_holder_count || null,
+        totalSupply: gp.total_supply || null,
+      } : null,
+      abiSummary,
+      keyFunctions: functions.slice(0, 30),
+      recommendation: riskScore >= 60
+        ? "⛔ HIGH RISK — Do not interact without professional audit. Critical vulnerabilities detected."
+        : riskScore >= 30
+        ? "⚠️ PROCEED WITH CAUTION — Multiple risk factors. Review all findings before interacting."
+        : "✅ RELATIVELY SAFE — Low risk profile. Standard security practices still apply.",
+      dataSource: "BaseScan source code + GoPlus security API",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
