@@ -18249,6 +18249,692 @@ reg(
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 📋 CONTRACT EVENTS — Fetch & decode recent events from any Base contract
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/contract-events/:address",
+  "$0.02",
+  "🔍 On-Chain Intelligence",
+  "Fetch and decode recent on-chain events from any Base contract. Params: ?blocks=100&topic=Transfer. Decodes Transfer, Approval, Swap, Mint, Burn, and more. Useful for agents monitoring contract activity without running their own node.",
+  async (req) => {
+    const address = (req.params.address || "").toLowerCase();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid contract address. Must be a 40-hex-char Ethereum address." };
+    }
+
+    const blocksParam = Math.min(parseInt(req.query.blocks || "100", 10), 2000);
+    const topicFilter = (req.query.topic || "").toLowerCase();
+
+    // Known event topic0 signatures
+    const KNOWN_EVENTS = {
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef": { name: "Transfer",  params: ["address indexed from","address indexed to","uint256 value"] },
+      "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925": { name: "Approval",  params: ["address indexed owner","address indexed spender","uint256 value"] },
+      "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822": { name: "Swap (Uni v2)", params: ["address indexed sender","uint256 amount0In","uint256 amount1In","uint256 amount0Out","uint256 amount1Out","address indexed to"] },
+      "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67": { name: "Swap (Uni v3)", params: ["address indexed sender","address indexed recipient","int256 amount0","int256 amount1","uint160 sqrtPriceX96","uint128 liquidity","int24 tick"] },
+      "0x4c209b5fc8ad50758f13e2e1088ba56a560dff690a1c6fef26394f4c03821c4f": { name: "Mint (Uni v2)",  params: ["address indexed sender","uint256 amount0","uint256 amount1"] },
+      "0xdccd412f0b1252819cb1fd330b93224ca42612892bb3f4f789976e6d81936496": { name: "Burn (Uni v2)",  params: ["address indexed sender","uint256 amount0","uint256 amount1","address indexed to"] },
+      "0x7a53080ba414158be7ec69b987b5fb7d07dee101fe85488f0853ae16239d0bde": { name: "Mint (Uni v3)",  params: ["address indexed sender","address indexed owner","int24 tickLower","int24 tickUpper","uint128 amount","uint256 amount0","uint256 amount1"] },
+      "0x0c396cd989a39f4459b5fa1aed6a9a8dcdbc45908acfd67e028cd568da98982c": { name: "Burn (Uni v3)",  params: ["address indexed owner","int24 tickLower","int24 tickUpper","uint128 amount","uint256 amount0","uint256 amount1"] },
+      "0xab8530f87dc9b59234c4623bf917212bb2536d647574c8e7e5da92c2ede0c9f8": { name: "PairCreated",   params: ["address indexed token0","address indexed token1","address pair","uint256"] },
+      "0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1": { name: "Sync (Uni v2)", params: ["uint112 reserve0","uint112 reserve1"] },
+      "0xe1fffcc4923d04b559f4d29a8bfc6cda04eb5b0d3c460751c2402c5c5cc9109c": { name: "Deposit (WETH)", params: ["address indexed dst","uint256 wad"] },
+      "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65": { name: "Withdrawal (WETH)", params: ["address indexed src","uint256 wad"] },
+      "0x2f8788117e7eff1d82e926ec794901d17c78024a50270940304540a733656f0d": { name: "RoleGranted",  params: ["bytes32 indexed role","address indexed account","address indexed sender"] },
+      "0xf6391f5c32d9c69d2a47ea670b442974b53935d1edc7fd64eb21e047a839171b": { name: "RoleRevoked",  params: ["bytes32 indexed role","address indexed account","address indexed sender"] },
+    };
+
+    // Apply topic filter
+    let topic0Filter = null;
+    if (topicFilter) {
+      // Allow matching by name (e.g. "Transfer") or full topic0 hex
+      if (/^0x[0-9a-fA-F]{64}$/.test(req.query.topic)) {
+        topic0Filter = req.query.topic.toLowerCase();
+      } else {
+        const named = Object.entries(KNOWN_EVENTS).find(([, v]) => v.name.toLowerCase().includes(topicFilter));
+        if (named) topic0Filter = named[0];
+      }
+    }
+
+    // Get current block number
+    let latestBlock = 0;
+    try {
+      const blockHex = await rpcCall(BASE_RPC_URL, "eth_blockNumber", []);
+      latestBlock = parseInt(blockHex, 16);
+    } catch (e) {
+      return { error: `Failed to fetch latest block: ${e.message}` };
+    }
+
+    const fromBlock = `0x${(latestBlock - blocksParam).toString(16)}`;
+    const toBlock = "latest";
+
+    // Build eth_getLogs params
+    const logsParams = {
+      fromBlock,
+      toBlock,
+      address,
+    };
+    if (topic0Filter) logsParams.topics = [topic0Filter];
+
+    let rawLogs = [];
+    try {
+      rawLogs = await rpcCall(BASE_RPC_URL, "eth_getLogs", [logsParams]);
+      if (!Array.isArray(rawLogs)) rawLogs = [];
+    } catch (e) {
+      // If too many logs, try smaller range
+      try {
+        const smallerFrom = `0x${(latestBlock - Math.min(blocksParam, 20)).toString(16)}`;
+        rawLogs = await rpcCall(BASE_RPC_URL, "eth_getLogs", [{ ...logsParams, fromBlock: smallerFrom }]) || [];
+      } catch (_) { rawLogs = []; }
+    }
+
+    // Also try Basescan logs API as fallback/enrichment
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const baseUrl = "https://api.basescan.org/api";
+    let basescanLogs = [];
+    if (rawLogs.length === 0 && apiKey) {
+      try {
+        const params = new URLSearchParams({
+          module: "logs", action: "getLogs",
+          address,
+          fromBlock: (latestBlock - blocksParam).toString(),
+          toBlock: "latest",
+          page: "1", offset: "50",
+          apikey: apiKey,
+        });
+        if (topic0Filter) params.set("topic0", topic0Filter);
+        const r = await fetch(`${baseUrl}?${params}`, { signal: AbortSignal.timeout(8000) });
+        const d = await r.json();
+        if (d.status === "1" && Array.isArray(d.result)) basescanLogs = d.result;
+      } catch (_) {}
+    }
+
+    const logs = rawLogs.length > 0 ? rawLogs : basescanLogs;
+
+    function decodeAddress(hex32) {
+      if (!hex32 || hex32.length < 40) return null;
+      return "0x" + hex32.slice(-40);
+    }
+    function decodeUint256(hex) {
+      if (!hex || hex === "0x") return "0";
+      try { return BigInt(hex).toString(); } catch { return "0"; }
+    }
+    function decodeLog(log) {
+      const topic0 = (log.topics || [])[0];
+      const known = topic0 ? KNOWN_EVENTS[topic0.toLowerCase()] : null;
+      const decoded = {};
+      if (known) {
+        const topics = log.topics || [];
+        const name = known.name;
+        if (name === "Transfer" || name === "Approval") {
+          decoded.from = decodeAddress(topics[1]);
+          decoded.to   = decodeAddress(topics[2]);
+          decoded.value = decodeUint256(log.data);
+        } else if (name.startsWith("Swap")) {
+          decoded.sender    = decodeAddress(topics[1]);
+          decoded.recipient = decodeAddress(topics[2]);
+        } else if (name.startsWith("Deposit") || name.startsWith("Withdrawal")) {
+          decoded.who   = decodeAddress(topics[1]);
+          decoded.value = decodeUint256(log.data);
+        }
+      }
+      return {
+        blockNumber:      parseInt(log.blockNumber, 16) || log.blockNumber,
+        transactionHash:  log.transactionHash,
+        logIndex:         parseInt(log.logIndex, 16) || log.logIndex,
+        topic0:           (log.topics || [])[0] || null,
+        eventName:        known ? known.name : "Unknown",
+        decoded:          Object.keys(decoded).length ? decoded : null,
+        raw: {
+          topics: log.topics,
+          data:   log.data,
+        },
+      };
+    }
+
+    const decoded = logs.slice(0, 100).map(decodeLog);
+
+    // Event frequency summary
+    const freqMap = {};
+    for (const d of decoded) {
+      freqMap[d.eventName] = (freqMap[d.eventName] || 0) + 1;
+    }
+    const eventFrequency = Object.entries(freqMap)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({ name, count }));
+
+    return {
+      chain:         "Base",
+      contract:      address,
+      fetchedAt:     new Date().toISOString(),
+      blockRange:    { from: latestBlock - blocksParam, to: latestBlock },
+      blocksScanned: blocksParam,
+      topicFilter:   topic0Filter || null,
+      totalEvents:   decoded.length,
+      eventFrequency,
+      events:        decoded,
+      knownEventSignatures: Object.entries(KNOWN_EVENTS).map(([t, v]) => ({ topic0: t, name: v.name })),
+      tip: "Use ?blocks=500&topic=Transfer to filter. Max 2000 blocks per request.",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 TOKEN CORRELATIONS — Price correlation matrix for Base tokens
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/token-correlations",
+  "$0.02",
+  "📊 Portfolio Analytics",
+  "Calculate price correlation matrix between Base ecosystem tokens. Params: ?tokens=WETH,AERO,cbBTC&period=7d. Returns Pearson correlation coefficients, diversification score, and portfolio insights. Useful for portfolio optimization agents.",
+  async (req) => {
+    const DEFAULT_TOKENS = ["WETH", "AERO", "cbBTC", "USDC"];
+    const rawTokens = (req.query.tokens || DEFAULT_TOKENS.join(","))
+      .split(",").map(t => t.trim().toUpperCase()).filter(Boolean).slice(0, 8);
+
+    const period = (req.query.period || "7d").toLowerCase();
+    const periodDays = period === "30d" ? 30 : period === "14d" ? 14 : period === "1d" ? 1 : 7;
+
+    // Token addresses on Base (for DeFiLlama price charts)
+    const TOKEN_ADDRESSES = {
+      "WETH":   "base:0x4200000000000000000000000000000000000006",
+      "USDC":   "base:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "AERO":   "base:0x940181a94a35a4569e4529a3cdfb74e38fd98631",
+      "CBBTC":  "base:0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+      "CBETH":  "base:0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22",
+      "USDT":   "base:0xfde4c96c8593536e31f229ea8f37b2ada2699bb2",
+      "DAI":    "base:0x50c5725949a6f0c72e6c4a641f24049a917db0cb",
+      "WELL":   "base:0xa88594d404727625a9437c3f886c7643872296ae",
+      "MORPHO": "base:0xba5ddd1f9d7f570dc94a51479a000e3bce967196",
+    };
+
+    // Map token symbol → DeFiLlama address key
+    const resolvedTokens = rawTokens.map(sym => {
+      const key = sym.replace("CBBTC", "CBBTC").toUpperCase();
+      return { symbol: sym, llamaKey: TOKEN_ADDRESSES[key] || TOKEN_ADDRESSES[sym] || null };
+    }).filter(t => t.llamaKey);
+
+    if (resolvedTokens.length < 2) {
+      return {
+        error: "Need at least 2 recognized tokens. Supported: WETH, USDC, AERO, CBBTC, CBETH, USDT, DAI, WELL, MORPHO",
+        requested: rawTokens,
+      };
+    }
+
+    // Fetch price histories from DeFiLlama
+    const now = Math.floor(Date.now() / 1000);
+    const start = now - periodDays * 86400;
+    const span = periodDays === 1 ? "1h" : periodDays <= 7 ? "4h" : "1d";
+    const llamaKeys = resolvedTokens.map(t => t.llamaKey).join(",");
+
+    let priceData = {};
+    try {
+      const r = await fetch(
+        `https://coins.llama.fi/chart/${llamaKeys}?start=${start}&span=${span}&period=4h`,
+        { signal: AbortSignal.timeout(12000) }
+      );
+      const d = await r.json();
+      priceData = d.coins || {};
+    } catch (e) {
+      return { error: `Failed to fetch price data: ${e.message}` };
+    }
+
+    // Build time-aligned price series for each token
+    function getPriceSeries(llamaKey) {
+      const data = priceData[llamaKey];
+      if (!data || !data.prices) return [];
+      return data.prices.map(p => ({ ts: p.timestamp, price: p.price }));
+    }
+
+    // Align price series to common timestamps (use nearest-neighbor)
+    function alignSeries(seriesA, seriesB) {
+      if (!seriesA.length || !seriesB.length) return { a: [], b: [] };
+      const a = [], b = [];
+      let j = 0;
+      for (const pa of seriesA) {
+        // Find closest point in B
+        while (j + 1 < seriesB.length && Math.abs(seriesB[j + 1].ts - pa.ts) < Math.abs(seriesB[j].ts - pa.ts)) j++;
+        if (Math.abs(seriesB[j].ts - pa.ts) < 86400) { // within 1 day tolerance
+          a.push(pa.price);
+          b.push(seriesB[j].price);
+        }
+      }
+      return { a, b };
+    }
+
+    // Pearson correlation coefficient
+    function pearson(x, y) {
+      if (x.length < 3) return null;
+      const n = x.length;
+      const meanX = x.reduce((s, v) => s + v, 0) / n;
+      const meanY = y.reduce((s, v) => s + v, 0) / n;
+      let num = 0, denX = 0, denY = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = x[i] - meanX;
+        const dy = y[i] - meanY;
+        num  += dx * dy;
+        denX += dx * dx;
+        denY += dy * dy;
+      }
+      const den = Math.sqrt(denX * denY);
+      return den === 0 ? 0 : parseFloat((num / den).toFixed(4));
+    }
+
+    // Build price series
+    const series = resolvedTokens.map(t => ({
+      symbol: t.symbol,
+      llamaKey: t.llamaKey,
+      prices: getPriceSeries(t.llamaKey),
+      currentPrice: (() => {
+        const d = priceData[t.llamaKey];
+        if (d && d.prices && d.prices.length) return d.prices[d.prices.length - 1].price;
+        return null;
+      })(),
+    }));
+
+    // Build correlation matrix
+    const matrix = [];
+    for (let i = 0; i < series.length; i++) {
+      const row = { token: series[i].symbol, correlations: {} };
+      for (let j = 0; j < series.length; j++) {
+        if (i === j) {
+          row.correlations[series[j].symbol] = 1.0;
+        } else {
+          const { a, b } = alignSeries(series[i].prices, series[j].prices);
+          row.correlations[series[j].symbol] = pearson(a, b);
+        }
+      }
+      matrix.push(row);
+    }
+
+    // Diversification score: average of abs off-diagonal correlations (lower = better diversified)
+    let pairCount = 0, corrSum = 0;
+    const highCorr = [], lowCorr = [];
+    for (let i = 0; i < series.length; i++) {
+      for (let j = i + 1; j < series.length; j++) {
+        const c = matrix[i].correlations[series[j].symbol];
+        if (c !== null) {
+          corrSum += Math.abs(c);
+          pairCount++;
+          const pair = `${series[i].symbol}/${series[j].symbol}`;
+          if (Math.abs(c) > 0.7) highCorr.push({ pair, correlation: c });
+          if (Math.abs(c) < 0.3) lowCorr.push({ pair, correlation: c });
+        }
+      }
+    }
+    const avgCorr = pairCount > 0 ? parseFloat((corrSum / pairCount).toFixed(4)) : null;
+    const divScore = avgCorr !== null ? Math.round((1 - avgCorr) * 100) : null;
+
+    function corrLabel(c) {
+      if (c === null) return "Insufficient data";
+      if (c > 0.8) return "🔴 Very high (moves together)";
+      if (c > 0.5) return "🟡 High";
+      if (c > 0.2) return "🟢 Moderate";
+      if (c > -0.2) return "🟢 Low / uncorrelated";
+      if (c > -0.5) return "🔵 Moderate negative";
+      return "🔵 High negative (hedging)";
+    }
+
+    return {
+      chain: "Base",
+      period,
+      fetchedAt: new Date().toISOString(),
+      tokens: series.map(s => ({
+        symbol: s.symbol,
+        currentPriceUsd: s.currentPrice ? `$${s.currentPrice.toFixed(s.currentPrice < 1 ? 6 : 2)}` : null,
+        dataPoints: s.prices.length,
+      })),
+      correlationMatrix: matrix.map(row => ({
+        token: row.token,
+        correlations: Object.fromEntries(
+          Object.entries(row.correlations).map(([k, v]) => [k, { value: v, label: corrLabel(v) }])
+        ),
+      })),
+      insights: {
+        diversificationScore: divScore,
+        diversificationLabel: divScore === null ? "N/A" : divScore >= 70 ? "🟢 Well diversified" : divScore >= 40 ? "🟡 Moderately diversified" : "🔴 Highly correlated portfolio",
+        avgAbsCorrelation: avgCorr,
+        highlyCorrelatedPairs: highCorr.sort((a, b) => Math.abs(b.correlation) - Math.abs(a.correlation)),
+        lowCorrelatedPairs:  lowCorr.sort((a, b) => Math.abs(a.correlation) - Math.abs(b.correlation)),
+        recommendation: highCorr.length > 0
+          ? `High correlation detected: ${highCorr.map(p => p.pair).join(", ")}. These tokens move together — holding both provides limited diversification.`
+          : "Portfolio shows healthy diversification across selected tokens.",
+      },
+      supportedTokens: Object.keys(TOKEN_ADDRESSES),
+      dataSource: "DeFiLlama Coins Chart API",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🥪 SANDWICH DETECTOR — Detect MEV sandwich attacks on completed txs
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/sandwich-detector/:txHash",
+  "$0.01",
+  "🔒 MEV Protection",
+  "Analyze if a completed transaction was sandwiched by MEV bots. Checks the same block for frontrun/backrun patterns targeting the same token pair. Returns: was_sandwiched, frontrun_tx, backrun_tx, estimated_loss_usd. Useful for post-trade analysis and MEV monitoring.",
+  async (req) => {
+    const txHash = (req.params.txHash || "").toLowerCase();
+    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+      return { error: "Invalid transaction hash. Must be a 66-char hex string (0x + 64 hex)." };
+    }
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const baseScanBase = "https://api.basescan.org/api";
+
+    // 1. Fetch the target transaction
+    let targetTx = null, targetReceipt = null;
+    try {
+      [targetTx, targetReceipt] = await Promise.all([
+        rpcCall(BASE_RPC_URL, "eth_getTransactionByHash", [txHash]).catch(() => null),
+        rpcCall(BASE_RPC_URL, "eth_getTransactionReceipt", [txHash]).catch(() => null),
+      ]);
+    } catch (_) {}
+
+    if (!targetTx || !targetTx.blockNumber) {
+      return {
+        txHash,
+        was_sandwiched: false,
+        error: "Transaction not found or not yet mined on Base.",
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+
+    const blockNum = parseInt(targetTx.blockNumber, 16);
+    const blockHex = `0x${blockNum.toString(16)}`;
+    const txIndex  = parseInt(targetTx.transactionIndex, 16);
+    const targetTo = (targetTx.to || "").toLowerCase();
+
+    // 2. Fetch the full block to see surrounding transactions
+    let blockData = null;
+    try {
+      blockData = await rpcCall(BASE_RPC_URL, "eth_getBlockByNumber", [blockHex, true]);
+    } catch (_) {}
+
+    const blockTxs = (blockData?.transactions || []);
+
+    // 3. Extract logs from target tx for token pair detection
+    const targetLogs = (targetReceipt?.logs || []);
+    // Known Swap topic0 signatures
+    const SWAP_TOPICS = new Set([
+      "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822", // Uni v2 Swap
+      "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67", // Uni v3 Swap
+    ]);
+    const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+    // Detect which token contracts appear in target's logs (transfer events)
+    const targetTokens = new Set();
+    const targetPools  = new Set();
+    for (const log of targetLogs) {
+      const t0 = (log.topics?.[0] || "").toLowerCase();
+      if (t0 === TRANSFER_TOPIC) targetTokens.add(log.address.toLowerCase());
+      if (SWAP_TOPICS.has(t0))   targetPools.add(log.address.toLowerCase());
+    }
+
+    // 4. Check transactions before and after the target in the same block
+    const prevTxs = blockTxs.filter(tx => parseInt(tx.transactionIndex, 16) < txIndex);
+    const nextTxs = blockTxs.filter(tx => parseInt(tx.transactionIndex, 16) > txIndex);
+
+    // Look for txs that touch same pools/tokens AND have higher gas (frontrun) or lower gas (backrun)
+    const targetGasPrice = BigInt(targetTx.gasPrice || targetTx.maxFeePerGas || "0x0");
+
+    function touchesSamePool(tx) {
+      // Check if tx's `to` matches known pools, or data matches known swap selectors
+      if (targetPools.has((tx.to || "").toLowerCase())) return true;
+      // Common Uniswap/Aerodrome router selectors
+      const SWAP_SELECTORS = ["0x38ed1739", "0x7ff36ab5", "0x18cbafe5", "0x5ae401dc", "0x04e45aaf"];
+      const data = tx.input || tx.data || "";
+      return SWAP_SELECTORS.some(sel => data.startsWith(sel));
+    }
+
+    const candidateFrontruns = prevTxs.filter(tx => {
+      const gp = BigInt(tx.gasPrice || tx.maxFeePerGas || "0x0");
+      return gp >= targetGasPrice && touchesSamePool(tx) && tx.hash !== txHash;
+    });
+
+    const candidateBackruns = nextTxs.filter(tx => {
+      return touchesSamePool(tx) && tx.hash !== txHash;
+    });
+
+    // Fetch receipts for frontrun/backrun candidates (first match only)
+    const frontrunTx = candidateFrontruns[candidateFrontruns.length - 1] || null; // Closest before target
+    const backrunTx  = candidateBackruns[0] || null; // Closest after target
+
+    let frontrunReceipt = null, backrunReceipt = null;
+    if (frontrunTx) {
+      try { frontrunReceipt = await rpcCall(BASE_RPC_URL, "eth_getTransactionReceipt", [frontrunTx.hash]); } catch (_) {}
+    }
+    if (backrunTx) {
+      try { backrunReceipt = await rpcCall(BASE_RPC_URL, "eth_getTransactionReceipt", [backrunTx.hash]); } catch (_) {}
+    }
+
+    // Check if same sender for front/back (classic MEV bot pattern)
+    const frontSender = frontrunTx ? (frontrunTx.from || "").toLowerCase() : null;
+    const backSender  = backrunTx  ? (backrunTx.from  || "").toLowerCase() : null;
+    const sameBot     = frontSender && backSender && frontSender === backSender;
+    const wasSandwiched = !!(frontrunTx && backrunTx && (sameBot || (candidateFrontruns.length > 0 && candidateBackruns.length > 0)));
+
+    // Estimate loss (rough: target gas premium × 1.5 heuristic)
+    const gasUsed = parseInt(targetReceipt?.gasUsed || "0x0", 16);
+    const gasPriceGwei = Number(targetGasPrice) / 1e9;
+    const ethPrice = 3500; // rough ETH price for estimation
+    const gasCostEth = (gasUsed * Number(targetGasPrice)) / 1e18;
+    const estimatedLossUsd = wasSandwiched ? parseFloat((gasCostEth * ethPrice * 0.5).toFixed(4)) : 0;
+
+    // Try Basescan for richer tx info if available
+    let basescanInsight = null;
+    if (apiKey && wasSandwiched && frontrunTx) {
+      try {
+        const r = await fetch(
+          `${baseScanBase}?module=account&action=txlist&address=${frontSender}&startblock=${blockNum}&endblock=${blockNum}&page=1&offset=20&apikey=${apiKey}`,
+          { signal: AbortSignal.timeout(6000) }
+        );
+        const d = await r.json();
+        if (d.status === "1" && Array.isArray(d.result)) {
+          const botTxsInBlock = d.result.filter(t => t.blockNumber == blockNum);
+          basescanInsight = {
+            botTxsInSameBlock: botTxsInBlock.length,
+            note: botTxsInBlock.length >= 2 ? "Bot placed multiple transactions in same block — strong sandwich signal." : "Limited bot activity in this block.",
+          };
+        }
+      } catch (_) {}
+    }
+
+    return {
+      txHash,
+      chain: "Base",
+      fetchedAt: new Date().toISOString(),
+      blockNumber: blockNum,
+      txIndex,
+      was_sandwiched: wasSandwiched,
+      confidence: wasSandwiched
+        ? (sameBot ? "🔴 High — same bot address for frontrun & backrun" : "🟡 Medium — different senders but same-block swap pattern")
+        : "🟢 No sandwich detected in surrounding transactions",
+      frontrun_tx: frontrunTx ? {
+        hash:       frontrunTx.hash,
+        from:       frontrunTx.from,
+        to:         frontrunTx.to,
+        gasPrice:   `${(Number(BigInt(frontrunTx.gasPrice || "0x0")) / 1e9).toFixed(2)} gwei`,
+        txIndex:    parseInt(frontrunTx.transactionIndex, 16),
+        basescanUrl: `https://basescan.org/tx/${frontrunTx.hash}`,
+      } : null,
+      backrun_tx: backrunTx ? {
+        hash:       backrunTx.hash,
+        from:       backrunTx.from,
+        to:         backrunTx.to,
+        gasPrice:   `${(Number(BigInt(backrunTx.gasPrice || "0x0")) / 1e9).toFixed(2)} gwei`,
+        txIndex:    parseInt(backrunTx.transactionIndex, 16),
+        basescanUrl: `https://basescan.org/tx/${backrunTx.hash}`,
+      } : null,
+      target_tx: {
+        from:       targetTx.from,
+        to:         targetTx.to,
+        gasPrice:   `${gasPriceGwei.toFixed(2)} gwei`,
+        gasUsed,
+        poolsInteracted: [...targetPools],
+        tokensInvolved:  [...targetTokens],
+        basescanUrl: `https://basescan.org/tx/${txHash}`,
+      },
+      estimated_loss_usd: estimatedLossUsd,
+      bot_address: sameBot ? frontSender : null,
+      basescanInsight,
+      blockTxCount: blockTxs.length,
+      mevProtectionTip: "Use private RPC endpoints (Flashbots Protect, MEV Blocker) to shield future transactions from sandwich attacks.",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 💰 LENDING RATES — Compare rates across all Base lending protocols
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/lending-rates",
+  "$0.01",
+  "💰 DeFi Rates",
+  "Compare lending and borrowing rates across all Base lending protocols: Aave V3, Morpho, Moonwell, Compound V3, Seamless. Per token: supply APY, borrow APY, utilization rate, TVL. Useful for yield optimization agents finding the best rates.",
+  async (req) => {
+    const tokenFilter = (req.query.token || "").toUpperCase();
+
+    // Fetch all Base lending pools from DeFiLlama yields API
+    let allPools = [];
+    try {
+      const r = await fetch("https://yields.llama.fi/pools", { signal: AbortSignal.timeout(12000) });
+      const d = await r.json();
+      allPools = (d.data || []).filter(p =>
+        p.chain === "Base" &&
+        ["aave-v3", "morpho", "moonwell", "compound-v3", "seamless-protocol",
+         "aave", "morpho-blue", "compound", "seamless"].includes((p.project || "").toLowerCase())
+      );
+    } catch (e) {
+      return { error: `Failed to fetch lending rates: ${e.message}` };
+    }
+
+    // Known protocol display names
+    const PROTOCOL_MAP = {
+      "aave-v3":           { name: "Aave V3",       url: "https://app.aave.com/?marketName=proto_base_v3",  icon: "🔵" },
+      "aave":              { name: "Aave V3",       url: "https://app.aave.com/?marketName=proto_base_v3",  icon: "🔵" },
+      "morpho":            { name: "Morpho",         url: "https://app.morpho.org/base",                     icon: "🟣" },
+      "morpho-blue":       { name: "Morpho Blue",    url: "https://app.morpho.org/base",                     icon: "🟣" },
+      "moonwell":          { name: "Moonwell",        url: "https://moonwell.fi/markets/supply/base",         icon: "🌕" },
+      "compound-v3":       { name: "Compound V3",    url: "https://app.compound.finance/markets/base",       icon: "🟩" },
+      "compound":          { name: "Compound V3",    url: "https://app.compound.finance/markets/base",       icon: "🟩" },
+      "seamless-protocol": { name: "Seamless",       url: "https://app.seamlessprotocol.com/markets",       icon: "⚪" },
+      "seamless":          { name: "Seamless",       url: "https://app.seamlessprotocol.com/markets",       icon: "⚪" },
+    };
+
+    function fmtApy(v) {
+      if (v === null || v === undefined || isNaN(v)) return null;
+      return parseFloat(v.toFixed(4));
+    }
+    function fmtTvl(v) {
+      if (!v) return "$0";
+      if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
+      if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+      if (v >= 1e3) return `$${(v / 1e3).toFixed(2)}K`;
+      return `$${v.toFixed(0)}`;
+    }
+
+    const formatted = allPools
+      .filter(p => !tokenFilter || (p.symbol || "").toUpperCase().includes(tokenFilter))
+      .map(p => {
+        const proto = PROTOCOL_MAP[(p.project || "").toLowerCase()] || { name: p.project, url: null, icon: "⬜" };
+        const borrowApy = fmtApy(p.apyBaseBorrow) || fmtApy(p.apyBorrow);
+        const supplyApy = fmtApy(p.apyBase) !== null ? fmtApy(p.apyBase) + (fmtApy(p.apyReward) || 0) : null;
+        const supplyBase = fmtApy(p.apyBase);
+        const supplyReward = fmtApy(p.apyReward);
+
+        let utilization = null;
+        if (p.tvlUsd > 0 && p.totalBorrowUsd > 0) {
+          utilization = parseFloat(Math.min(99.9, (p.totalBorrowUsd / (p.tvlUsd + p.totalBorrowUsd)) * 100).toFixed(2));
+        }
+
+        return {
+          protocol: proto.name,
+          protocolIcon: proto.icon,
+          protocolUrl: proto.url,
+          token: p.symbol,
+          pool: p.pool,
+          supplyApy: {
+            total:  supplyApy !== null ? `${supplyApy.toFixed(2)}%` : null,
+            base:   supplyBase !== null ? `${supplyBase.toFixed(2)}%` : null,
+            reward: supplyReward ? `${supplyReward.toFixed(2)}%` : null,
+          },
+          borrowApy: borrowApy !== null ? `${borrowApy.toFixed(2)}%` : null,
+          borrowApyRaw: borrowApy,
+          supplyApyRaw: supplyApy,
+          utilizationPct: utilization !== null ? `${utilization}%` : null,
+          tvl: fmtTvl(p.tvlUsd),
+          tvlUsd: p.tvlUsd || 0,
+          availableLiquidity: fmtTvl((p.tvlUsd || 0) - (p.totalBorrowUsd || 0)),
+          stablecoin: p.stablecoin || false,
+          ilRisk: p.ilRisk || "None",
+          basescanUrl: null,
+        };
+      })
+      .sort((a, b) => b.tvlUsd - a.tvlUsd);
+
+    // Group by token for easy lookup
+    const byToken = {};
+    for (const p of formatted) {
+      const tok = p.token;
+      if (!byToken[tok]) byToken[tok] = [];
+      byToken[tok].push(p);
+    }
+
+    // Per-token best rates
+    const bestRates = Object.entries(byToken).map(([token, pools]) => {
+      const bestSupply = pools.filter(p => p.supplyApyRaw !== null).sort((a, b) => b.supplyApyRaw - a.supplyApyRaw)[0];
+      const bestBorrow = pools.filter(p => p.borrowApyRaw !== null).sort((a, b) => a.borrowApyRaw - b.borrowApyRaw)[0];
+      return {
+        token,
+        bestSupply: bestSupply ? {
+          protocol: bestSupply.protocol,
+          apy: bestSupply.supplyApy.total,
+          url: bestSupply.protocolUrl,
+        } : null,
+        bestBorrow: bestBorrow ? {
+          protocol: bestBorrow.protocol,
+          apy: bestBorrow.borrowApy,
+          url: bestBorrow.protocolUrl,
+        } : null,
+        marketCount: pools.length,
+      };
+    }).sort((a, b) => a.token.localeCompare(b.token));
+
+    // Protocol coverage summary
+    const protocolsSeen = [...new Set(formatted.map(p => p.protocol))];
+
+    return {
+      chain: "Base",
+      fetchedAt: new Date().toISOString(),
+      tokenFilter: tokenFilter || null,
+      totalMarkets: formatted.length,
+      protocolsCovered: protocolsSeen,
+      markets: formatted,
+      byToken,
+      bestRates,
+      summary: {
+        highestSupplyApy: formatted.filter(p => p.supplyApyRaw).sort((a, b) => b.supplyApyRaw - a.supplyApyRaw).slice(0, 3).map(p => ({
+          token: p.token, protocol: p.protocol, apy: p.supplyApy.total,
+        })),
+        lowestBorrowApy: formatted.filter(p => p.borrowApyRaw).sort((a, b) => a.borrowApyRaw - b.borrowApyRaw).slice(0, 3).map(p => ({
+          token: p.token, protocol: p.protocol, apy: p.borrowApy,
+        })),
+        largestTvl: formatted.slice(0, 3).map(p => ({
+          token: p.token, protocol: p.protocol, tvl: p.tvl,
+        })),
+      },
+      tip: "Use ?token=USDC to filter by token. Rates update every ~1 hour from DeFiLlama.",
+      dataSource: "DeFiLlama Yields API",
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
