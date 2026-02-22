@@ -1,0 +1,802 @@
+{
+  "$schema": "https://httpay.xyz/schemas/agent-capabilities-v1",
+  "service": "httpay.xyz",
+  "baseUrl": "https://httpay.xyz",
+  "agentId": 18032,
+  "protocol": "x402",
+  "network": "base",
+  "chainId": 8453,
+  "payToAddress": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+  "usdcContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "facilitator": "https://api.cdp.coinbase.com/platform/v2/x402",
+  "generatedAt": "2026-02-22T00:00:00Z",
+  "capabilities": [
+    {
+      "id": "token-price",
+      "name": "Token Price",
+      "category": "token-intelligence",
+      "endpoint": "GET /api/token-price/:symbol",
+      "price": "$0.005",
+      "priceUSDC": "5000",
+      "description": "Live token price in USD from CoinGecko. Returns current price, 24h change, market cap.",
+      "dataSource": "CoinGecko (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "Token symbol (e.g. ETH, BTC, USDC)",
+            "examples": ["ETH", "BTC", "SOL", "BASE"]
+          }
+        },
+        "required": ["symbol"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "symbol": { "type": "string" },
+          "price": { "type": "number", "description": "Price in USD" },
+          "change24h": { "type": "number", "description": "24h % change" },
+          "marketCap": { "type": "number" },
+          "volume24h": { "type": "number" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/token-price/ETH",
+      "exampleResponse": {
+        "symbol": "ETH",
+        "price": 3245.67,
+        "change24h": -2.3,
+        "marketCap": 389000000000,
+        "volume24h": 12400000000,
+        "source": "CoinGecko"
+      }
+    },
+    {
+      "id": "token-scanner",
+      "name": "Token Safety Scanner",
+      "category": "token-intelligence",
+      "endpoint": "GET /api/token-scanner/:address",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Token safety scan: honeypot detection, liquidity lock check, ownership analysis, safety score 0-100. Essential before any DeFi interaction.",
+      "dataSource": "Base RPC, BaseScan (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "ERC-20 token contract address on Base",
+            "pattern": "^0x[a-fA-F0-9]{40}$"
+          }
+        },
+        "required": ["address"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "address": { "type": "string" },
+          "safetyScore": { "type": "number", "minimum": 0, "maximum": 100 },
+          "isHoneypot": { "type": "boolean" },
+          "liquidityLocked": { "type": "boolean" },
+          "ownershipRenounced": { "type": "boolean" },
+          "buyTax": { "type": "number" },
+          "sellTax": { "type": "number" },
+          "warnings": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/token-scanner/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "exampleResponse": {
+        "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "name": "USD Coin",
+        "symbol": "USDC",
+        "safetyScore": 99,
+        "isHoneypot": false,
+        "liquidityLocked": true,
+        "ownershipRenounced": false,
+        "buyTax": 0,
+        "sellTax": 0,
+        "warnings": [],
+        "verdict": "SAFE"
+      }
+    },
+    {
+      "id": "dex-price",
+      "name": "DEX Price (Base)",
+      "category": "token-intelligence",
+      "endpoint": "GET /api/dex-price/:token",
+      "price": "$0.005",
+      "priceUSDC": "5000",
+      "description": "Real-time token price aggregated from multiple DEXes on Base (Uniswap, Aerodrome, BaseSwap) via GeckoTerminal.",
+      "dataSource": "GeckoTerminal (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Token symbol or contract address",
+            "examples": ["USDC", "WETH", "cbETH"]
+          }
+        },
+        "required": ["token"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "token": { "type": "string" },
+          "priceUSD": { "type": "number" },
+          "bestDex": { "type": "string" },
+          "liquidity": { "type": "number" },
+          "volume24h": { "type": "number" },
+          "priceImpact1k": { "type": "number", "description": "Price impact for $1000 trade" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/dex-price/USDC",
+      "exampleResponse": {
+        "token": "USDC",
+        "priceUSD": 1.0001,
+        "bestDex": "Aerodrome",
+        "liquidity": 45000000,
+        "volume24h": 8200000,
+        "priceImpact1k": 0.001
+      }
+    },
+    {
+      "id": "trending-tokens-base",
+      "name": "Trending Tokens on Base",
+      "category": "token-intelligence",
+      "endpoint": "GET /api/trending-tokens-base",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Top trending tokens on Base by volume and liquidity. Supports timeframe param: h1, h6, h24.",
+      "dataSource": "GeckoTerminal (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "timeframe": {
+            "type": "string",
+            "enum": ["h1", "h6", "h24"],
+            "default": "h24",
+            "description": "Trending window"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": { "type": "string" },
+                "address": { "type": "string" },
+                "priceUSD": { "type": "number" },
+                "volumeChange": { "type": "number" },
+                "priceChange": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/trending-tokens-base?timeframe=h24",
+      "exampleResponse": {
+        "timeframe": "h24",
+        "tokens": [
+          { "symbol": "BRETT", "address": "0x532f27101965dd16442E59d40670FaF5eBb142E4", "priceUSD": 0.142, "volumeChange": 312, "priceChange": 28.4 },
+          { "symbol": "DEGEN", "address": "0x4ed4e862860bed51a9570b96d89af5e1b0efefed", "priceUSD": 0.0043, "volumeChange": 87, "priceChange": 12.1 }
+        ]
+      }
+    },
+    {
+      "id": "wallet-profiler",
+      "name": "Wallet Profiler",
+      "category": "smart-money-profiling",
+      "endpoint": "GET /api/wallet-profiler/:address",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Comprehensive wallet profile: token holdings, recent tx activity, estimated PnL, risk score, DeFi positions. Agent-grade due diligence data.",
+      "dataSource": "Base RPC, Basescan (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Ethereum/Base wallet address",
+            "pattern": "^0x[a-fA-F0-9]{40}$"
+          }
+        },
+        "required": ["address"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "address": { "type": "string" },
+          "ethBalance": { "type": "number" },
+          "totalValueUSD": { "type": "number" },
+          "riskScore": { "type": "number", "minimum": 0, "maximum": 100 },
+          "txCount": { "type": "number" },
+          "firstSeen": { "type": "string", "format": "date-time" },
+          "topHoldings": { "type": "array" },
+          "recentActivity": { "type": "string" },
+          "defiPositions": { "type": "array" },
+          "pnlEstimate": { "type": "number" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/wallet-profiler/0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+      "exampleResponse": {
+        "address": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+        "ethBalance": 0.42,
+        "totalValueUSD": 1842.5,
+        "riskScore": 15,
+        "txCount": 347,
+        "firstSeen": "2023-08-14T10:23:00Z",
+        "recentActivity": "active",
+        "topHoldings": [
+          { "symbol": "USDC", "balance": 1400, "valueUSD": 1400 },
+          { "symbol": "ETH", "balance": 0.42, "valueUSD": 442.5 }
+        ]
+      }
+    },
+    {
+      "id": "wallet-risk",
+      "name": "Wallet Risk Score",
+      "category": "mev-risk-scoring",
+      "endpoint": "GET /api/wallet-risk/:address",
+      "price": "$0.008",
+      "priceUSDC": "8000",
+      "description": "Quick wallet risk assessment: tx count, ETH balance, is contract, flagged activity patterns. Returns 0-100 risk score.",
+      "dataSource": "Base RPC (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Ethereum/Base address",
+            "pattern": "^0x[a-fA-F0-9]{40}$"
+          }
+        },
+        "required": ["address"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "address": { "type": "string" },
+          "riskScore": { "type": "number" },
+          "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+          "isContract": { "type": "boolean" },
+          "txCount": { "type": "number" },
+          "ethBalance": { "type": "string" },
+          "flags": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/wallet-risk/0x1234567890123456789012345678901234567890",
+      "exampleResponse": {
+        "address": "0x1234567890123456789012345678901234567890",
+        "riskScore": 22,
+        "riskLevel": "LOW",
+        "isContract": false,
+        "txCount": 142,
+        "ethBalance": "0.231",
+        "flags": []
+      }
+    },
+    {
+      "id": "contract-audit",
+      "name": "Contract Security Audit",
+      "category": "mev-risk-scoring",
+      "endpoint": "GET /api/contract-audit/:address",
+      "price": "$0.030",
+      "priceUSDC": "30000",
+      "description": "Automated smart contract security scan: proxy detection, owner privileges, reentrancy flags, honeypot patterns, ABI summary from Basescan.",
+      "dataSource": "BaseScan, Base RPC (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Smart contract address on Base",
+            "pattern": "^0x[a-fA-F0-9]{40}$"
+          }
+        },
+        "required": ["address"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "address": { "type": "string" },
+          "name": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "isProxy": { "type": "boolean" },
+          "vulnerabilities": { "type": "array", "items": { "type": "string" } },
+          "riskLevel": { "type": "string" },
+          "ownerPrivileges": { "type": "array" },
+          "abiSummary": { "type": "string" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/contract-audit/0x4200000000000000000000000000000000000006",
+      "exampleResponse": {
+        "address": "0x4200000000000000000000000000000000000006",
+        "name": "WETH",
+        "verified": true,
+        "isProxy": false,
+        "vulnerabilities": [],
+        "riskLevel": "LOW",
+        "ownerPrivileges": [],
+        "abiSummary": "Standard WETH contract: deposit, withdraw, transfer, approve"
+      }
+    },
+    {
+      "id": "defi-yields",
+      "name": "DeFi Yields",
+      "category": "yield-analysis",
+      "endpoint": "GET /api/defi-yields",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Top DeFi yield opportunities on Base from DeFiLlama. Returns APY, TVL, protocol, and pool details for Base-native protocols.",
+      "dataSource": "DeFiLlama (live)",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "yields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "protocol": { "type": "string" },
+                "pool": { "type": "string" },
+                "apy": { "type": "number" },
+                "tvlUSD": { "type": "number" },
+                "asset": { "type": "string" },
+                "ilRisk": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/defi-yields",
+      "exampleResponse": {
+        "network": "base",
+        "yields": [
+          { "protocol": "Aerodrome", "pool": "USDC/ETH", "apy": 24.7, "tvlUSD": 28000000, "asset": "USDC+ETH", "ilRisk": "medium" },
+          { "protocol": "Morpho", "pool": "USDC", "apy": 8.2, "tvlUSD": 85000000, "asset": "USDC", "ilRisk": "none" },
+          { "protocol": "Aave", "pool": "WETH", "apy": 3.1, "tvlUSD": 120000000, "asset": "WETH", "ilRisk": "none" }
+        ]
+      }
+    },
+    {
+      "id": "protocol-tvl",
+      "name": "Protocol TVL & Metrics",
+      "category": "yield-analysis",
+      "endpoint": "GET /api/protocol-tvl/:protocol",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "TVL, yield rates, risk metrics for any DeFi protocol via DeFiLlama. Supports 2000+ protocols including Aave, Morpho, Aerodrome, Uniswap.",
+      "dataSource": "DeFiLlama (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "description": "Protocol slug (e.g. aave-v3, morpho, aerodrome)",
+            "examples": ["aave-v3", "morpho", "aerodrome", "uniswap-v3"]
+          }
+        },
+        "required": ["protocol"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "protocol": { "type": "string" },
+          "tvlUSD": { "type": "number" },
+          "change7d": { "type": "number" },
+          "yields": { "type": "array" },
+          "riskScore": { "type": "string" },
+          "audits": { "type": "array" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/protocol-tvl/morpho",
+      "exampleResponse": {
+        "protocol": "morpho",
+        "tvlUSD": 3200000000,
+        "change7d": 4.2,
+        "yields": [
+          { "asset": "USDC", "apy": 8.1, "chain": "base" },
+          { "asset": "WETH", "apy": 4.3, "chain": "base" }
+        ],
+        "riskScore": "LOW"
+      }
+    },
+    {
+      "id": "bridge-rates",
+      "name": "Bridge Rate Comparison",
+      "category": "yield-analysis",
+      "endpoint": "GET /api/bridge-rates",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Compare bridge rates, fees, and speeds across LI.FI, Stargate, Across, Hop. Helps agents find cheapest cross-chain transfer route.",
+      "dataSource": "LI.FI, bridge APIs (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "description": "Source chain slug", "examples": ["ethereum", "base", "arbitrum"] },
+          "to": { "type": "string", "description": "Destination chain slug", "examples": ["base", "optimism", "polygon"] },
+          "amount": { "type": "number", "description": "Amount in USD" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bridge": { "type": "string" },
+                "feeUSD": { "type": "number" },
+                "timeSeconds": { "type": "number" },
+                "outputAmount": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/bridge-rates?from=ethereum&to=base&amount=1000",
+      "exampleResponse": {
+        "from": "ethereum",
+        "to": "base",
+        "amountUSD": 1000,
+        "routes": [
+          { "bridge": "Across", "feeUSD": 0.42, "timeSeconds": 20, "outputAmount": 999.58 },
+          { "bridge": "Stargate", "feeUSD": 0.89, "timeSeconds": 60, "outputAmount": 999.11 },
+          { "bridge": "Hop", "feeUSD": 1.12, "timeSeconds": 180, "outputAmount": 998.88 }
+        ],
+        "recommended": "Across"
+      }
+    },
+    {
+      "id": "defi-positions",
+      "name": "DeFi Positions",
+      "category": "yield-analysis",
+      "endpoint": "GET /api/defi-positions/:address",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "All active DeFi positions on Base for a wallet: Aave borrows/supplies, Morpho vaults, Aerodrome LP positions.",
+      "dataSource": "Base RPC, protocol subgraphs (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Wallet address to check positions for",
+            "pattern": "^0x[a-fA-F0-9]{40}$"
+          }
+        },
+        "required": ["address"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "address": { "type": "string" },
+          "totalValueUSD": { "type": "number" },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "protocol": { "type": "string" },
+                "type": { "type": "string", "enum": ["supply", "borrow", "lp"] },
+                "asset": { "type": "string" },
+                "valueUSD": { "type": "number" },
+                "apy": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/defi-positions/0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+      "exampleResponse": {
+        "address": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+        "totalValueUSD": 5420,
+        "positions": [
+          { "protocol": "Aave v3", "type": "supply", "asset": "USDC", "valueUSD": 3000, "apy": 4.2 },
+          { "protocol": "Morpho", "type": "supply", "asset": "WETH", "valueUSD": 2420, "apy": 3.8 }
+        ]
+      }
+    },
+    {
+      "id": "whale-alert-base",
+      "name": "Whale Alert (Base)",
+      "category": "smart-money-profiling",
+      "endpoint": "GET /api/whale-alert-base",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Latest large transactions on Base (>$10K) in the past hour. Track smart-money movements in real time.",
+      "dataSource": "Base RPC (live)",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "transactions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hash": { "type": "string" },
+                "from": { "type": "string" },
+                "to": { "type": "string" },
+                "valueUSD": { "type": "number" },
+                "token": { "type": "string" },
+                "timestamp": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/whale-alert-base",
+      "exampleResponse": {
+        "windowMinutes": 60,
+        "transactions": [
+          { "hash": "0xabc...", "from": "0x111...", "to": "0x222...", "valueUSD": 250000, "token": "USDC", "timestamp": "2026-02-22T19:45:00Z" },
+          { "hash": "0xdef...", "from": "0x333...", "to": "Aerodrome", "valueUSD": 87500, "token": "WETH", "timestamp": "2026-02-22T19:38:00Z" }
+        ]
+      }
+    },
+    {
+      "id": "x402-stats",
+      "name": "x402 Ecosystem Stats",
+      "category": "x402-ecosystem-data",
+      "endpoint": "GET /api/x402-stats",
+      "price": "$0.050",
+      "priceUSDC": "50000",
+      "description": "Exclusive x402 ecosystem metrics: total services, estimated volume, growth rate. Only available via httpay.xyz.",
+      "dataSource": "httpay.xyz curated, Base chain (exclusive)",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "totalServices": { "type": "number" },
+          "totalEndpoints": { "type": "number" },
+          "estimatedVolumeUSD": { "type": "number" },
+          "growthRate30d": { "type": "number" },
+          "topCategories": { "type": "array" },
+          "recentServices": { "type": "array" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/x402-stats",
+      "exampleResponse": {
+        "totalServices": 12,
+        "totalEndpoints": 420,
+        "estimatedVolumeUSD": 8420,
+        "growthRate30d": 34.2,
+        "topCategories": ["AI/ML", "Crypto Data", "DeFi"],
+        "asOf": "2026-02-22T00:00:00Z"
+      }
+    },
+    {
+      "id": "agent-directory",
+      "name": "Agent Directory",
+      "category": "agent-directory",
+      "endpoint": "GET /api/agent-directory",
+      "price": "$0.030",
+      "priceUSDC": "30000",
+      "description": "Discover x402-enabled AI agents and services. Search by capability, category, or keyword. Essential for agent-to-agent discovery.",
+      "dataSource": "httpay.xyz curated",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": { "type": "string", "description": "Search query (capability, name, category)" },
+          "category": { "type": "string", "description": "Filter by category" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "endpoint": { "type": "string" },
+                "capabilities": { "type": "array" },
+                "priceRange": { "type": "string" },
+                "agentId": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/agent-directory?q=token+analysis",
+      "exampleResponse": {
+        "query": "token analysis",
+        "agents": [
+          { "name": "httpay.xyz", "endpoint": "https://httpay.xyz/api", "capabilities": ["token-intelligence", "mev-risk-scoring"], "priceRange": "$0.005–$0.050", "agentId": 18032 }
+        ]
+      }
+    },
+    {
+      "id": "erc8004-lookup",
+      "name": "ERC-8004 Agent Lookup",
+      "category": "agent-directory",
+      "endpoint": "GET /api/erc8004-lookup/:agentId",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Look up any ERC-8004 registered agent from the Base on-chain registry. Returns agent name, owner, capabilities, and registration details.",
+      "dataSource": "Base chain (on-chain, live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "description": "ERC-8004 agent ID number",
+            "examples": [18032, 1, 100]
+          }
+        },
+        "required": ["agentId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": { "type": "number" },
+          "name": { "type": "string" },
+          "owner": { "type": "string" },
+          "registrationUri": { "type": "string" },
+          "active": { "type": "boolean" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/erc8004-lookup/18032",
+      "exampleResponse": {
+        "agentId": 18032,
+        "name": "httpay.xyz",
+        "owner": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+        "registrationUri": "https://httpay.xyz/.well-known/agent-registration.json",
+        "active": true
+      }
+    },
+    {
+      "id": "gas-compare",
+      "name": "Cross-Chain Gas Comparison",
+      "category": "tools",
+      "endpoint": "GET /api/gas-compare",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Real-time gas costs in USD across 10 chains. Compare ETH transfer costs before routing a transaction.",
+      "dataSource": "RPC nodes (live)",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "chains": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chain": { "type": "string" },
+                "gasPriceGwei": { "type": "number" },
+                "ethTransferUSD": { "type": "number" },
+                "erc20TransferUSD": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/gas-compare",
+      "exampleResponse": {
+        "chains": [
+          { "chain": "base", "gasPriceGwei": 0.001, "ethTransferUSD": 0.00004, "erc20TransferUSD": 0.00007 },
+          { "chain": "optimism", "gasPriceGwei": 0.001, "ethTransferUSD": 0.00005, "erc20TransferUSD": 0.00009 },
+          { "chain": "ethereum", "gasPriceGwei": 12.4, "ethTransferUSD": 0.52, "erc20TransferUSD": 1.24 }
+        ]
+      }
+    },
+    {
+      "id": "cheapest-chain",
+      "name": "Cheapest Chain Finder",
+      "category": "tools",
+      "endpoint": "GET /api/cheapest-chain/:operation",
+      "price": "$0.005",
+      "priceUSDC": "5000",
+      "description": "Find the cheapest L2 for a specific operation. Operations: ethTransfer, erc20Transfer, nftMint, swap.",
+      "dataSource": "RPC nodes (live)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": ["ethTransfer", "erc20Transfer", "nftMint", "swap"],
+            "description": "Type of operation to optimize for"
+          }
+        },
+        "required": ["operation"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "operation": { "type": "string" },
+          "cheapest": { "type": "string" },
+          "costUSD": { "type": "number" },
+          "ranking": { "type": "array" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/cheapest-chain/swap",
+      "exampleResponse": {
+        "operation": "swap",
+        "cheapest": "base",
+        "costUSD": 0.0012,
+        "ranking": [
+          { "chain": "base", "costUSD": 0.0012 },
+          { "chain": "optimism", "costUSD": 0.0018 },
+          { "chain": "arbitrum", "costUSD": 0.0021 }
+        ]
+      }
+    },
+    {
+      "id": "market-mood",
+      "name": "Market Sentiment",
+      "category": "analysis",
+      "endpoint": "GET /api/market-mood",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Current crypto market sentiment analysis. Returns Fear & Greed score, dominant narrative, and signal for agent decision-making.",
+      "dataSource": "Alternative.me, aggregated (live)",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fearGreedIndex": { "type": "number", "minimum": 0, "maximum": 100 },
+          "sentiment": { "type": "string", "enum": ["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"] },
+          "dominantNarrative": { "type": "string" },
+          "signal": { "type": "string" },
+          "updated": { "type": "string" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/market-mood",
+      "exampleResponse": {
+        "fearGreedIndex": 62,
+        "sentiment": "Greed",
+        "dominantNarrative": "L2 scaling momentum",
+        "signal": "CAUTIOUS_BUY",
+        "updated": "2026-02-22T00:00:00Z"
+      }
+    },
+    {
+      "id": "fortune",
+      "name": "Fortune Cookie (FREE DEMO)",
+      "category": "demo",
+      "endpoint": "GET /api/fortune",
+      "price": "$0.000",
+      "priceUSDC": "0",
+      "description": "Free demo endpoint — no payment required. Returns a crypto fortune cookie. Use to test x402 client setup.",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fortune": { "type": "string" }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/fortune",
+      "exampleResponse": {
+        "fortune": "The gas fee you fear is the bridge to the alpha you seek."
+      }
+    }
+  ],
+  "freeEndpoints": [
+    { "path": "/api/fortune", "description": "Crypto fortune cookie — free demo" },
+    { "path": "/api/gm", "description": "Good morning message — free demo" },
+    { "path": "/health", "description": "Health check" },
+    { "path": "/_stats", "description": "Public usage analytics" },
+    { "path": "/capabilities", "description": "Capability manifest" }
+  ],
+  "rateLimits": {
+    "requestsPerWindow": 100,
+    "windowMinutes": 15,
+    "note": "Rate limits apply per IP. x402 payments do not bypass rate limits."
+  },
+  "integrationNotes": {
+    "paymentFlow": "Standard x402: GET → 402 → sign USDC transferWithAuthorization → re-GET with X-PAYMENT header",
+    "recommendedLibraries": ["x402-fetch (npm)", "x402-axios (npm)"],
+    "mcpAlternative": "Use npx @httpay/mcp to skip x402 implementation entirely",
+    "openapi": "https://httpay.xyz/openapi.yaml"
+  }
+}

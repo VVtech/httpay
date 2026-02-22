@@ -251,7 +251,17 @@ for (const ep of ENDPOINTS) {
 }
 
 // ---------------------------------------------------------------------------
-// Start
+// Smithery server exports (for capability scanning and shttp deployment)
+// ---------------------------------------------------------------------------
+
+export function createSandboxServer() {
+  return server;
+}
+
+export default createSandboxServer;
+
+// ---------------------------------------------------------------------------
+// Start (only when run directly as CLI, not when imported by Smithery)
 // ---------------------------------------------------------------------------
 
 async function main() {
@@ -260,7 +270,17 @@ async function main() {
   console.error(`httpay-x402 MCP server running (${ENDPOINTS.length} tools)`);
 }
 
-main().catch((err) => {
-  console.error("Fatal:", err);
-  process.exit(1);
-});
+// Only start when run directly via CLI (argv[1] contains our script name)
+// When Smithery imports this for scanning, argv[1] will be the Smithery CLI path
+const isRunDirectly = !!process.argv[1] && (
+  process.argv[1].includes('mcp-server') || 
+  process.argv[1].includes('httpay-mcp') ||
+  process.argv[1].includes('@httpay')
+);
+
+if (isRunDirectly) {
+  main().catch((err) => {
+    console.error("Fatal:", err);
+    process.exit(1);
+  });
+}

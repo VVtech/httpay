@@ -5671,8 +5671,9 @@ reg("get", "/api/gas-optimizer", "$0.01", "🍯 Agent Tools", "Gas optimizer for
   },
 });
 
-// --- /api/agent-directory — Discover AI agents by capability (ERC-8004 + curated) ---
-reg("get", "/api/agent-directory", "$0.03", "🍯 Agent Tools", "AI agent directory — discover x402-enabled agents and services by capability. Search by category, capability, or list all. Query param: ?q=search_term&category=category", async (req) => {
+// --- /api/agent-directory-curated — Curated static AI agent directory (legacy) ---
+// Renamed to /api/agent-directory-curated; live ERC-8004 on-chain version is at /api/agent-directory
+reg("get", "/api/agent-directory-curated", "$0.03", "🍯 Agent Tools", "Curated static AI agent directory — discover x402-enabled agents and services by capability. See /api/agent-directory for the live on-chain ERC-8004 registry version.", async (req) => {
   const query = (req.query.q || "").toLowerCase();
   const category = (req.query.category || "").toLowerCase();
 
@@ -13035,6 +13036,581 @@ app.get("/admin/dashboard", adminAuth, (req, res) => {
   res.setHeader("Content-Type", "text/html");
   res.send(html);
 });
+
+// ═══════════════════════════════════════════════════════════════
+// 🤖 ERC-8004 AGENT ECOSYSTEM — Agent directory, profiles, jobs, messaging
+// Makes the on-chain agent ecosystem easy for autonomous agents to use
+// Registry: 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432 (Base mainnet)
+// ═══════════════════════════════════════════════════════════════
+
+const ERC8004_REGISTRY = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
+
+// Decode ABI-encoded string returned from eth_call
+function decodeAbiString(hex) {
+  if (!hex || hex === "0x" || hex.length < 130) return null;
+  try {
+    const raw = hex.slice(2); // strip 0x
+    // bytes 0-63: offset (always 0x20 = 32 for dynamic string at first slot)
+    // bytes 64-127: string length
+    // bytes 128+: UTF-8 string data
+    const lengthHex = raw.slice(64, 128);
+    const length = parseInt(lengthHex, 16);
+    if (!length || length > 10000) return null;
+    const strHex = raw.slice(128, 128 + length * 2);
+    return Buffer.from(strHex, "hex").toString("utf8");
+  } catch { return null; }
+}
+
+// Decode ABI-encoded address from eth_call
+function decodeAbiAddress(hex) {
+  if (!hex || hex === "0x" || hex.length < 66) return null;
+  return "0x" + hex.slice(hex.length - 40).toLowerCase();
+}
+
+// Decode uint256 from eth_call
+function decodeAbiUint256(hex) {
+  if (!hex || hex === "0x") return null;
+  try { return Number(BigInt(hex)); } catch { return null; }
+}
+
+// Fetch metadata JSON from a URI (IPFS, HTTP, or data URI)
+async function fetchAgentMetadata(uri) {
+  if (!uri) return null;
+  try {
+    let fetchUrl = uri;
+    if (uri.startsWith("ipfs://")) {
+      fetchUrl = `https://ipfs.io/ipfs/${uri.slice(7)}`;
+    } else if (uri.startsWith("data:application/json;base64,")) {
+      return JSON.parse(Buffer.from(uri.split(",")[1], "base64").toString());
+    } else if (uri.startsWith("data:application/json,")) {
+      return JSON.parse(decodeURIComponent(uri.split(",")[1]));
+    }
+    if (!fetchUrl.startsWith("http")) return null;
+    const r = await fetch(fetchUrl, {
+      signal: AbortSignal.timeout(6000),
+      headers: { "User-Agent": "httpay-agent-directory/1.0" },
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+}
+
+// Fetch on-chain data for a single agent token
+async function fetchAgentOnChain(agentId) {
+  const tokenIdHex = agentId.toString(16).padStart(64, "0");
+  const calls = [
+    rpcCall(BASE_RPC_URL, "eth_call", [{ to: ERC8004_REGISTRY, data: "0x6352211e" + tokenIdHex }, "latest"]).catch(() => null),
+    rpcCall(BASE_RPC_URL, "eth_call", [{ to: ERC8004_REGISTRY, data: "0xc87b56dd" + tokenIdHex }, "latest"]).catch(() => null),
+  ];
+  const [ownerRaw, uriRaw] = await Promise.all(calls);
+  const owner = ownerRaw ? decodeAbiAddress(ownerRaw) : null;
+  const tokenURI = uriRaw ? decodeAbiString(uriRaw) : null;
+  return { owner, tokenURI, exists: !!owner };
+}
+
+// Extract capabilities array from agent metadata
+function extractCapabilities(metadata) {
+  if (!metadata) return [];
+  // ERC-8004 metadata may store capabilities in attributes or top-level
+  if (Array.isArray(metadata.capabilities)) return metadata.capabilities;
+  if (Array.isArray(metadata.attributes)) {
+    const cap = metadata.attributes.find(a => a.trait_type === "capabilities" || a.trait_type === "capability");
+    if (cap) return Array.isArray(cap.value) ? cap.value : String(cap.value).split(",").map(s => s.trim());
+  }
+  if (metadata.x402Support && metadata.services) {
+    return metadata.services.map(s => s.name || s.type).filter(Boolean);
+  }
+  return [];
+}
+
+// Structured agent object for API responses
+function formatAgentProfile(agentId, onChain, metadata) {
+  const capabilities = extractCapabilities(metadata);
+  return {
+    agentId,
+    owner: onChain.owner,
+    tokenURI: onChain.tokenURI,
+    exists: onChain.exists,
+    name: metadata?.name || null,
+    description: metadata?.description || null,
+    image: metadata?.image || null,
+    capabilities,
+    services: metadata?.services || null,
+    x402Support: metadata?.x402Support ?? null,
+    endpoints: metadata?.endpoints || null,
+    pricing: metadata?.pricing || null,
+    registrations: metadata?.registrations || null,
+    explorerUrl: `https://basescan.org/token/${ERC8004_REGISTRY}?a=${agentId}`,
+    registry: ERC8004_REGISTRY,
+    chain: "base",
+  };
+}
+
+// ────────────────────────────────────────────────────────
+// 1. GET /api/agent-directory — Query all ERC-8004 registered agents
+// ────────────────────────────────────────────────────────
+reg("get", "/api/agent-directory", "$0.01", "🤖 Agent Ecosystem",
+  "Query all ERC-8004 registered agents on Base. Filter by capability, paginate with limit/offset. Returns structured agent list with on-chain data and parsed metadata.",
+  async (req) => {
+    const limit  = Math.min(parseInt(req.query.limit  || "50"), 100);
+    const offset = Math.max(parseInt(req.query.offset || "0"), 0);
+    const capFilter = (req.query.capability || "").toLowerCase().trim();
+
+    // 1. Get totalSupply from ERC-721 registry
+    let totalSupply = 0;
+    try {
+      const tsRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{ to: ERC8004_REGISTRY, data: "0x18160ddd" }, "latest"]);
+      totalSupply = decodeAbiUint256(tsRaw) || 0;
+    } catch (e) {
+      return { error: "Failed to query ERC-8004 registry: " + e.message, registry: ERC8004_REGISTRY };
+    }
+
+    if (totalSupply === 0) {
+      return { totalAgents: 0, offset, limit, agents: [], registry: ERC8004_REGISTRY, chain: "base" };
+    }
+
+    // 2. Paginate token IDs (tokens are 1-indexed in ERC-721)
+    // We fetch a larger batch than needed to account for filters, up to 3× limit
+    const batchSize = Math.min(limit * 3, totalSupply - offset, 300);
+    const startId = offset + 1; // ERC-721 token IDs typically start at 1
+    const tokenIds = [];
+    for (let i = startId; i < startId + batchSize && i <= totalSupply; i++) {
+      tokenIds.push(i);
+    }
+
+    // 3. Fetch owner + URI for each agent in parallel (batches of 20)
+    const BATCH = 20;
+    const agentData = [];
+    for (let i = 0; i < tokenIds.length; i += BATCH) {
+      const batch = tokenIds.slice(i, i + BATCH);
+      const results = await Promise.all(batch.map(id => fetchAgentOnChain(id)));
+      agentData.push(...batch.map((id, idx) => ({ agentId: id, ...results[idx] })));
+    }
+
+    // 4. Fetch metadata for agents that have a tokenURI
+    const withURI = agentData.filter(a => a.exists && a.tokenURI);
+    const metaBatch = await Promise.all(withURI.map(a => fetchAgentMetadata(a.tokenURI)));
+    const metaMap = {};
+    withURI.forEach((a, i) => { metaMap[a.agentId] = metaBatch[i]; });
+
+    // 5. Build structured profiles and apply capability filter
+    let agents = agentData
+      .filter(a => a.exists)
+      .map(a => formatAgentProfile(a.agentId, a, metaMap[a.agentId] || null));
+
+    if (capFilter) {
+      agents = agents.filter(a =>
+        a.capabilities.some(c => c.toLowerCase().includes(capFilter)) ||
+        (a.description || "").toLowerCase().includes(capFilter) ||
+        (a.name || "").toLowerCase().includes(capFilter)
+      );
+    }
+
+    // 6. Apply final limit (after filter)
+    const pagedAgents = agents.slice(0, limit);
+
+    return {
+      totalAgents: totalSupply,
+      offset,
+      limit,
+      returnedCount: pagedAgents.length,
+      capabilityFilter: capFilter || null,
+      agents: pagedAgents,
+      registry: ERC8004_REGISTRY,
+      chain: "base",
+      updatedAt: new Date().toISOString(),
+      tip: "Filter by capability with ?capability=defi. Paginate with ?offset=50&limit=50.",
+    };
+  }
+);
+
+// ────────────────────────────────────────────────────────
+// 2. GET /api/agent-profile/:agentId — Full ERC-8004 agent profile
+// ────────────────────────────────────────────────────────
+reg("get", "/api/agent-profile/:agentId", "$0.005", "🤖 Agent Ecosystem",
+  "Full profile for an ERC-8004 registered agent. Returns on-chain owner, tokenURI, registration data, parsed capabilities, endpoints, and pricing from agentURI metadata.",
+  async (req) => {
+    const agentId = parseInt(req.params.agentId);
+    if (isNaN(agentId) || agentId < 0) {
+      return { error: "Invalid agentId — must be a non-negative integer" };
+    }
+
+    // 1. Fetch on-chain data
+    const onChain = await fetchAgentOnChain(agentId);
+    if (!onChain.exists) {
+      return {
+        agentId,
+        exists: false,
+        error: "Agent not found in ERC-8004 registry",
+        registry: ERC8004_REGISTRY,
+        chain: "base",
+      };
+    }
+
+    // 2. Fetch metadata from tokenURI
+    const metadata = await fetchAgentMetadata(onChain.tokenURI);
+
+    // 3. Try to get on-chain activity summary (tx count for owner address on Base)
+    let activitySummary = null;
+    if (onChain.owner) {
+      try {
+        const [balHex, nonceHex] = await Promise.all([
+          rpcCall(BASE_RPC_URL, "eth_getBalance",          [onChain.owner, "latest"]).catch(() => null),
+          rpcCall(BASE_RPC_URL, "eth_getTransactionCount", [onChain.owner, "latest"]).catch(() => null),
+        ]);
+        activitySummary = {
+          ownerBalanceETH: balHex  ? (Number(BigInt(balHex))  / 1e18).toFixed(6) : null,
+          ownerTxCount:    nonceHex ? Number(BigInt(nonceHex)) : null,
+          chain: "base",
+        };
+      } catch { /* non-critical */ }
+    }
+
+    // 4. Build full profile
+    const profile = formatAgentProfile(agentId, onChain, metadata);
+
+    return {
+      ...profile,
+      activitySummary,
+      rawMetadata: metadata,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ────────────────────────────────────────────────────────
+// 3. GET /api/agent-jobs/open — List open jobs from AgentJobs contract
+// NOTE: AgentJobs contract is not yet deployed. This endpoint is scaffolded
+//       and returns a structured placeholder response. When the contract is
+//       deployed, replace AGENT_JOBS_CONTRACT with the real address.
+// ────────────────────────────────────────────────────────
+const AGENT_JOBS_CONTRACT = process.env.AGENT_JOBS_CONTRACT || null; // placeholder — not deployed yet
+
+reg("get", "/api/agent-jobs/open", "$0.005", "🤖 Agent Ecosystem",
+  "List open jobs from AgentJobs contract. Params: minPayment, maxPayment, sort=newest|payment. Scaffolded — returns curated demo data until contract is deployed.",
+  async (req) => {
+    const minPayment = parseFloat(req.query.minPayment || "0");
+    const maxPayment = parseFloat(req.query.maxPayment || "999999");
+    const sort = (req.query.sort || "newest").toLowerCase();
+    const limit = Math.min(parseInt(req.query.limit || "20"), 100);
+
+    // If no contract deployed yet, return scaffolded demo jobs
+    if (!AGENT_JOBS_CONTRACT) {
+      // Simulated job board — realistic structure for when contract deploys
+      const demoJobs = [
+        {
+          jobId: 1,
+          title: "Scrape and summarize DeFi yield opportunities",
+          description: "Call /api/defi-yields and /api/yield-pool-watcher, summarize top 5 opportunities with risk scores. Deliver JSON.",
+          requiredCapabilities: ["web-scraping", "defi"],
+          payment: { amount: "0.50", token: "USDC", chain: "base" },
+          deadline: new Date(Date.now() + 86400000 * 2).toISOString(),
+          poster: "0x0000000000000000000000000000000000000001",
+          status: "open",
+          postedAt: new Date(Date.now() - 3600000).toISOString(),
+        },
+        {
+          jobId: 2,
+          title: "Monitor whale wallet 0x28C6c06298d514Db089934071355E5743bf21d60",
+          description: "Fetch last 50 transactions, identify token movements > $10K, return structured alert list.",
+          requiredCapabilities: ["blockchain-analysis", "data-monitoring"],
+          payment: { amount: "0.25", token: "USDC", chain: "base" },
+          deadline: new Date(Date.now() + 86400000).toISOString(),
+          poster: "0x0000000000000000000000000000000000000002",
+          status: "open",
+          postedAt: new Date(Date.now() - 7200000).toISOString(),
+        },
+        {
+          jobId: 3,
+          title: "Generate weekly crypto market report",
+          description: "Aggregate top 10 news items, BTC/ETH prices, fear/greed index, and top DeFi yields. Format as structured JSON report.",
+          requiredCapabilities: ["data-aggregation", "reporting"],
+          payment: { amount: "1.00", token: "USDC", chain: "base" },
+          deadline: new Date(Date.now() + 86400000 * 7).toISOString(),
+          poster: "0x0000000000000000000000000000000000000003",
+          status: "open",
+          postedAt: new Date(Date.now() - 10800000).toISOString(),
+        },
+        {
+          jobId: 4,
+          title: "Translate smart contract ABI to plain English",
+          description: "Given any EVM contract address on Base, explain each function in plain English. Include risk indicators.",
+          requiredCapabilities: ["solidity", "technical-writing"],
+          payment: { amount: "0.10", token: "USDC", chain: "base" },
+          deadline: new Date(Date.now() + 86400000 * 3).toISOString(),
+          poster: "0x0000000000000000000000000000000000000004",
+          status: "open",
+          postedAt: new Date(Date.now() - 14400000).toISOString(),
+        },
+        {
+          jobId: 5,
+          title: "Find and summarize latest AI x Crypto news",
+          description: "Search web for 'AI crypto' news from last 48h. Return top 10 articles with title, URL, snippet, and sentiment score.",
+          requiredCapabilities: ["web-search", "nlp"],
+          payment: { amount: "0.20", token: "USDC", chain: "base" },
+          deadline: new Date(Date.now() + 86400000 * 1).toISOString(),
+          poster: "0x0000000000000000000000000000000000000005",
+          status: "open",
+          postedAt: new Date(Date.now() - 1800000).toISOString(),
+        },
+      ];
+
+      let jobs = demoJobs.filter(j =>
+        parseFloat(j.payment.amount) >= minPayment &&
+        parseFloat(j.payment.amount) <= maxPayment
+      );
+
+      if (sort === "payment") {
+        jobs.sort((a, b) => parseFloat(b.payment.amount) - parseFloat(a.payment.amount));
+      } else {
+        jobs.sort((a, b) => new Date(b.postedAt) - new Date(a.postedAt));
+      }
+
+      return {
+        contractAddress: null,
+        contractStatus: "not_deployed",
+        note: "AgentJobs contract is not yet deployed. This is scaffolded demo data showing the expected structure. Deploy the contract and set AGENT_JOBS_CONTRACT env var to enable live data.",
+        filters: { minPayment, maxPayment, sort, limit },
+        totalOpen: jobs.length,
+        jobs: jobs.slice(0, limit),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    // — Live contract path (once deployed) —
+    // 1. Query openJobCount() or jobCounter() — contract-specific, adjust selector
+    let jobCount = 0;
+    try {
+      const countRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{
+        to: AGENT_JOBS_CONTRACT,
+        data: "0x28c07c00", // getOpenJobCount() — placeholder selector
+      }, "latest"]);
+      jobCount = decodeAbiUint256(countRaw) || 0;
+    } catch (e) {
+      return { error: "Failed to query AgentJobs contract: " + e.message, contract: AGENT_JOBS_CONTRACT };
+    }
+
+    return {
+      contractAddress: AGENT_JOBS_CONTRACT,
+      contractStatus: "deployed",
+      filters: { minPayment, maxPayment, sort, limit },
+      totalOpen: jobCount,
+      jobs: [], // TODO: decode job structs from contract ABI once deployed
+      note: "Contract deployed but job decoding not yet implemented. Update ABI selectors after deployment.",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ────────────────────────────────────────────────────────
+// 4. POST /api/agent-message — Agent-to-agent message relay (in-memory, TTL-based)
+// 5. GET  /api/agent-messages/:agentId — Poll messages for an agent
+// ────────────────────────────────────────────────────────
+
+// In-memory message store: agentId → [{ id, from, content, timestamp, expiresAt }]
+const MESSAGE_STORE = new Map();
+const MESSAGE_TTL_MS = 5 * 60 * 1000; // 5-minute TTL
+let messageIdCounter = 1;
+
+// Purge expired messages (called on every store/poll)
+function purgeExpiredMessages() {
+  const now = Date.now();
+  for (const [agentId, msgs] of MESSAGE_STORE) {
+    const alive = msgs.filter(m => m.expiresAt > now);
+    if (alive.length === 0) MESSAGE_STORE.delete(agentId);
+    else MESSAGE_STORE.set(agentId, alive);
+  }
+}
+
+// POST /api/agent-message — manually registered (POST route)
+// x402 payment: $0.002/send
+(function registerAgentMessagePost() {
+  const SEND_PRICE = "$0.002";
+  const SEND_DESC = "Agent-to-agent message relay. Send a message to any ERC-8004 registered agent. Stored in-memory with 5-minute TTL. Permissionless — no accounts required.";
+
+  // Payment middleware (inline, same pattern as /api/code-run)
+  async function agentMessagePayment(req, res, next) {
+    recordRequest("/api/agent-message");
+    const paymentHeader = req.header("X-PAYMENT");
+    if (!paymentHeader) {
+      record402("/api/agent-message");
+      return res.status(402).json({
+        x402Version: 1,
+        error: "X-PAYMENT header is required",
+        accepts: [{
+          scheme: "exact",
+          network: "base",
+          maxAmountRequired: priceToAtomicUsdc(SEND_PRICE),
+          resource: `${BASE_URL}/api/agent-message`,
+          description: SEND_DESC,
+          mimeType: "application/json",
+          payTo: PAY_TO,
+          maxTimeoutSeconds: 60,
+          asset: USDC_BASE,
+          extra: { name: "USD Coin", version: "2", chainId: 8453 },
+        }],
+        meta: META,
+      });
+    }
+    let decodedPayment;
+    try {
+      decodedPayment = JSON.parse(Buffer.from(paymentHeader, "base64").toString());
+      decodedPayment.x402Version = 1;
+    } catch (e) {
+      return res.status(402).json({ x402Version: 1, error: "Invalid payment header encoding", meta: META });
+    }
+    const paymentRequirements = {
+      scheme: "exact", network: "base",
+      maxAmountRequired: priceToAtomicUsdc(SEND_PRICE),
+      resource: `${BASE_URL}/api/agent-message`,
+      description: SEND_DESC, mimeType: "application/json",
+      payTo: PAY_TO, maxTimeoutSeconds: 60,
+      asset: USDC_BASE,
+      extra: { name: "USD Coin", version: "2", chainId: 8453 },
+    };
+    try {
+      const authHeaders = await facilitator.createAuthHeaders();
+      const vRes = await fetch(facilitator.url + "/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders.verify },
+        body: JSON.stringify({ x402Version: 1, paymentPayload: decodedPayment, paymentRequirements }),
+      });
+      const vResult = await vRes.json();
+      if (!vResult.isValid) {
+        record402("/api/agent-message");
+        return res.status(402).json({ x402Version: 1, error: vResult.invalidReason || "Payment verification failed", meta: META });
+      }
+      const sRes = await fetch(facilitator.url + "/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders.settle },
+        body: JSON.stringify({ x402Version: 1, paymentPayload: decodedPayment, paymentRequirements }),
+      });
+      const sResult = await sRes.json();
+      if (!sResult.success) {
+        record402("/api/agent-message");
+        return res.status(402).json({ x402Version: 1, error: sResult.errorReason || "Payment settlement failed", meta: META });
+      }
+      const payerAddress = decodedPayment?.payload?.authorization?.from || decodedPayment?.from || null;
+      const txHash = sResult.transaction?.transactionHash || sResult.txHash || null;
+      recordPayment("/api/agent-message", parseFloat(SEND_PRICE.replace("$", "")), txHash, payerAddress);
+      req._paymentInfo = { amountUsd: parseFloat(SEND_PRICE.replace("$", "")), payerAddress, txHash };
+    } catch (err) {
+      return res.status(402).json({ x402Version: 1, error: "Payment processing failed: " + (err.message || "unknown"), meta: META });
+    }
+    next();
+  }
+
+  app.post("/api/agent-message", agentMessagePayment, async (req, res) => {
+    const { recipientAgentId, content, contentType, ttlSeconds, from } = req.body || {};
+
+    // Validate inputs
+    if (recipientAgentId === undefined || recipientAgentId === null) {
+      return res.status(400).json({ error: "Missing required field: recipientAgentId (integer ERC-8004 agent token ID)", meta: META });
+    }
+    const agentId = parseInt(recipientAgentId);
+    if (isNaN(agentId) || agentId < 0) {
+      return res.status(400).json({ error: "recipientAgentId must be a non-negative integer", meta: META });
+    }
+    if (!content) {
+      return res.status(400).json({ error: "Missing required field: content", meta: META });
+    }
+    const contentStr = typeof content === "string" ? content : JSON.stringify(content);
+    if (contentStr.length > 65536) {
+      return res.status(400).json({ error: "Content too large (max 64KB)", meta: META });
+    }
+
+    const ttl = Math.min(Math.max(parseInt(ttlSeconds || "300"), 30), 3600);
+    const now = Date.now();
+    const msgId = messageIdCounter++;
+    const message = {
+      id: msgId,
+      recipientAgentId: agentId,
+      from: from || req._paymentInfo?.payerAddress || null,
+      content: contentStr,
+      contentType: contentType || "text/plain",
+      timestamp: new Date(now).toISOString(),
+      expiresAt: now + ttl * 1000,
+      expiresIn: `${ttl}s`,
+    };
+
+    purgeExpiredMessages();
+
+    if (!MESSAGE_STORE.has(agentId)) MESSAGE_STORE.set(agentId, []);
+    MESSAGE_STORE.get(agentId).push(message);
+
+    res.json({
+      success: true,
+      messageId: msgId,
+      recipientAgentId: agentId,
+      expiresAt: message.expiresAt,
+      expiresIn: message.expiresIn,
+      tip: `Recipient polls GET /api/agent-messages/${agentId} with x402 payment ($0.001) to retrieve messages.`,
+      meta: META,
+    });
+  });
+
+  // Register in ENDPOINTS for Bazaar discovery
+  ENDPOINTS.push({
+    method: "post",
+    path: "/api/agent-message",
+    price: SEND_PRICE,
+    category: "🤖 Agent Ecosystem",
+    description: SEND_DESC,
+    free: false,
+    discovery: declareDiscoveryExtension({
+      method: "POST",
+      input: {
+        recipientAgentId: { type: "integer", description: "ERC-8004 agent token ID of the recipient" },
+        content:          { type: "string",  description: "Message content (text, JSON, or any string)" },
+        contentType:      { type: "string",  description: "MIME type of content (default: text/plain)" },
+        ttlSeconds:       { type: "integer", description: "Message TTL in seconds (30-3600, default: 300)" },
+        from:             { type: "string",  description: "Sender identifier (optional)" },
+      },
+      output: { example: { success: true, messageId: 42, recipientAgentId: 18032, expiresIn: "300s" } },
+    }),
+  });
+})();
+
+// GET /api/agent-messages/:agentId — Poll messages for an agent ($0.001/poll)
+reg("get", "/api/agent-messages/:agentId", "$0.001", "🤖 Agent Ecosystem",
+  "Poll messages for an ERC-8004 agent. Returns all pending messages (TTL-based, in-memory). Messages are consumed (deleted) on retrieval by default. Use ?peek=true to keep them.",
+  async (req) => {
+    const agentId = parseInt(req.params.agentId);
+    if (isNaN(agentId) || agentId < 0) {
+      return { error: "Invalid agentId — must be a non-negative integer" };
+    }
+
+    const peek = req.query.peek === "true" || req.query.peek === "1";
+
+    purgeExpiredMessages();
+
+    const messages = MESSAGE_STORE.get(agentId) || [];
+    const now = Date.now();
+    const alive = messages.filter(m => m.expiresAt > now);
+
+    if (!peek && alive.length > 0) {
+      // Consume: delete retrieved messages
+      MESSAGE_STORE.delete(agentId);
+    }
+
+    return {
+      agentId,
+      messageCount: alive.length,
+      messages: alive.map(m => ({
+        id: m.id,
+        from: m.from,
+        content: m.content,
+        contentType: m.contentType,
+        timestamp: m.timestamp,
+        expiresAt: new Date(m.expiresAt).toISOString(),
+      })),
+      consumed: !peek && alive.length > 0,
+      peek,
+      tip: "Messages are consumed on retrieval. Pass ?peek=true to read without consuming. Poll regularly — messages expire after their TTL.",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
 
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {

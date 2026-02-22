@@ -1,0 +1,1829 @@
+{
+  "payload": {
+    "type": "hosted",
+    "stateful": false,
+    "hasAuthAdapter": false,
+    "serverCard": {
+      "serverInfo": {
+        "name": "httpay-x402",
+        "version": "1.0.0"
+      },
+      "tools": [
+        {
+          "name": "fortune",
+          "description": "Crypto fortune cookie | Price: $0.10 | GET /api/fortune",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "pickup_line",
+          "description": "Crypto/web3 themed pickup lines | Price: $0.10 | GET /api/pickup-line",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "roast",
+          "description": "Get roasted by the blockchain | Price: $0.10 | GET /api/roast",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "roast_my_wallet",
+          "description": "Roast someone's on-chain activity | Price: $0.15 | GET /api/roast-my-wallet/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "explain_like_im_5",
+          "description": "ELI5 any crypto concept | Price: $0.10 | GET /api/explain-like-im-5/{topic}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "description": "Path parameter: topic"
+              }
+            },
+            "required": [
+              "topic"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "rap_battle",
+          "description": "Rap battle between two tokens | Price: $0.15 | GET /api/rap-battle/{token1}/{token2}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token1": {
+                "type": "string",
+                "description": "Path parameter: token1"
+              },
+              "token2": {
+                "type": "string",
+                "description": "Path parameter: token2"
+              }
+            },
+            "required": [
+              "token1",
+              "token2"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "horoscope",
+          "description": "Crypto-themed daily horoscope | Price: $0.10 | GET /api/horoscope/{sign}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "sign": {
+                "type": "string",
+                "description": "Path parameter: sign"
+              }
+            },
+            "required": [
+              "sign"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "name_my_token",
+          "description": "Generate creative token names | Price: $0.10 | GET /api/name-my-token",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "write_whitepaper",
+          "description": "Generate a parody whitepaper | Price: $0.25 | GET /api/write-whitepaper/{idea}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "idea": {
+                "type": "string",
+                "description": "Path parameter: idea"
+              }
+            },
+            "required": [
+              "idea"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_excuse",
+          "description": "Excuse for why you lost money in crypto | Price: $0.10 | GET /api/crypto-excuse",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_haiku",
+          "description": "Generate a crypto-themed haiku | Price: $0.10 | GET /api/crypto-haiku",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "shower_thought",
+          "description": "Crypto shower thoughts | Price: $0.10 | GET /api/shower-thought",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "token_obituary",
+          "description": "Write an obituary for a dead/dying token | Price: $0.15 | GET /api/token-obituary/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "wojak_moment",
+          "description": "Which Wojak are you today? | Price: $0.10 | GET /api/wojak-moment",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "vc_pitch",
+          "description": "Generate a VC pitch for any dumb idea | Price: $0.20 | GET /api/vc-pitch/{idea}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "idea": {
+                "type": "string",
+                "description": "Path parameter: idea"
+              }
+            },
+            "required": [
+              "idea"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "exit_strategy",
+          "description": "Generate a random crypto exit strategy | Price: $0.10 | GET /api/exit-strategy",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "fud_generator",
+          "description": "Generate FUD about any token | Price: $0.10 | GET /api/fud-generator/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "apology_letter",
+          "description": "Write an apology to a token you paper-handed | Price: $0.15 | GET /api/apology-letter/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "blockchain_pickup",
+          "description": "Pickup lines for specific blockchains | Price: $0.10 | GET /api/blockchain-pickup/{chain}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "chain": {
+                "type": "string",
+                "description": "Path parameter: chain"
+              }
+            },
+            "required": [
+              "chain"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "degen_name",
+          "description": "Generate your degen alter ego name | Price: $0.10 | GET /api/degen-name",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "motivational_degen",
+          "description": "Motivational quotes for degens | Price: $0.10 | GET /api/motivational-degen",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "conspiracy",
+          "description": "Crypto conspiracy theories | Price: $0.15 | GET /api/conspiracy/{topic}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "description": "Path parameter: topic"
+              }
+            },
+            "required": [
+              "topic"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_insult",
+          "description": "Get roasted by the blockchain | Price: $0.10 | GET /api/crypto-insult",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "breakup_text",
+          "description": "Write a breakup text to a token | Price: $0.15 | GET /api/breakup-text/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "tweet_generator",
+          "description": "Generate a crypto Twitter banger | Price: $0.10 | GET /api/tweet-generator/{topic}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "description": "Path parameter: topic"
+              }
+            },
+            "required": [
+              "topic"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "shill_generator",
+          "description": "Generate a shill post for any token | Price: $0.15 | GET /api/shill-generator/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "panic_button",
+          "description": "Press the crypto panic button | Price: $0.10 | GET /api/panic-button",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "cope_post",
+          "description": "Generate a cope post for your losses | Price: $0.15 | GET /api/cope-post/{loss}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "loss": {
+                "type": "string",
+                "description": "Path parameter: loss"
+              }
+            },
+            "required": [
+              "loss"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "unpopular_opinion",
+          "description": "Unpopular crypto opinions | Price: $0.10 | GET /api/unpopular-opinion",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "acronym_generator",
+          "description": "Turn any letters into a crypto acronym | Price: $0.10 | GET /api/acronym-generator/{letters}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "letters": {
+                "type": "string",
+                "description": "Path parameter: letters"
+              }
+            },
+            "required": [
+              "letters"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "memecoin_generator",
+          "description": "Generate a complete memecoin concept | Price: $0.15 | GET /api/memecoin-generator",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "defi_jargon_generator",
+          "description": "Generate fake but believable DeFi jargon | Price: $0.10 | GET /api/defi-jargon-generator",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "ser_or_madam",
+          "description": "Are you a ser or a madam in crypto? | Price: $0.10 | GET /api/ser-or-madam",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "one_liner",
+          "description": "Random crypto one-liner joke | Price: $0.10 | GET /api/one-liner",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gas_oracle",
+          "description": "Current gas prices across chains (simulated) | Price: $0.25 | GET /api/gas-oracle",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "token_lookup",
+          "description": "Token info and stats (simulated) | Price: $0.25 | GET /api/token-lookup/{symbol}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string",
+                "description": "Path parameter: symbol"
+              }
+            },
+            "required": [
+              "symbol"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "ens_whois",
+          "description": "ENS name availability and info | Price: $0.25 | GET /api/ens-whois/{name}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Path parameter: name"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "contract_explain",
+          "description": "Explain what a contract does (simulated) | Price: $0.35 | GET /api/contract-explain/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "tx_decode",
+          "description": "Decode and explain a transaction (simulated) | Price: $0.30 | GET /api/tx-decode/{hash}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string",
+                "description": "Path parameter: hash"
+              }
+            },
+            "required": [
+              "hash"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "portfolio_grade",
+          "description": "Grade a wallet's portfolio (simulated) | Price: $0.35 | GET /api/portfolio-grade/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "airdrop_check",
+          "description": "Check potential airdrop eligibility (simulated) | Price: $0.30 | GET /api/airdrop-check/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "whale_alert",
+          "description": "Recent large transactions (simulated) | Price: $0.25 | GET /api/whale-alert",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "wallet_age",
+          "description": "Estimate wallet age and activity level | Price: $0.25 | GET /api/wallet-age/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "fee_calculator",
+          "description": "Calculate transaction fees for a transfer | Price: $0.25 | GET /api/fee-calculator/{amount}/{chain}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "description": "Path parameter: amount"
+              },
+              "chain": {
+                "type": "string",
+                "description": "Path parameter: chain"
+              }
+            },
+            "required": [
+              "amount",
+              "chain"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "impermanent_loss",
+          "description": "Calculate impermanent loss for a given price change | Price: $0.30 | GET /api/impermanent-loss/{change}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string",
+                "description": "Path parameter: change"
+              }
+            },
+            "required": [
+              "change"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "unit_converter",
+          "description": "Convert between crypto units (wei, gwei, ETH, etc) | Price: $0.25 | GET /api/unit-converter/{amount}/{unit}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "description": "Path parameter: amount"
+              },
+              "unit": {
+                "type": "string",
+                "description": "Path parameter: unit"
+              }
+            },
+            "required": [
+              "amount",
+              "unit"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "address_checksum",
+          "description": "Validate and checksum an Ethereum address | Price: $0.25 | GET /api/address-checksum/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "epoch_converter",
+          "description": "Convert between epoch and human-readable timestamps | Price: $0.25 | GET /api/epoch-converter/{timestamp}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "timestamp": {
+                "type": "string",
+                "description": "Path parameter: timestamp"
+              }
+            },
+            "required": [
+              "timestamp"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "hex_converter",
+          "description": "Convert between hex, decimal, and other formats | Price: $0.25 | GET /api/hex-converter/{value}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Path parameter: value"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "rate_my_portfolio",
+          "description": "Rate your portfolio composition (comma-separated tokens) | Price: $0.35 | GET /api/rate-my-portfolio/{holdings}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "holdings": {
+                "type": "string",
+                "description": "Path parameter: holdings"
+              }
+            },
+            "required": [
+              "holdings"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gas_worth_it",
+          "description": "Is it worth paying gas for this transaction? | Price: $0.15 | GET /api/gas-worth-it/{amount}/{chain}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "description": "Path parameter: amount"
+              },
+              "chain": {
+                "type": "string",
+                "description": "Path parameter: chain"
+              }
+            },
+            "required": [
+              "amount",
+              "chain"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "wallet_risk",
+          "description": "Wallet risk score via Base RPC (live) | Price: $0.15 | GET /api/wallet-risk/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "ens_lookup",
+          "description": "Resolve ENS name to Ethereum address (live) | Price: $0.15 | GET /api/ens-lookup/{name}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Path parameter: name"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "token_price",
+          "description": "Live token price in USD from CoinGecko | Price: $0.10 | GET /api/token-price/{symbol}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string",
+                "description": "Path parameter: symbol"
+              }
+            },
+            "required": [
+              "symbol"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "trending_tokens",
+          "description": "Top trending tokens from CoinGecko (live) | Price: $0.15 | GET /api/trending-tokens",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gas_compare",
+          "description": "Compare real-time gas costs across 10 chains in USD | Price: $0.25 | GET /api/gas-compare",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "market_mood",
+          "description": "Current crypto market sentiment analysis | Price: $0.50 | GET /api/market-mood",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "alpha_report",
+          "description": "Daily alpha/opportunity report | Price: $0.75 | GET /api/alpha-report",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "compare",
+          "description": "Compare two tokens head-to-head | Price: $0.50 | GET /api/compare/{token1}/{token2}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token1": {
+                "type": "string",
+                "description": "Path parameter: token1"
+              },
+              "token2": {
+                "type": "string",
+                "description": "Path parameter: token2"
+              }
+            },
+            "required": [
+              "token1",
+              "token2"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "risk_score",
+          "description": "DeFi protocol risk assessment | Price: $0.50 | GET /api/risk-score/{protocol}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "protocol": {
+                "type": "string",
+                "description": "Path parameter: protocol"
+              }
+            },
+            "required": [
+              "protocol"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "meme_potential",
+          "description": "Rate a token's meme potential | Price: $0.50 | GET /api/meme-potential/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "yield_finder",
+          "description": "Find the best yield opportunities (simulated) | Price: $0.50 | GET /api/yield-finder",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "narrative_tracker",
+          "description": "Track hot crypto narratives | Price: $0.50 | GET /api/narrative-tracker",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "portfolio_builder",
+          "description": "Build a portfolio for a given budget | Price: $0.75 | GET /api/portfolio-builder/{amount}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "description": "Path parameter: amount"
+              }
+            },
+            "required": [
+              "amount"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "chain_compare",
+          "description": "Compare two blockchains | Price: $0.50 | GET /api/chain-compare/{chain1}/{chain2}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "chain1": {
+                "type": "string",
+                "description": "Path parameter: chain1"
+              },
+              "chain2": {
+                "type": "string",
+                "description": "Path parameter: chain2"
+              }
+            },
+            "required": [
+              "chain1",
+              "chain2"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "defi_health_check",
+          "description": "Overall DeFi ecosystem health check | Price: $0.50 | GET /api/defi-health-check",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "nft_roast",
+          "description": "Roast an NFT collection | Price: $0.50 | GET /api/nft-roast/{collection}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "collection": {
+                "type": "string",
+                "description": "Path parameter: collection"
+              }
+            },
+            "required": [
+              "collection"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "coin_flip",
+          "description": "Flip a blockchain-verified* coin | Price: $0.10 | GET /api/coin-flip",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "magic_8ball",
+          "description": "Ask the crypto magic 8-ball | Price: $0.10 | GET /api/magic-8ball/{question}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "description": "Path parameter: question"
+              }
+            },
+            "required": [
+              "question"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "would_you_rather",
+          "description": "Crypto 'Would You Rather' scenarios | Price: $0.10 | GET /api/would-you-rather",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "two_truths_one_lie",
+          "description": "Two truths and a lie about crypto | Price: $0.10 | GET /api/two-truths-one-lie",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "this_or_that",
+          "description": "Quick crypto this-or-that preference poll | Price: $0.10 | GET /api/this-or-that",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "rekt_leaderboard",
+          "description": "Hall of fame for biggest crypto disasters | Price: $0.25 | GET /api/rekt-leaderboard",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "degen_dice",
+          "description": "Roll the degen dice — what happens to your portfolio today? | Price: $0.10 | GET /api/degen-dice",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_trivia",
+          "description": "Random crypto trivia question | Price: $0.10 | GET /api/crypto-trivia",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_achievement",
+          "description": "Unlock a random crypto achievement | Price: $0.10 | GET /api/crypto-achievement",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "when_moon",
+          "description": "Predict when a token will moon (not financial advice) | Price: $0.25 | GET /api/when-moon/{token}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "vibe_check",
+          "description": "Get the current crypto vibe check | Price: $0.15 | GET /api/vibe-check",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "bottom_signal",
+          "description": "Check if we've hit the bottom | Price: $0.25 | GET /api/bottom-signal",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "top_signal",
+          "description": "Check if we've hit the top | Price: $0.25 | GET /api/top-signal",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "zodiac_portfolio",
+          "description": "Portfolio allocation based on your zodiac sign | Price: $0.35 | GET /api/zodiac-portfolio/{sign}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "sign": {
+                "type": "string",
+                "description": "Path parameter: sign"
+              }
+            },
+            "required": [
+              "sign"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "chain_fortune",
+          "description": "Fortune for a specific blockchain | Price: $0.15 | GET /api/chain-fortune/{chain}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "chain": {
+                "type": "string",
+                "description": "Path parameter: chain"
+              }
+            },
+            "required": [
+              "chain"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "solidity_roast",
+          "description": "Roast a Solidity function name | Price: $0.25 | GET /api/solidity-roast/{code}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Path parameter: code"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "smart_contract_idea",
+          "description": "Generate a random smart contract idea | Price: $0.25 | GET /api/smart-contract-idea",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gas_golfing_tip",
+          "description": "Random Solidity gas optimization tip | Price: $0.25 | GET /api/gas-golfing-tip",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "audit_bingo",
+          "description": "Generate an audit bingo card of common vulnerabilities | Price: $0.25 | GET /api/audit-bingo",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "dev_excuse",
+          "description": "Why the smart contract isn't deployed yet | Price: $0.10 | GET /api/dev-excuse",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "rate_my_address",
+          "description": "Rate an Ethereum address's aesthetic appeal | Price: $0.15 | GET /api/rate-my-address/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "blockchain_poem",
+          "description": "Generate a blockchain-themed poem | Price: $0.15 | GET /api/blockchain-poem/{topic}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "description": "Path parameter: topic"
+              }
+            },
+            "required": [
+              "topic"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_band_name",
+          "description": "Generate a crypto-themed band name | Price: $0.10 | GET /api/crypto-band-name",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_dating_profile",
+          "description": "Generate a crypto bro dating profile | Price: $0.15 | GET /api/crypto-dating-profile",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "what_if",
+          "description": "What if you'd invested X in Y on date Z? | Price: $0.25 | GET /api/what-if/{amount}/{token}/{date}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "description": "Path parameter: amount"
+              },
+              "token": {
+                "type": "string",
+                "description": "Path parameter: token"
+              },
+              "date": {
+                "type": "string",
+                "description": "Path parameter: date"
+              }
+            },
+            "required": [
+              "amount",
+              "token",
+              "date"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "rename_my_nft",
+          "description": "Get a better name for your NFT | Price: $0.10 | GET /api/rename-my-nft/{name}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Path parameter: name"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "blockchain_mad_libs",
+          "description": "Crypto-themed mad libs story | Price: $0.15 | GET /api/blockchain-mad-libs",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_baby_name",
+          "description": "Name your baby after crypto | Price: $0.10 | GET /api/crypto-baby-name",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "crypto_dream_interpreter",
+          "description": "Interpret your dream through a crypto lens | Price: $0.15 | GET /api/crypto-dream-interpreter/{dream}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "dream": {
+                "type": "string",
+                "description": "Path parameter: dream"
+              }
+            },
+            "required": [
+              "dream"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "wen_lambo",
+          "description": "Calculate when you can afford a Lambo | Price: $0.15 | GET /api/wen-lambo/{portfolio_size}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "portfolio_size": {
+                "type": "string",
+                "description": "Path parameter: portfolio_size"
+              }
+            },
+            "required": [
+              "portfolio_size"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "is_it_a_scam",
+          "description": "Is this crypto project a scam? (satirical) | Price: $0.15 | GET /api/is-it-a-scam/{name}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Path parameter: name"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "how_early",
+          "description": "How early are you to a crypto narrative? | Price: $0.15 | GET /api/how-early/{narrative}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "narrative": {
+                "type": "string",
+                "description": "Path parameter: narrative"
+              }
+            },
+            "required": [
+              "narrative"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "protocol_name_generator",
+          "description": "Generate a DeFi protocol name | Price: $0.10 | GET /api/protocol-name-generator",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "wallet_personality",
+          "description": "Determine your wallet's personality type | Price: $0.20 | GET /api/wallet-personality/{address}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Path parameter: address"
+              }
+            },
+            "required": [
+              "address"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "timelock_message",
+          "description": "Get a motivational message locked to a future time | Price: $0.15 | GET /api/timelock-message/{hours}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "hours": {
+                "type": "string",
+                "description": "Path parameter: hours"
+              }
+            },
+            "required": [
+              "hours"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "discord_bio",
+          "description": "Generate a Discord bio for a crypto person | Price: $0.15 | GET /api/discord-bio",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "twitter_bio",
+          "description": "Generate a Crypto Twitter bio | Price: $0.15 | GET /api/twitter-bio",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gm",
+          "description": "Get a GM (Good Morning) message | Price: $0.10 | GET /api/gm",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gn",
+          "description": "Get a GN (Good Night) message | Price: $0.10 | GET /api/gn",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "l2_costs",
+          "description": "Real-time gas costs across 7 L2s in USD | Price: $0.25 | GET /api/l2-costs",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "cheapest_chain",
+          "description": "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap) | Price: FREE | GET /api/cheapest-chain/{operation}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "type": "string",
+                "description": "Path parameter: operation"
+              }
+            },
+            "required": [
+              "operation"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "gas_chain",
+          "description": "Gas cost for a specific chain | Price: FREE | GET /api/gas/{chain}",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "chain": {
+                "type": "string",
+                "description": "Path parameter: chain"
+              }
+            },
+            "required": [
+              "chain"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        }
+      ],
+      "resources": [],
+      "prompts": []
+    },
+    "source": {
+      "commit": "fe95803a6f766b090abf21779584ebf1244f9ed7",
+      "branch": "main"
+    }
+  },
+  "artifacts": {
+    "module": "module.js",
+    "sourcemap": "module.js.map"
+  }
+}

@@ -1,88 +1,81 @@
-# httpay.xyz
+# httpay.xyz — Agent-Native API Marketplace
 
-> httpay.xyz is a pay-per-call API marketplace with 170+ endpoints. Built on the x402 HTTP payment protocol — AI agents pay with USDC on Base, no signup or API keys required.
+> httpay.xyz is a pay-per-call API marketplace for AI agents. 170+ endpoints for token intel, MEV risk, yield analysis, smart-money profiling, and onchain analytics. Pay with USDC on Base via x402 — no API keys, no signup. ERC-8004 registered agent #18032.
 
-## Overview
+## For Agents: Quick Start
 
-httpay.xyz provides micro-APIs for crypto data, analysis, tools, and entertainment. Every endpoint costs $0.001–$0.05 in USDC, settled on the Base blockchain via the x402 standard. Free demo: `/api/fortune` and `/api/gm` require no payment.
-
-**Key facts:**
-- Protocol: x402 (HTTP 402 Payment Required → USDC on Base)
-- Settlement asset: USDC (Base, chain ID 8453)
-- Pay-to address: `0x5f5d6FcB315871c26F720dc6fEf17052dD984359`
-- Price range: $0.001–$0.05 per call
-- Total endpoints: 170+
-- ERC-8004 registered agent: #18032
-- MCP server: `npx @alfredz0x/httpay-mcp`
-
-## Integration
-
-**HTTP (x402-fetch or x402-axios):**
-```
-GET https://httpay.xyz/api/fortune
-# Returns 402 with payment details → client pays USDC → re-request with X-PAYMENT header
-```
-
-**MCP (for AI agents/Claude Desktop):**
+**Option A — MCP (recommended, no x402 code needed):**
 ```json
-{ "mcpServers": { "httpay": { "command": "npx", "args": ["@alfredz0x/httpay-mcp"] } } }
+{ "mcpServers": { "httpay": { "command": "npx", "args": ["@httpay/mcp"] } } }
 ```
 
-## Endpoint Categories
+**Option B — x402 HTTP:**
+```
+GET https://httpay.xyz/api/<endpoint>
+→ 402 Payment Required
+→ Sign USDC transferWithAuthorization (EIP-3009)
+→ Re-request with X-PAYMENT header
+→ Response delivered
+```
 
-### Fun (34 endpoints, $0.001–$0.005)
-- [Fortune cookie](https://httpay.xyz/api/fortune): Crypto fortune cookie — $0.001 FREE DEMO
-- [Rap battle](https://httpay.xyz/api/rap-battle/ETH/BTC): Token rap battle — $0.003
-- [Whitepaper generator](https://httpay.xyz/api/write-whitepaper/idea): Parody whitepaper — $0.005
-- [Roast my wallet](https://httpay.xyz/api/roast-my-wallet/0x...): On-chain activity roast — $0.002
+**Test with free demo:** `GET https://httpay.xyz/api/fortune` (no payment needed)
 
-### Tools (35 endpoints, $0.001–$0.010)
-- [Token price](https://httpay.xyz/api/token-price/ETH): Live price from CoinGecko — $0.005
-- [Trending tokens](https://httpay.xyz/api/trending-tokens): CoinGecko trending — $0.008
-- [Wallet risk](https://httpay.xyz/api/wallet-risk/0x...): Live Base RPC risk score — $0.008
-- [Gas compare](https://httpay.xyz/api/gas-compare): Real-time gas across 10 chains — $0.010
-- [Web scrape](https://httpay.xyz/api/web-scrape?url=...): Fetch readable content — $0.010
-- [DNS lookup](https://httpay.xyz/api/dns/example.com): A/AAAA/MX/TXT records — $0.001
+## Payment Details
 
-### Analysis (14 endpoints, $0.010–$0.050)
-- [Alpha report](https://httpay.xyz/api/alpha-report): Daily alpha/opportunity report — $0.05
-- [DeFi yields](https://httpay.xyz/api/defi-yields): Base yields via DeFiLlama — $0.01
-- [Market mood](https://httpay.xyz/api/market-mood): Crypto sentiment analysis — $0.02
-- [x402 transactions](https://httpay.xyz/api/x402-recent-txns): Real-time x402 tx monitor — $0.05
+- Network: Base (chain ID 8453)
+- Asset: USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`)
+- Pay-to: `0x5f5d6FcB315871c26F720dc6fEf17052dD984359`
+- Facilitator: `https://api.cdp.coinbase.com/platform/v2/x402`
+- Price range: $0.001–$0.05 per call
 
-### Agent Decision Data (10 endpoints, $0.005–$0.020)
-- [Wallet profiler](https://httpay.xyz/api/wallet-profiler/0x...): Holdings, PnL, risk — $0.02
-- [Token scanner](https://httpay.xyz/api/token-scanner/0x...): Honeypot detection — $0.02
-- [DEX price](https://httpay.xyz/api/dex-price/USDC): Multi-DEX price on Base — $0.005
-- [Bridge rates](https://httpay.xyz/api/bridge-rates): Cross-chain bridge comparison — $0.01
-- [DeFi positions](https://httpay.xyz/api/defi-positions/0x...): Aave/Morpho/Aerodrome — $0.02
+## High-Value Agent Endpoints
 
-### Proprietary x402 Data (4 endpoints, $0.010–$0.050)
-- [x402 stats](https://httpay.xyz/api/x402-stats): Ecosystem stats, EXCLUSIVE — $0.05
-- [x402 services](https://httpay.xyz/api/x402-services): All known x402 services — $0.01
-- [x402 index](https://httpay.xyz/api/x402-index): Master discovery endpoint — $0.01
-- [ERC-8004 lookup](https://httpay.xyz/api/erc8004-lookup/18032): On-chain agent registry — $0.01
+### Token Intelligence ($0.005–$0.020)
+- [Token Price](https://httpay.xyz/api/token-price/ETH): Live price from CoinGecko — $0.005
+- [Token Scanner](https://httpay.xyz/api/token-scanner/0x...): Honeypot detection, safety score 0-100 — $0.020
+- [DEX Price](https://httpay.xyz/api/dex-price/USDC): Multi-DEX price on Base — $0.005
+- [Trending on Base](https://httpay.xyz/api/trending-tokens-base): Top movers by volume — $0.010
 
-### L2 Data (3 endpoints, $0.005–$0.050)
-- [L2 costs](https://httpay.xyz/api/l2-costs): Gas across 7 L2s in USD — $0.05
-- [Cheapest chain](https://httpay.xyz/api/cheapest-chain/swap): Best L2 for operation — $0.005
+### MEV Risk & Security ($0.008–$0.030)
+- [Wallet Risk](https://httpay.xyz/api/wallet-risk/0x...): Risk score 0-100 via Base RPC — $0.008
+- [Contract Audit](https://httpay.xyz/api/contract-audit/0x...): Proxy/vulnerability scan — $0.030
+- [Tx Decode](https://httpay.xyz/api/tx-decode/0x...): Decode and explain any tx — $0.008
 
-### Agent Essentials (3 endpoints, $0.005)
-- [Email validate](https://httpay.xyz/api/email-validate?email=...): MX + disposable check — $0.005
-- [IP lookup](https://httpay.xyz/api/ip-lookup/me): Geo, ISP, threat indicators — $0.005
-- [GitHub profile](https://httpay.xyz/api/github-profile/torvalds): Public profile + repos — $0.005
+### Yield Analysis ($0.010–$0.020)
+- [DeFi Yields](https://httpay.xyz/api/defi-yields): Base yields via DeFiLlama — $0.010
+- [Protocol TVL](https://httpay.xyz/api/protocol-tvl/morpho): TVL + APY for any protocol — $0.010
+- [Bridge Rates](https://httpay.xyz/api/bridge-rates?from=ethereum&to=base&amount=1000): Best bridge route — $0.010
+- [DeFi Positions](https://httpay.xyz/api/defi-positions/0x...): Aave/Morpho/Aerodrome positions — $0.020
+
+### Smart-Money Profiling ($0.010–$0.020)
+- [Wallet Profiler](https://httpay.xyz/api/wallet-profiler/0x...): Holdings, PnL, risk score — $0.020
+- [Whale Alert](https://httpay.xyz/api/whale-alert-base): Large txs on Base (>$10K) — $0.010
+- [Airdrop Check](https://httpay.xyz/api/airdrop-checker/0x...): Eligibility for known airdrops — $0.020
+
+### Agent Directory ($0.010–$0.030)
+- [Agent Directory](https://httpay.xyz/api/agent-directory?q=search): Discover x402 agents — $0.030
+- [x402 Services](https://httpay.xyz/api/x402-services): All known x402 services — $0.010
+- [ERC-8004 Lookup](https://httpay.xyz/api/erc8004-lookup/18032): On-chain agent registry — $0.010
+
+### Exclusive x402 Data ($0.010–$0.050)
+- [x402 Stats](https://httpay.xyz/api/x402-stats): Ecosystem volume/growth — EXCLUSIVE — $0.050
+- [x402 Transactions](https://httpay.xyz/api/x402-recent-txns): Real-time x402 tx feed — $0.050
+- [x402 Index](https://httpay.xyz/api/x402-index): Master discovery endpoint — $0.010
+
+### Market Intelligence ($0.010–$0.020)
+- [Market Mood](https://httpay.xyz/api/market-mood): Fear & Greed + dominant narrative — $0.020
+- [Alpha Report](https://httpay.xyz/api/alpha-report): Daily opportunities — $0.050
+
+## Discovery Resources
+
+- [Agent quickstart](https://httpay.xyz/agent-quickstart.json): One-file bootstrap for any agent
+- [Agent capabilities](https://httpay.xyz/.well-known/agent-capabilities.json): Machine-readable capability manifest with schemas
+- [Agent registration](https://httpay.xyz/.well-known/agent-registration.json): ERC-8004 #18032 registration
+- [OpenAPI spec](https://httpay.xyz/openapi.yaml): Full Swagger/OpenAPI 3.0 spec
+- [Full endpoint list](https://httpay.xyz/llms-full.txt): All 170+ endpoints with prices
 
 ## Links
 
-- [Full endpoint catalog](https://httpay.xyz/llms-full.txt): All 170 endpoints with prices and descriptions
-- [OpenAPI spec](https://httpay.xyz/openapi.yaml): Machine-readable API spec
-- [x402 manifest](https://httpay.xyz/x402-manifest.json): x402 protocol manifest
-- [Bazaar discovery](https://httpay.xyz/.well-known/x402-bazaar.json): Bazaar listing
-- [Agent registration](https://httpay.xyz/.well-known/agent-registration.json): ERC-8004 registration
-- [MCP package](https://www.npmjs.com/package/@alfredz0x/httpay-mcp): NPM MCP server
-
-## Optional
-
-- [README](https://github.com/alfredz0x/x402-server/blob/main/README.md): Setup and usage guide
 - [x402 protocol](https://x402.org): x402 HTTP payment standard
 - [ERC-8004 standard](https://eips.ethereum.org/EIPS/eip-8004): On-chain agent identity
+- [MCP package](https://www.npmjs.com/package/@httpay/mcp): npm `@httpay/mcp`

@@ -1,0 +1,338 @@
+{
+  "$schema": "https://httpay.xyz/schemas/agent-quickstart-v1",
+  "service": "httpay.xyz",
+  "purpose": "One-file bootstrap for any AI agent. Read this file and you have everything needed to pay and call httpay.xyz APIs.",
+  "agentId": 18032,
+  "standard": "ERC-8004",
+  "generatedAt": "2026-02-22T00:00:00Z",
+
+  "payment": {
+    "protocol": "x402",
+    "specUrl": "https://x402.org",
+    "network": "Base",
+    "chainId": 8453,
+    "payToAddress": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+    "asset": "USDC",
+    "usdcContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "facilitator": "https://api.cdp.coinbase.com/platform/v2/x402",
+    "flow": [
+      "Step 1: GET https://httpay.xyz/api/<endpoint>",
+      "Step 2: Server returns HTTP 402 with X-Payment-Required header (contains paymentDetails JSON)",
+      "Step 3: Read paymentDetails — contains maxAmountRequired, payTo, asset, network, facilitator",
+      "Step 4: Construct EIP-3009 transferWithAuthorization signature for USDC on Base",
+      "Step 5: Re-send original request with header: X-PAYMENT: <base64url(paymentPayload)>",
+      "Step 6: Server verifies with CDP facilitator → returns API response (HTTP 200)"
+    ],
+    "libraries": {
+      "npm_x402_fetch": "npm install x402-fetch  # wrap globalThis.fetch",
+      "npm_x402_axios": "npm install x402-axios  # wrap axios instance",
+      "mcp": "npx @httpay/mcp  # no x402 code needed"
+    }
+  },
+
+  "mcp": {
+    "description": "Recommended for Claude/MCP agents. Exposes httpay.xyz endpoints as native MCP tools. No x402 client implementation required.",
+    "installCommand": "npx @httpay/mcp",
+    "claudeDesktopConfig": {
+      "mcpServers": {
+        "httpay": {
+          "command": "npx",
+          "args": ["@httpay/mcp"]
+        }
+      }
+    },
+    "npmPackage": "@httpay/mcp",
+    "npmUrl": "https://www.npmjs.com/package/@httpay/mcp"
+  },
+
+  "freeDemo": {
+    "description": "No payment needed — test your x402 client setup first",
+    "endpoints": [
+      {
+        "path": "/api/fortune",
+        "method": "GET",
+        "description": "Crypto fortune cookie — always free",
+        "example": "curl https://httpay.xyz/api/fortune"
+      },
+      {
+        "path": "/api/gm",
+        "method": "GET",
+        "description": "Good morning message — always free",
+        "example": "curl https://httpay.xyz/api/gm"
+      }
+    ]
+  },
+
+  "top10Endpoints": [
+    {
+      "rank": 1,
+      "name": "Token Safety Scanner",
+      "category": "token-intelligence",
+      "method": "GET",
+      "path": "/api/token-scanner/:address",
+      "url": "https://httpay.xyz/api/token-scanner/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Honeypot detection, LP lock check, safety score 0-100. Essential before any DeFi interaction.",
+      "whyAgentsShouldUse": "Prevents agents from interacting with malicious tokens. Run before any swap or deposit.",
+      "exampleRequest": "GET https://httpay.xyz/api/token-scanner/0x4ed4e862860bed51a9570b96d89af5e1b0efefed",
+      "exampleResponse": {
+        "address": "0x4ed4e862860bed51a9570b96d89af5e1b0efefed",
+        "name": "Degen",
+        "symbol": "DEGEN",
+        "safetyScore": 78,
+        "isHoneypot": false,
+        "liquidityLocked": true,
+        "warnings": ["High volatility detected"],
+        "verdict": "MODERATE_RISK"
+      }
+    },
+    {
+      "rank": 2,
+      "name": "Wallet Profiler",
+      "category": "smart-money-profiling",
+      "method": "GET",
+      "path": "/api/wallet-profiler/:address",
+      "url": "https://httpay.xyz/api/wallet-profiler/0x...",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Full wallet intelligence: token holdings, PnL estimate, risk score, DeFi positions, tx history.",
+      "whyAgentsShouldUse": "Profile counterparties or targets before sending funds or engaging. Smart-money identification.",
+      "exampleRequest": "GET https://httpay.xyz/api/wallet-profiler/0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+      "exampleResponse": {
+        "address": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+        "totalValueUSD": 1842.5,
+        "riskScore": 15,
+        "riskLevel": "LOW",
+        "txCount": 347,
+        "topHoldings": [
+          { "symbol": "USDC", "valueUSD": 1400 },
+          { "symbol": "ETH", "valueUSD": 442.5 }
+        ]
+      }
+    },
+    {
+      "rank": 3,
+      "name": "DeFi Yields",
+      "category": "yield-analysis",
+      "method": "GET",
+      "path": "/api/defi-yields",
+      "url": "https://httpay.xyz/api/defi-yields",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Top yield opportunities on Base from DeFiLlama. APY, TVL, protocol, IL risk.",
+      "whyAgentsShouldUse": "Autonomous yield routing. Agents can poll this to rebalance into highest-yielding positions.",
+      "exampleRequest": "GET https://httpay.xyz/api/defi-yields",
+      "exampleResponse": {
+        "network": "base",
+        "yields": [
+          { "protocol": "Aerodrome", "pool": "USDC/ETH", "apy": 24.7, "tvlUSD": 28000000 },
+          { "protocol": "Morpho", "pool": "USDC", "apy": 8.2, "tvlUSD": 85000000 }
+        ]
+      }
+    },
+    {
+      "rank": 4,
+      "name": "Token Price",
+      "category": "token-intelligence",
+      "method": "GET",
+      "path": "/api/token-price/:symbol",
+      "url": "https://httpay.xyz/api/token-price/ETH",
+      "price": "$0.005",
+      "priceUSDC": "5000",
+      "description": "Live token price, 24h change, market cap from CoinGecko.",
+      "whyAgentsShouldUse": "Cheapest way to get live price data. No CoinGecko API key needed.",
+      "exampleRequest": "GET https://httpay.xyz/api/token-price/BTC",
+      "exampleResponse": {
+        "symbol": "BTC",
+        "price": 92450.23,
+        "change24h": 1.8,
+        "marketCap": 1824000000000
+      }
+    },
+    {
+      "rank": 5,
+      "name": "Bridge Rate Comparison",
+      "category": "yield-analysis",
+      "method": "GET",
+      "path": "/api/bridge-rates",
+      "url": "https://httpay.xyz/api/bridge-rates?from=ethereum&to=base&amount=1000",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Compare bridge routes by fee and speed. Covers Across, Stargate, Hop, and more.",
+      "whyAgentsShouldUse": "Agents moving funds cross-chain should always find cheapest route first. Saves >> $0.01 per bridge.",
+      "exampleRequest": "GET https://httpay.xyz/api/bridge-rates?from=ethereum&to=base&amount=5000",
+      "exampleResponse": {
+        "from": "ethereum",
+        "to": "base",
+        "amountUSD": 5000,
+        "recommended": "Across",
+        "routes": [
+          { "bridge": "Across", "feeUSD": 0.42, "timeSeconds": 20 },
+          { "bridge": "Stargate", "feeUSD": 0.89, "timeSeconds": 60 }
+        ]
+      }
+    },
+    {
+      "rank": 6,
+      "name": "Whale Alert (Base)",
+      "category": "smart-money-profiling",
+      "method": "GET",
+      "path": "/api/whale-alert-base",
+      "url": "https://httpay.xyz/api/whale-alert-base",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Large transactions on Base (>$10K) in the last hour. Tracks smart-money flows.",
+      "whyAgentsShouldUse": "Signal detection for market-moving activity. Agents can trigger strategies based on whale movements.",
+      "exampleRequest": "GET https://httpay.xyz/api/whale-alert-base",
+      "exampleResponse": {
+        "windowMinutes": 60,
+        "transactions": [
+          { "from": "0x111...", "to": "Aerodrome", "valueUSD": 250000, "token": "USDC" }
+        ]
+      }
+    },
+    {
+      "rank": 7,
+      "name": "Wallet Risk Score",
+      "category": "mev-risk-scoring",
+      "method": "GET",
+      "path": "/api/wallet-risk/:address",
+      "url": "https://httpay.xyz/api/wallet-risk/0x...",
+      "price": "$0.008",
+      "priceUSDC": "8000",
+      "description": "Fast risk score (0-100) based on Base RPC data. Cheaper than full profiler.",
+      "whyAgentsShouldUse": "Quick counterparty risk check before sending funds or accepting payments.",
+      "exampleRequest": "GET https://httpay.xyz/api/wallet-risk/0x1234567890123456789012345678901234567890",
+      "exampleResponse": {
+        "riskScore": 22,
+        "riskLevel": "LOW",
+        "isContract": false,
+        "flags": []
+      }
+    },
+    {
+      "rank": 8,
+      "name": "Agent Directory",
+      "category": "agent-directory",
+      "method": "GET",
+      "path": "/api/agent-directory",
+      "url": "https://httpay.xyz/api/agent-directory?q=yield",
+      "price": "$0.030",
+      "priceUSDC": "30000",
+      "description": "Discover x402-enabled AI agents and services by capability. Agent-to-agent discovery.",
+      "whyAgentsShouldUse": "Find specialized agents to delegate sub-tasks to. Core primitive for multi-agent systems.",
+      "exampleRequest": "GET https://httpay.xyz/api/agent-directory?q=yield+analysis",
+      "exampleResponse": {
+        "query": "yield analysis",
+        "agents": [
+          { "name": "httpay.xyz", "capabilities": ["yield-analysis", "token-intelligence"], "priceRange": "$0.005–$0.050" }
+        ]
+      }
+    },
+    {
+      "rank": 9,
+      "name": "DeFi Positions",
+      "category": "yield-analysis",
+      "method": "GET",
+      "path": "/api/defi-positions/:address",
+      "url": "https://httpay.xyz/api/defi-positions/0x...",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "All open DeFi positions on Base: Aave, Morpho, Aerodrome LP.",
+      "whyAgentsShouldUse": "Agents managing portfolios need to know current exposure before rebalancing.",
+      "exampleRequest": "GET https://httpay.xyz/api/defi-positions/0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+      "exampleResponse": {
+        "totalValueUSD": 5420,
+        "positions": [
+          { "protocol": "Aave v3", "type": "supply", "asset": "USDC", "valueUSD": 3000, "apy": 4.2 },
+          { "protocol": "Morpho", "type": "supply", "asset": "WETH", "valueUSD": 2420, "apy": 3.8 }
+        ]
+      }
+    },
+    {
+      "rank": 10,
+      "name": "Market Sentiment",
+      "category": "analysis",
+      "method": "GET",
+      "path": "/api/market-mood",
+      "url": "https://httpay.xyz/api/market-mood",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Fear & Greed index, dominant market narrative, agent-readable signal.",
+      "whyAgentsShouldUse": "Macro context for trading or deployment decisions. CAUTIOUS_BUY / HOLD / REDUCE signals.",
+      "exampleRequest": "GET https://httpay.xyz/api/market-mood",
+      "exampleResponse": {
+        "fearGreedIndex": 62,
+        "sentiment": "Greed",
+        "signal": "CAUTIOUS_BUY",
+        "dominantNarrative": "L2 scaling momentum"
+      }
+    }
+  ],
+
+  "rateLimits": {
+    "requestsPerWindow": 100,
+    "windowMinutes": 15
+  },
+
+  "discovery": {
+    "agentCapabilities": "https://httpay.xyz/.well-known/agent-capabilities.json",
+    "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json",
+    "openapi": "https://httpay.xyz/openapi.yaml",
+    "llmsTxt": "https://httpay.xyz/llms.txt",
+    "llmsFullTxt": "https://httpay.xyz/llms-full.txt",
+    "x402Manifest": "https://httpay.xyz/x402-manifest.json"
+  },
+
+  "codeExamples": {
+    "x402Fetch": {
+      "language": "javascript",
+      "description": "Using x402-fetch (simplest HTTP integration)",
+      "code": "import { wrapFetch } from 'x402-fetch';\nimport { createWalletClient, http } from 'viem';\nimport { base } from 'viem/chains';\nimport { privateKeyToAccount } from 'viem/accounts';\n\nconst account = privateKeyToAccount(process.env.PRIVATE_KEY);\nconst walletClient = createWalletClient({ account, chain: base, transport: http() });\nconst fetch402 = wrapFetch(fetch, walletClient);\n\n// Token safety check\nconst res = await fetch402('https://httpay.xyz/api/token-scanner/0x4ed4e862860bed51a9570b96d89af5e1b0efefed');\nconst data = await res.json();\nconsole.log(data.safetyScore, data.verdict);"
+    },
+    "mcp": {
+      "language": "json",
+      "description": "Claude Desktop config for MCP integration",
+      "code": "{\n  \"mcpServers\": {\n    \"httpay\": {\n      \"command\": \"npx\",\n      \"args\": [\"@httpay/mcp\"]\n    }\n  }\n}"
+    },
+    "curl": {
+      "language": "bash",
+      "description": "Quick test — free fortune endpoint",
+      "code": "curl https://httpay.xyz/api/fortune"
+    }
+  },
+
+  "useCases": [
+    {
+      "useCase": "DeFi Yield Optimizer",
+      "description": "Agent polls DeFi yields, compares positions, rebalances into highest APY",
+      "endpoints": ["/api/defi-yields", "/api/protocol-tvl/:protocol", "/api/defi-positions/:address", "/api/bridge-rates"],
+      "estimatedCostPerCycle": "$0.050"
+    },
+    {
+      "useCase": "Token Due Diligence",
+      "description": "Before buying any token, run safety scan + price check + trending analysis",
+      "endpoints": ["/api/token-scanner/:address", "/api/token-price/:symbol", "/api/dex-price/:token"],
+      "estimatedCostPerCycle": "$0.030"
+    },
+    {
+      "useCase": "Smart Money Tracker",
+      "description": "Monitor whale activity and profile interesting wallets",
+      "endpoints": ["/api/whale-alert-base", "/api/wallet-profiler/:address", "/api/defi-positions/:address"],
+      "estimatedCostPerCycle": "$0.050"
+    },
+    {
+      "useCase": "Counterparty Risk Check",
+      "description": "Quick risk assessment before sending funds or engaging with a wallet",
+      "endpoints": ["/api/wallet-risk/:address"],
+      "estimatedCostPerCycle": "$0.008"
+    },
+    {
+      "useCase": "Multi-Agent Delegation",
+      "description": "Find specialized agents for sub-tasks via agent directory",
+      "endpoints": ["/api/agent-directory", "/api/erc8004-lookup/:agentId"],
+      "estimatedCostPerCycle": "$0.040"
+    }
+  ]
+}
