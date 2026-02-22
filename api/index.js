@@ -14655,6 +14655,647 @@ reg(
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// ⛽ GAS OPTIMIZER — Multi-chain gas analysis & timing recommendations
+// Fetches live baseFee from Base, Ethereum, Arbitrum, Optimism RPCs
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/gas-optimizer", "$0.01", "⛽ Gas Tools",
+  "Analyze current gas across Base, Ethereum, Arbitrum, Optimism. Get optimal price, time windows, and cost estimates for swap/transfer/deploy.",
+  async () => {
+    const chains = [
+      { name: "Base",      id: 8453,  rpc: process.env.BASE_RPC || "https://mainnet.base.org",   nativeToken: "ETH" },
+      { name: "Ethereum",  id: 1,     rpc: "https://eth.llamarpc.com",                             nativeToken: "ETH" },
+      { name: "Arbitrum",  id: 42161, rpc: "https://arb1.arbitrum.io/rpc",                         nativeToken: "ETH" },
+      { name: "Optimism",  id: 10,    rpc: "https://mainnet.optimism.io",                           nativeToken: "ETH" },
+    ];
+
+    // Fetch ETH price for USD estimates
+    let ethUsd = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", {
+        signal: AbortSignal.timeout(5000),
+      });
+      ethUsd = (await pr.json()).ethereum?.usd || 2000;
+    } catch (_) {}
+
+    // Helper: USD cost for a given gas units at given gwei price
+    const costUsd = (gasPriceWei, gasUnits) =>
+      ((Number(gasPriceWei) * gasUnits / 1e18) * ethUsd).toFixed(6);
+
+    // Fetch gas data from each chain in parallel
+    const results = await Promise.all(chains.map(async (c) => {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 6000);
+
+        // eth_feeHistory for the last 5 blocks — gives base fee + priority fee data
+        const feeHistRes = await fetch(c.rpc, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0", id: 1,
+            method: "eth_feeHistory",
+            params: ["0x5", "latest", [25, 50, 75]],
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+        const feeHist = (await feeHistRes.json()).result;
+
+        // Also get current gas price as fallback
+        const gpRes = await fetch(c.rpc, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "eth_gasPrice", params: [] }),
+          signal: AbortSignal.timeout(4000),
+        });
+        const currentGpWei = Number(BigInt((await gpRes.json()).result || "0x0"));
+
+        // Parse fee history
+        const baseFees = (feeHist?.baseFeePerGas || []).map(h => Number(BigInt(h)));
+        const latestBaseFee = baseFees[baseFees.length - 2] || baseFees[baseFees.length - 1] || 0;
+        const nextBaseFee = baseFees[baseFees.length - 1] || 0;
+
+        // Priority fees (reward) — median percentile 50
+        const rewards = (feeHist?.reward || []).map(r => Number(BigInt(r[1] || "0x0")));
+        const medianPriorityFee = rewards.length > 0
+          ? rewards.sort((a, b) => a - b)[Math.floor(rewards.length / 2)]
+          : 1e9; // 1 gwei fallback
+
+        const suggestedMaxFeeWei = nextBaseFee + medianPriorityFee;
+        const gasPriceGwei = (suggestedMaxFeeWei / 1e9).toFixed(4);
+        const baseFeeGwei = (latestBaseFee / 1e9).toFixed(4);
+        const priorityFeeGwei = (medianPriorityFee / 1e9).toFixed(4);
+
+        // Standard operation gas units
+        const GAS_TRANSFER = 21000;
+        const GAS_ERC20_TRANSFER = 65000;
+        const GAS_SWAP = 200000;
+        const GAS_DEPLOY = 2000000;
+
+        return {
+          chain: c.name,
+          chainId: c.id,
+          ok: true,
+          baseFeeGwei,
+          priorityFeeGwei,
+          suggestedMaxFeeGwei: gasPriceGwei,
+          estimatedCosts: {
+            nativeTransfer:  { gasUnits: GAS_TRANSFER,      costUsd: `$${costUsd(suggestedMaxFeeWei, GAS_TRANSFER)}` },
+            erc20Transfer:   { gasUnits: GAS_ERC20_TRANSFER, costUsd: `$${costUsd(suggestedMaxFeeWei, GAS_ERC20_TRANSFER)}` },
+            swap:            { gasUnits: GAS_SWAP,           costUsd: `$${costUsd(suggestedMaxFeeWei, GAS_SWAP)}` },
+            contractDeploy:  { gasUnits: GAS_DEPLOY,         costUsd: `$${costUsd(suggestedMaxFeeWei, GAS_DEPLOY)}` },
+          },
+          congestionLevel: latestBaseFee > 50e9 ? "🔴 High" : latestBaseFee > 10e9 ? "🟡 Medium" : "🟢 Low",
+        };
+      } catch (e) {
+        return { chain: c.name, chainId: c.id, ok: false, error: e.message };
+      }
+    }));
+
+    // Pick cheapest chain for common ops
+    const working = results.filter(r => r.ok);
+    const cheapestSwap = working.slice().sort((a, b) =>
+      parseFloat(a.estimatedCosts?.swap?.costUsd?.slice(1) || 999) -
+      parseFloat(b.estimatedCosts?.swap?.costUsd?.slice(1) || 999)
+    )[0];
+
+    // Heuristic: best time windows based on UTC hours (historically low-gas periods)
+    const nowUtcHour = new Date().getUTCHours();
+    const lowGasWindows = [
+      { window: "02:00–06:00 UTC", description: "Late night US / early morning Europe — historically lowest activity" },
+      { window: "10:00–12:00 UTC", description: "US pre-market, Europe mid-morning — moderate activity" },
+      { window: "Weekend early UTC", description: "Saturdays 03:00–08:00 UTC often see 30–50% lower fees" },
+    ];
+    const currentlyLow = (nowUtcHour >= 2 && nowUtcHour <= 6);
+
+    return {
+      ethPriceUsd: ethUsd,
+      updatedAt: new Date().toISOString(),
+      recommendation: {
+        cheapestChainForSwap: cheapestSwap?.chain || "Base",
+        swapCostThere: cheapestSwap?.estimatedCosts?.swap?.costUsd || "N/A",
+        currentlyGoodTime: currentlyLow,
+        currentUtcHour: nowUtcHour,
+        tip: currentlyLow
+          ? "✅ Now is a relatively low-fee period (early UTC). Good time to transact."
+          : "Consider waiting for the 02:00–06:00 UTC window for 30–60% lower fees on Ethereum.",
+      },
+      bestTimeWindows: lowGasWindows,
+      chains: results,
+      summary: working.length > 0
+        ? `Cheapest for swap: ${cheapestSwap?.chain} at ${cheapestSwap?.estimatedCosts?.swap?.costUsd}. ` +
+          `Ethereum mainnet is ${results.find(r => r.chain === "Ethereum" && r.ok)?.congestionLevel || "unknown"} congestion.`
+        : "Unable to fetch gas data from all chains",
+      note: "Costs estimated using latest baseFee + median priority fee from last 5 blocks. Actual costs may vary.",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🏦 PORTFOLIO RISK — Full DeFi risk assessment for a Base wallet
+// Checks: token concentration, Aave liquidation proximity, Aerodrome IL, diversification
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/portfolio-risk/:address", "$0.03", "🔒 Security Tools",
+  "Full DeFi portfolio risk assessment on Base: token concentration, Aave liquidation proximity, Aerodrome LP IL exposure, diversification score, and actionable recommendations.",
+  async (req) => {
+    const addr = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid Ethereum address. Provide a 0x... address." };
+    }
+
+    const BASE_RPC = process.env.BASE_RPC || "https://mainnet.base.org";
+    const BASESCAN_KEY = process.env.BASESCAN_API_KEY || "";
+    const AAVE_POOL_BASE = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5"; // Aave v3 Pool on Base
+    const USDC_BASE_ADDR = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+
+    const rpcPost = async (method, params) => {
+      const r = await fetch(BASE_RPC, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error.message);
+      return d.result;
+    };
+
+    // ABI encode getUserAccountData(address) — selector 0xbf92857c
+    const encodeGetUserAccountData = (address) => {
+      const selector = "bf92857c";
+      const padded = address.toLowerCase().replace("0x", "").padStart(64, "0");
+      return `0x${selector}${padded}`;
+    };
+
+    // ABI encode balanceOf(address) — selector 0x70a08231
+    const encodeBalanceOf = (address) => {
+      const selector = "70a08231";
+      const padded = address.toLowerCase().replace("0x", "").padStart(64, "0");
+      return `0x${selector}${padded}`;
+    };
+
+    // Run all data fetches in parallel
+    const [
+      balHex,
+      nonceHex,
+      aaveDataHex,
+      tokenListRes,
+    ] = await Promise.allSettled([
+      rpcPost("eth_getBalance", [addr, "latest"]),
+      rpcPost("eth_getTransactionCount", [addr, "latest"]),
+      // Aave getUserAccountData — returns collateral, debt, ltv, health factor
+      rpcPost("eth_call", [{ to: AAVE_POOL_BASE, data: encodeGetUserAccountData(addr) }, "latest"]),
+      // Token balances from Basescan
+      BASESCAN_KEY
+        ? fetch(`https://api.basescan.org/api?module=account&action=tokenlist&address=${addr}&apikey=${BASESCAN_KEY}`, { signal: AbortSignal.timeout(8000) }).then(r => r.json())
+        : Promise.resolve(null),
+    ]);
+
+    // ── ETH Balance ──────────────────────────────────────────────
+    const ethBalWei = balHex.status === "fulfilled" ? Number(BigInt(balHex.value)) : 0;
+    const ethBalEth = ethBalWei / 1e18;
+    const txCount = nonceHex.status === "fulfilled" ? Number(BigInt(nonceHex.value)) : 0;
+
+    // ── Aave Health Factor ────────────────────────────────────────
+    let aaveData = null;
+    if (aaveDataHex.status === "fulfilled" && aaveDataHex.value && aaveDataHex.value !== "0x") {
+      // Response: 6 uint256 values (32 bytes each) = 192 bytes total
+      const hex = aaveDataHex.value.slice(2); // strip 0x
+      if (hex.length >= 384) {
+        const totalCollateralBase = BigInt("0x" + hex.slice(0, 64));   // in USD, 8 decimals
+        const totalDebtBase = BigInt("0x" + hex.slice(64, 128));
+        const availableBorrowsBase = BigInt("0x" + hex.slice(128, 192));
+        const currentLiqThreshold = BigInt("0x" + hex.slice(192, 256));
+        const ltv = BigInt("0x" + hex.slice(256, 320));
+        const healthFactorRaw = BigInt("0x" + hex.slice(320, 384));
+
+        const healthFactor = Number(healthFactorRaw) / 1e18;
+        const collateralUsd = Number(totalCollateralBase) / 1e8;
+        const debtUsd = Number(totalDebtBase) / 1e8;
+        const ltvPct = Number(ltv) / 100;
+
+        aaveData = {
+          hasPosition: collateralUsd > 0.01 || debtUsd > 0.01,
+          collateralUsd: collateralUsd.toFixed(2),
+          debtUsd: debtUsd.toFixed(2),
+          availableBorrowsUsd: (Number(availableBorrowsBase) / 1e8).toFixed(2),
+          ltvPct: `${ltvPct.toFixed(1)}%`,
+          healthFactor: healthFactor > 1e15 ? "∞ (no debt)" : healthFactor.toFixed(3),
+          liquidationRisk: healthFactor < 1.1 ? "🔴 CRITICAL — liquidation imminent" :
+                           healthFactor < 1.3 ? "🟠 HIGH — close to liquidation" :
+                           healthFactor < 1.5 ? "🟡 MEDIUM — monitor closely" :
+                           healthFactor < 2.0 ? "🟢 LOW — comfortable margin" : "✅ SAFE",
+          nearLiquidation: healthFactor < 1.3,
+        };
+      }
+    }
+
+    // ── Token Holdings from Basescan ─────────────────────────────
+    const tokenListData = tokenListRes.status === "fulfilled" ? tokenListRes.value : null;
+    let tokens = [];
+    let totalTokenValueUsd = 0;
+
+    if (tokenListData?.result && Array.isArray(tokenListData.result)) {
+      // Estimate values (prices via CoinGecko for known tokens)
+      const knownPrices = {
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913": 1.0,    // USDC
+        "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": 1.0,    // DAI on Base
+        "0x4200000000000000000000000000000000000006": 0,      // WETH — fetch below
+        "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA": 1.0,   // USDbC
+      };
+
+      // Fetch ETH price if needed
+      let ethPriceUsd = 2000;
+      try {
+        const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(4000) });
+        ethPriceUsd = (await pr.json()).ethereum?.usd || 2000;
+        knownPrices["0x4200000000000000000000000000000000000006"] = ethPriceUsd;
+      } catch (_) {}
+
+      tokens = tokenListData.result.slice(0, 50).map(t => {
+        const decimals = parseInt(t.tokenDecimal) || 18;
+        const balance = Number(BigInt(t.balance || "0")) / Math.pow(10, decimals);
+        const price = knownPrices[t.contractAddress?.toLowerCase()] ?? null;
+        const valueUsd = price !== null ? balance * price : null;
+        if (valueUsd) totalTokenValueUsd += valueUsd;
+        return {
+          symbol: t.tokenSymbol,
+          name: t.tokenName,
+          address: t.contractAddress,
+          balance: balance.toFixed(6),
+          valueUsd: valueUsd !== null ? `$${valueUsd.toFixed(2)}` : "unknown",
+        };
+      }).filter(t => parseFloat(t.balance) > 0.000001);
+    }
+
+    // Add native ETH
+    let ethPriceUsd2 = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(4000) });
+      ethPriceUsd2 = (await pr.json()).ethereum?.usd || 2000;
+    } catch (_) {}
+    const ethValueUsd = ethBalEth * ethPriceUsd2;
+    totalTokenValueUsd += ethValueUsd;
+
+    // ── Aerodrome LP check via DeFiLlama ────────────────────────
+    let aerodromePositions = [];
+    try {
+      // DeFiLlama account positions endpoint
+      const llamaRes = await fetch(`https://yields.llama.fi/pools`, { signal: AbortSignal.timeout(8000) });
+      if (llamaRes.ok) {
+        // We can't easily look up per-wallet LP from DeFiLlama without indexer
+        // Instead, flag that wallet has LP risk if it holds aerodrome LP tokens
+        const aeroLPs = tokens.filter(t =>
+          t.name?.toLowerCase().includes("aerodrome") ||
+          t.symbol?.toLowerCase().startsWith("aero") ||
+          t.name?.toLowerCase().includes("slipstream")
+        );
+        if (aeroLPs.length > 0) {
+          aerodromePositions = aeroLPs.map(lp => ({
+            pool: lp.name || lp.symbol,
+            lpToken: lp.address,
+            balance: lp.balance,
+            ilRisk: "Medium–High (unknown pair — check Aerodrome app)",
+            note: "LP token detected. IL risk depends on underlying pair volatility.",
+          }));
+        }
+      }
+    } catch (_) {}
+
+    // ── Concentration Risk ───────────────────────────────────────
+    const allAssets = [
+      { name: "ETH", valueUsd: ethValueUsd },
+      ...tokens.map(t => ({ name: t.symbol, valueUsd: parseFloat(t.valueUsd?.replace("$", "") || "0") })),
+    ].filter(a => a.valueUsd > 0).sort((a, b) => b.valueUsd - a.valueUsd);
+
+    const totalPortfolioUsd = totalTokenValueUsd;
+    const top3Pct = allAssets.slice(0, 3).reduce((s, a) => s + a.valueUsd, 0) / (totalPortfolioUsd || 1) * 100;
+    const uniqueAssets = allAssets.length;
+
+    // Diversification score (0–100, higher = more diversified)
+    let diversificationScore = 100;
+    if (uniqueAssets === 1) diversificationScore = 20;
+    else if (uniqueAssets === 2) diversificationScore = 40;
+    else if (uniqueAssets <= 4) diversificationScore = 60;
+    else if (uniqueAssets <= 8) diversificationScore = 75;
+    if (top3Pct > 90) diversificationScore = Math.min(diversificationScore, 40);
+    else if (top3Pct > 70) diversificationScore = Math.min(diversificationScore, 65);
+
+    // ── Risk Factors ─────────────────────────────────────────────
+    const riskFactors = [];
+    if (aaveData?.nearLiquidation) {
+      riskFactors.push({ level: "🔴 CRITICAL", factor: "Aave liquidation risk", detail: `Health factor: ${aaveData.healthFactor} — Add collateral or repay debt immediately` });
+    }
+    if (top3Pct > 90 && uniqueAssets > 1) {
+      riskFactors.push({ level: "🟡 MEDIUM", factor: "High concentration risk", detail: `Top 3 assets = ${top3Pct.toFixed(1)}% of portfolio. Consider diversifying.` });
+    }
+    if (uniqueAssets === 1) {
+      riskFactors.push({ level: "🟡 MEDIUM", factor: "Single-asset portfolio", detail: "100% concentration in one asset. High volatility exposure." });
+    }
+    if (aerodromePositions.length > 0) {
+      riskFactors.push({ level: "🟡 MEDIUM", factor: "LP impermanent loss exposure", detail: `${aerodromePositions.length} Aerodrome LP position(s) detected. Monitor IL.` });
+    }
+    if (txCount < 5) {
+      riskFactors.push({ level: "ℹ️ INFO", factor: "Low transaction history", detail: "Wallet has few transactions — may be new or dormant." });
+    }
+
+    // ── Recommendations ──────────────────────────────────────────
+    const recommendations = [];
+    if (aaveData?.nearLiquidation) {
+      recommendations.push("🚨 Immediately add collateral or repay debt on Aave to avoid liquidation.");
+    }
+    if (top3Pct > 80) {
+      recommendations.push("📊 Diversify holdings — top assets represent " + top3Pct.toFixed(0) + "% of portfolio.");
+    }
+    if (aerodromePositions.length > 0) {
+      recommendations.push("💧 Review Aerodrome LP positions for IL risk — especially volatile pairs.");
+    }
+    if (ethBalEth < 0.001) {
+      recommendations.push("⛽ ETH balance very low — may struggle to pay gas fees for transactions.");
+    }
+    if (recommendations.length === 0) {
+      recommendations.push("✅ No critical issues detected. Continue monitoring regularly.");
+    }
+
+    return {
+      address: addr,
+      chain: "Base",
+      updatedAt: new Date().toISOString(),
+      portfolioSummary: {
+        estimatedTotalUsd: totalPortfolioUsd > 0 ? `$${totalPortfolioUsd.toFixed(2)}` : "unknown (prices unavailable for all tokens)",
+        nativeEthBalance: `${ethBalEth.toFixed(6)} ETH ($${ethValueUsd.toFixed(2)})`,
+        tokenCount: tokens.length,
+        uniqueAssets,
+        transactionCount: txCount,
+      },
+      diversificationScore: `${diversificationScore}/100`,
+      diversificationLevel: diversificationScore >= 80 ? "🟢 Well Diversified" : diversificationScore >= 50 ? "🟡 Moderately Diversified" : "🔴 Concentrated",
+      concentrationRisk: {
+        top3AssetsPercent: `${top3Pct.toFixed(1)}%`,
+        largestHolding: allAssets[0] ? `${allAssets[0].name} ($${allAssets[0].valueUsd.toFixed(2)})` : "N/A",
+        level: top3Pct > 80 ? "🔴 High" : top3Pct > 60 ? "🟡 Medium" : "🟢 Low",
+      },
+      aavePositions: aaveData?.hasPosition ? aaveData : { hasPosition: false, note: "No Aave v3 positions detected on Base" },
+      aerodromePositions: aerodromePositions.length > 0 ? aerodromePositions : [{ note: "No Aerodrome LP tokens detected" }],
+      tokenHoldings: tokens.slice(0, 20),
+      riskFactors: riskFactors.length > 0 ? riskFactors : [{ level: "🟢 LOW", factor: "No major risks detected", detail: "Portfolio appears healthy." }],
+      recommendations,
+      dataSource: "Base RPC + Basescan token list + Aave v3 Pool contract",
+      disclaimer: "Risk assessment is heuristic. Always verify positions on Aave.com and Aerodrome.finance.",
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🌉 BRIDGE INTEL — Compare bridge routes & costs for Base
+// Checks: Li.Fi aggregator (covers Across, Stargate, official Base bridge)
+// Params: ?from=ethereum&to=base&token=USDC&amount=1000
+// ═══════════════════════════════════════════════════════════════
+
+reg("get", "/api/bridge-intel", "$0.02", "🌉 Bridge Tools",
+  "Compare bridge routes & costs for Base: Across, Stargate, official Base Bridge. Returns routes sorted by cost. Params: ?from=ethereum&to=base&token=USDC&amount=1000",
+  async (req) => {
+    const fromChain = (req.query.from || "ethereum").toLowerCase();
+    const toChain   = (req.query.to   || "base").toLowerCase();
+    const token     = (req.query.token || "USDC").toUpperCase();
+    const amount    = parseFloat(req.query.amount) || 100;
+
+    // Chain ID mapping
+    const CHAIN_IDS = {
+      ethereum: 1, eth: 1, mainnet: 1,
+      base: 8453,
+      arbitrum: 42161, arb: 42161,
+      optimism: 10, op: 10,
+      polygon: 137, matic: 137,
+      avalanche: 43114, avax: 43114,
+      binance: 56, bsc: 56, bnb: 56,
+      zksync: 324,
+      linea: 59144,
+    };
+
+    // Well-known token addresses per chain
+    const TOKEN_ADDRS = {
+      1:     { USDC: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", USDT: "0xdAC17F958D2ee523a2206206994597C13D831ec7", ETH: "0x0000000000000000000000000000000000000000", WETH: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", DAI: "0x6B175474E89094C44Da98b954EedeAC495271d0F" },
+      8453:  { USDC: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", USDT: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", ETH: "0x0000000000000000000000000000000000000000", WETH: "0x4200000000000000000000000000000000000006", DAI: "0x50c5725949A6f0c72E6C4a641F24049A917DB0Cb" },
+      42161: { USDC: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", USDT: "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", ETH: "0x0000000000000000000000000000000000000000", WETH: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", DAI: "0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1" },
+      10:    { USDC: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", USDT: "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58", ETH: "0x0000000000000000000000000000000000000000", WETH: "0x4200000000000000000000000000000000000006", DAI: "0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1" },
+      137:   { USDC: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", USDT: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", ETH: "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619", WETH: "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619", DAI: "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063" },
+    };
+
+    const fromId = CHAIN_IDS[fromChain];
+    const toId   = CHAIN_IDS[toChain];
+
+    if (!fromId || !toId) {
+      return {
+        error: `Unknown chain. Supported: ${Object.keys(CHAIN_IDS).join(", ")}`,
+        from: fromChain, to: toChain,
+      };
+    }
+    if (fromId === toId) {
+      return { error: "Source and destination chains are the same. No bridge needed.", from: fromChain, to: toChain };
+    }
+
+    const fromTokenAddr = TOKEN_ADDRS[fromId]?.[token] || null;
+    const toTokenAddr   = TOKEN_ADDRS[toId]?.[token] || null;
+
+    if (!fromTokenAddr || !toTokenAddr) {
+      return {
+        error: `Token ${token} not mapped for this route. Try: USDC, USDT, ETH, WETH, DAI`,
+        supportedTokens: ["USDC", "USDT", "ETH", "WETH", "DAI"],
+      };
+    }
+
+    // Token decimals
+    const TOKEN_DECIMALS = { USDC: 6, USDT: 6, DAI: 18, WETH: 18, ETH: 18 };
+    const decimals = TOKEN_DECIMALS[token] || 18;
+    const amountWei = (BigInt(Math.round(amount * Math.pow(10, Math.min(decimals, 15)))) * BigInt(Math.pow(10, Math.max(0, decimals - 15)))).toString();
+
+    // ── Li.Fi quote API — aggregates Across, Stargate, Hop, Synapse, official bridges ──
+    let lifiRoutes = [];
+    let lifiError = null;
+    try {
+      const lifiUrl = new URL("https://li.quest/v1/quote");
+      lifiUrl.searchParams.set("fromChain", fromId.toString());
+      lifiUrl.searchParams.set("toChain", toId.toString());
+      lifiUrl.searchParams.set("fromToken", fromTokenAddr);
+      lifiUrl.searchParams.set("toToken", toTokenAddr);
+      lifiUrl.searchParams.set("fromAmount", amountWei);
+      lifiUrl.searchParams.set("fromAddress", "0x0000000000000000000000000000000000000001");
+      lifiUrl.searchParams.set("order", "CHEAPEST");
+
+      const lifiRes = await fetch(lifiUrl.toString(), {
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        signal: AbortSignal.timeout(12000),
+      });
+
+      if (lifiRes.ok) {
+        const lifiData = await lifiRes.json();
+        // Single quote returned — wrap in array
+        if (lifiData?.action || lifiData?.steps) {
+          const step0 = lifiData.steps?.[0] || {};
+          const bridge = step0.toolDetails?.name || step0.tool || "Unknown Bridge";
+          const toAmount = lifiData.estimate?.toAmount || "0";
+          const toAmountHuman = (Number(BigInt(toAmount)) / Math.pow(10, decimals)).toFixed(6);
+          const gasCostUsd = lifiData.estimate?.gasCosts?.reduce((s, g) => s + parseFloat(g.amountUSD || "0"), 0).toFixed(4) || "0";
+          const feeCostUsd = lifiData.estimate?.feeCosts?.reduce((s, f) => s + parseFloat(f.amountUSD || "0"), 0).toFixed(4) || "0";
+          const durationSec = lifiData.estimate?.executionDuration || 0;
+
+          lifiRoutes.push({
+            bridge,
+            fromAmount: `${amount} ${token}`,
+            toAmount: `${toAmountHuman} ${token}`,
+            slippage: `${((amount - parseFloat(toAmountHuman)) / amount * 100).toFixed(3)}%`,
+            gasCostUsd: `$${gasCostUsd}`,
+            protocolFeesUsd: `$${feeCostUsd}`,
+            totalCostUsd: `$${(parseFloat(gasCostUsd) + parseFloat(feeCostUsd)).toFixed(4)}`,
+            estimatedTime: durationSec > 0 ? `~${Math.ceil(durationSec / 60)} min` : "unknown",
+            estimatedTimeSec: durationSec,
+            steps: lifiData.steps?.length || 1,
+            tags: [lifiData.tags || "cheapest"].flat(),
+          });
+        }
+      } else {
+        lifiError = `Li.Fi API returned HTTP ${lifiRes.status}`;
+      }
+    } catch (e) {
+      lifiError = `Li.Fi API error: ${e.message}`;
+    }
+
+    // ── Across Protocol direct API ──────────────────────────────
+    let acrossRoute = null;
+    try {
+      // Across supported routes: ETH ↔ Base, Arbitrum, Optimism, Polygon
+      const acrossUrl = new URL("https://app.across.to/api/suggested-fees");
+      acrossUrl.searchParams.set("inputToken", fromTokenAddr);
+      acrossUrl.searchParams.set("outputToken", toTokenAddr);
+      acrossUrl.searchParams.set("amount", amountWei);
+      acrossUrl.searchParams.set("originChainId", fromId.toString());
+      acrossUrl.searchParams.set("destinationChainId", toId.toString());
+
+      const acrossRes = await fetch(acrossUrl.toString(), {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (acrossRes.ok) {
+        const acrossData = await acrossRes.json();
+        const totalFeePct = parseFloat(acrossData.totalRelayFee?.pct || "0") / 1e18;
+        const totalFeeAmt = amount * totalFeePct;
+        const outputAmount = amount - totalFeeAmt;
+        const estimatedFillTime = acrossData.estimatedFillTimeSec || 120;
+
+        acrossRoute = {
+          bridge: "Across Protocol",
+          fromAmount: `${amount} ${token}`,
+          toAmount: `${outputAmount.toFixed(6)} ${token}`,
+          slippage: `0%`, // Across is intent-based, no slippage
+          gasCostUsd: acrossData.gasFee?.total ? `$${(Number(BigInt(acrossData.gasFee.total)) / 1e6).toFixed(4)}` : "see totalCostUsd",
+          protocolFeesUsd: `$${totalFeeAmt.toFixed(4)}`,
+          totalCostUsd: `$${totalFeeAmt.toFixed(4)}`,
+          estimatedTime: `~${Math.ceil(estimatedFillTime / 60)} min`,
+          estimatedTimeSec: estimatedFillTime,
+          steps: 1,
+          tags: ["intent-based", "fast", "no-slippage"],
+          relayFeePercent: `${(totalFeePct * 100).toFixed(4)}%`,
+        };
+      }
+    } catch (_) {}
+
+    // ── Official Base Bridge (canonical) ─────────────────────────
+    // Official bridge uses Optimism's messaging layer: ~7 days for ETH/ERC20 withdrawals
+    // Deposits (Ethereum → Base) are ~1-3 minutes
+    const isToBase    = toId === 8453;
+    const isFromBase  = fromId === 8453;
+    const isEthBase   = (fromId === 1 && toId === 8453) || (fromId === 8453 && toId === 1);
+
+    let officialBridgeRoute = null;
+    if (isEthBase) {
+      officialBridgeRoute = {
+        bridge: "Official Base Bridge (Optimism Stack)",
+        fromAmount: `${amount} ${token}`,
+        toAmount: `${amount} ${token}`, // 1:1, canonical bridge has no fee
+        slippage: "0%",
+        gasCostUsd: "~$1–5 (Ethereum gas)",
+        protocolFeesUsd: "$0.00",
+        totalCostUsd: "~$1–5 (gas only)",
+        estimatedTime: isFromBase ? "~7 days (withdrawal challenge period)" : "~1–3 min (deposit)",
+        estimatedTimeSec: isFromBase ? 604800 : 120,
+        steps: 1,
+        tags: ["canonical", "trustless", "official"],
+        warning: isFromBase ? "⚠️ Withdrawals from Base to Ethereum take 7 days due to the Optimism challenge period. Use a third-party bridge for instant withdrawals." : null,
+        url: "https://bridge.base.org",
+      };
+    }
+
+    // ── Stargate (LayerZero) static data ────────────────────────
+    // Stargate v2 doesn't have a simple free quote API, so provide static info
+    let stargateRoute = null;
+    const stargateSupported = [1, 8453, 42161, 10, 137, 43114, 56].includes(fromId) &&
+                              [1, 8453, 42161, 10, 137, 43114, 56].includes(toId) &&
+                              ["USDC", "USDT", "ETH"].includes(token);
+    if (stargateSupported) {
+      const estimatedFee = amount * 0.0006; // ~0.06% typical Stargate fee for stables
+      stargateRoute = {
+        bridge: "Stargate (LayerZero v2)",
+        fromAmount: `${amount} ${token}`,
+        toAmount: `~${(amount - estimatedFee).toFixed(6)} ${token}`,
+        slippage: "0.01–0.04%",
+        gasCostUsd: "~$0.50–2.00 (chain-dependent)",
+        protocolFeesUsd: `~$${estimatedFee.toFixed(4)} (~0.06%)`,
+        totalCostUsd: `~$${(estimatedFee + 1).toFixed(2)}`,
+        estimatedTime: "~3–15 min",
+        estimatedTimeSec: 480,
+        steps: 1,
+        tags: ["layerzero", "instant-finality"],
+        note: "Fee is an estimate — get exact quote at stargate.finance",
+        url: "https://stargate.finance",
+      };
+    }
+
+    // ── Assemble and sort all routes ─────────────────────────────
+    const allRoutes = [
+      ...lifiRoutes,
+      ...(acrossRoute ? [acrossRoute] : []),
+      ...(stargateRoute ? [stargateRoute] : []),
+      ...(officialBridgeRoute ? [officialBridgeRoute] : []),
+    ];
+
+    // Sort by estimated cost (cheapest first), put time-estimates last
+    allRoutes.sort((a, b) => {
+      const ca = parseFloat(a.totalCostUsd?.replace(/[~$<>]/g, "") || "999");
+      const cb = parseFloat(b.totalCostUsd?.replace(/[~$<>]/g, "") || "999");
+      return ca - cb;
+    });
+
+    // Best picks
+    const fastestRoute = allRoutes.filter(r => r.estimatedTimeSec).sort((a, b) => a.estimatedTimeSec - b.estimatedTimeSec)[0];
+    const cheapestRoute = allRoutes[0];
+
+    return {
+      query: { from: fromChain, to: toChain, token, amount, fromChainId: fromId, toChainId: toId },
+      updatedAt: new Date().toISOString(),
+      routeCount: allRoutes.length,
+      routes: allRoutes,
+      bestPicks: {
+        cheapest: cheapestRoute ? { bridge: cheapestRoute.bridge, totalCost: cheapestRoute.totalCostUsd, time: cheapestRoute.estimatedTime } : null,
+        fastest:  fastestRoute  ? { bridge: fastestRoute.bridge,  totalCost: fastestRoute.totalCostUsd,  time: fastestRoute.estimatedTime  } : null,
+      },
+      summary: allRoutes.length > 0
+        ? `Found ${allRoutes.length} routes for ${amount} ${token} from ${fromChain} → ${toChain}. Cheapest: ${cheapestRoute?.bridge} at ${cheapestRoute?.totalCostUsd}.`
+        : `No routes found for ${token} from ${fromChain} → ${toChain}.`,
+      warnings: [
+        ...(officialBridgeRoute?.warning ? [officialBridgeRoute.warning] : []),
+        "Always verify quotes on the bridge UI before transacting. Prices change rapidly.",
+      ],
+      lifiError: lifiError || undefined,
+      source: "Li.Fi aggregator + Across Protocol API + Stargate estimates + Official Base Bridge",
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
