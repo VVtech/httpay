@@ -3706,6 +3706,21 @@ const DISCOVERY_SCHEMAS = {
       },
     },
   }),
+  "/api/token-intel/:address": declareDiscoveryExtension({
+    method: "GET",
+    input: {
+      address: { type: "string", description: "Token contract address on Base (0x...)" },
+    },
+    output: {
+      example: {
+        token: { address: "0x...", symbol: "TOKEN", name: "Token", chain: "Base" },
+        stats: { dexscreener: { liquidityUsd: 1200000, volume24hUsd: 450000 } },
+        security: { isHoneypot: false, isMintable: true },
+        risk: { score: 42, verdict: "MEDIUM" },
+        confidence: 90,
+      },
+    },
+  }),
   "/api/currency-convert": declareDiscoveryExtension({
     method: "GET",
     input: {
@@ -3818,7 +3833,218 @@ reg("get", "/api/dns/:domain", "$0.001", "Tools", "DNS lookup — returns A, AAA
 // All use real on-chain / public API data — no simulated responses
 // ═══════════════════════════════════════════════════════════════
 
-// 1. /api/wallet-profiler/:address — deep wallet analysis ($0.02)
+// shared helpers for resilient upstream aggregation
+async function fetchJsonWithTimeout(url, { timeoutMs = 8000, headers = {} } = {}) {
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers, signal: controller.signal });
+    const latencyMs = Date.now() - startedAt;
+    if (!res.ok) {
+      return { ok: false, status: res.status, latencyMs, error: `HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    return { ok: true, status: res.status, latencyMs, data };
+  } catch (e) {
+    return { ok: false, status: 0, latencyMs: Date.now() - startedAt, error: e.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function safeNum(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function riskVerdict(score) {
+  if (score >= 70) return "HIGH";
+  if (score >= 40) return "MEDIUM";
+  return "LOW";
+}
+
+function computeTokenIntelRisk({ liquidityUsd = 0, volume24hUsd = 0, priceChange24h = 0, contractAgeDays = 0, verified = false, goplusFlags = {}, geckoDepthUsd = 0 }) {
+  let risk = 50;
+
+  // Liquidity & depth
+  if (liquidityUsd >= 2_000_000) risk -= 20;
+  else if (liquidityUsd >= 300_000) risk -= 10;
+  else if (liquidityUsd < 50_000) risk += 20;
+
+  if (geckoDepthUsd >= 300_000) risk -= 8;
+  else if (geckoDepthUsd < 30_000) risk += 8;
+
+  // Volume / momentum instability
+  if (volume24hUsd >= 1_000_000) risk -= 8;
+  else if (volume24hUsd < 20_000) risk += 10;
+
+  const absMomentum = Math.abs(priceChange24h);
+  if (absMomentum > 80) risk += 12;
+  else if (absMomentum > 35) risk += 6;
+
+  // Contract maturity & verification
+  if (contractAgeDays >= 180) risk -= 10;
+  else if (contractAgeDays < 7) risk += 20;
+  else if (contractAgeDays < 30) risk += 10;
+
+  if (!verified) risk += 12;
+
+  // GoPlus security flags
+  const badFlags = [
+    ["is_honeypot", 20],
+    ["cannot_sell_all", 12],
+    ["is_blacklisted", 15],
+    ["is_open_source", -6],
+    ["is_proxy", 5],
+    ["is_mintable", 8],
+    ["is_whitelisted", 5],
+    ["hidden_owner", 12],
+    ["owner_change_balance", 15],
+    ["selfdestruct", 10],
+    ["trading_cooldown", 6],
+  ];
+  for (const [k, weight] of badFlags) {
+    const val = String(goplusFlags?.[k] ?? "").toLowerCase();
+    if (val === "1" || val === "true") risk += weight;
+  }
+
+  return Math.max(0, Math.min(100, Math.round(risk)));
+}
+
+// 1. /api/token-intel/:address — aggregated token intelligence ($0.04)
+reg("get", "/api/token-intel/:address", "$0.04", "🧠 Agent Decision Data",
+  "Aggregated token intelligence across Dexscreener, BaseScan, GoPlus, and GeckoTerminal with composite risk + confidence scoring.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return { error: "Invalid Ethereum address" };
+
+    const baseScanKey = process.env.BASESCAN_API_KEY || "";
+    const baseScanBase = "https://api.basescan.org/api";
+
+    const [dexRes, sourceRes, txRes, goplusRes, geckoRes] = await Promise.allSettled([
+      fetchJsonWithTimeout(`https://api.dexscreener.com/latest/dex/tokens/${address}`, { timeoutMs: 8500 }),
+      fetchJsonWithTimeout(`${baseScanBase}?module=contract&action=getsourcecode&address=${address}&apikey=${baseScanKey}`, { timeoutMs: 8000 }),
+      fetchJsonWithTimeout(`${baseScanBase}?module=account&action=txlist&address=${address}&page=1&offset=100&sort=asc&apikey=${baseScanKey}`, { timeoutMs: 8000 }),
+      fetchJsonWithTimeout(`https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${address}`, { timeoutMs: 8500 }),
+      fetchJsonWithTimeout(`https://api.geckoterminal.com/api/v2/networks/base/tokens/${address}/pools?page=1`, { timeoutMs: 8500 }),
+    ]);
+
+    const unwrap = (settled) => settled.status === "fulfilled" ? settled.value : { ok: false, error: settled.reason?.message || "upstream_error", latencyMs: null, status: 0 };
+    const dex = unwrap(dexRes);
+    const source = unwrap(sourceRes);
+    const txs = unwrap(txRes);
+    const goplus = unwrap(goplusRes);
+    const gecko = unwrap(geckoRes);
+
+    const dexPairs = dex.ok ? (dex.data?.pairs || []) : [];
+    const bestDexPair = dexPairs.sort((a, b) => safeNum(b?.liquidity?.usd) - safeNum(a?.liquidity?.usd))[0] || null;
+
+    const baseSourceInfo = source.ok ? source.data?.result?.[0] : null;
+    const isVerified = !!(baseSourceInfo && baseSourceInfo.ABI && baseSourceInfo.ABI !== "Contract source code not verified");
+
+    const txList = txs.ok && Array.isArray(txs.data?.result) ? txs.data.result : [];
+    const firstSeenTs = txList.length > 0 ? safeNum(txList[0].timeStamp) : null;
+    const contractAgeDays = firstSeenTs ? Math.max(0, Math.floor((Date.now() - firstSeenTs * 1000) / 86400000)) : null;
+
+    const gpResult = goplus.ok ? (goplus.data?.result?.[address.toLowerCase()] || goplus.data?.result?.[address] || null) : null;
+
+    const geckoPools = gecko.ok ? (gecko.data?.data || []) : [];
+    const topGeckoPool = geckoPools.sort((a, b) => safeNum(b?.attributes?.reserve_in_usd) - safeNum(a?.attributes?.reserve_in_usd))[0] || null;
+
+    const tokenMeta = {
+      address,
+      symbol: bestDexPair?.baseToken?.symbol || baseSourceInfo?.ContractName || gpResult?.token_symbol || null,
+      name: bestDexPair?.baseToken?.name || gpResult?.token_name || baseSourceInfo?.ContractName || null,
+      chain: "Base",
+      decimals: gpResult?.decimals ? parseInt(gpResult.decimals) : null,
+      contract: {
+        verified: isVerified,
+        sourceCodeAvailable: !!baseSourceInfo?.SourceCode,
+        compilerVersion: baseSourceInfo?.CompilerVersion || null,
+        isProxy: baseSourceInfo?.Proxy === "1" || String(gpResult?.is_proxy || "") === "1",
+        ageDays: contractAgeDays,
+      },
+    };
+
+    const liquidityVolume = {
+      dexscreener: {
+        liquidityUsd: safeNum(bestDexPair?.liquidity?.usd),
+        fdv: safeNum(bestDexPair?.fdv),
+        marketCap: safeNum(bestDexPair?.marketCap),
+        priceUsd: safeNum(bestDexPair?.priceUsd),
+        volume24hUsd: safeNum(bestDexPair?.volume?.h24),
+        priceChange24hPct: safeNum(bestDexPair?.priceChange?.h24),
+      },
+      geckoterminalBackup: {
+        topPoolReserveUsd: safeNum(topGeckoPool?.attributes?.reserve_in_usd),
+        volume24hUsd: safeNum(topGeckoPool?.attributes?.volume_usd?.h24),
+        priceChange24hPct: safeNum(topGeckoPool?.attributes?.price_change_percentage?.h24),
+      },
+      onchainActivity: {
+        txCountSampled: txList.length,
+        firstTxAt: firstSeenTs ? new Date(firstSeenTs * 1000).toISOString() : null,
+        lastTxAt: txList.length > 0 ? new Date(safeNum(txList[txList.length - 1].timeStamp) * 1000).toISOString() : null,
+      },
+    };
+
+    const securityFlags = {
+      isHoneypot: String(gpResult?.is_honeypot || "0") === "1",
+      cannotSellAll: String(gpResult?.cannot_sell_all || "0") === "1",
+      isBlacklisted: String(gpResult?.is_blacklisted || "0") === "1",
+      hasHiddenOwner: String(gpResult?.hidden_owner || "0") === "1",
+      ownerCanChangeBalance: String(gpResult?.owner_change_balance || "0") === "1",
+      isMintable: String(gpResult?.is_mintable || "0") === "1",
+      isProxy: String(gpResult?.is_proxy || "0") === "1",
+      isOpenSource: String(gpResult?.is_open_source || "0") === "1",
+      buyTax: gpResult?.buy_tax || null,
+      sellTax: gpResult?.sell_tax || null,
+    };
+
+    const riskScore = computeTokenIntelRisk({
+      liquidityUsd: liquidityVolume.dexscreener.liquidityUsd,
+      volume24hUsd: liquidityVolume.dexscreener.volume24hUsd,
+      priceChange24h: liquidityVolume.dexscreener.priceChange24hPct,
+      contractAgeDays: tokenMeta.contract.ageDays || 0,
+      verified: tokenMeta.contract.verified,
+      goplusFlags: gpResult || {},
+      geckoDepthUsd: liquidityVolume.geckoterminalBackup.topPoolReserveUsd,
+    });
+
+    const upstreamStatus = {
+      dexscreener: { ok: dex.ok, latencyMs: dex.latencyMs, error: dex.ok ? null : dex.error },
+      basescanSource: { ok: source.ok, latencyMs: source.latencyMs, error: source.ok ? null : source.error },
+      basescanTx: { ok: txs.ok, latencyMs: txs.latencyMs, error: txs.ok ? null : txs.error },
+      goplus: { ok: goplus.ok, latencyMs: goplus.latencyMs, error: goplus.ok ? null : goplus.error },
+      geckoterminal: { ok: gecko.ok, latencyMs: gecko.latencyMs, error: gecko.ok ? null : gecko.error },
+    };
+
+    const sourceWeight = {
+      dexscreener: 0.30,
+      basescanSource: 0.20,
+      basescanTx: 0.15,
+      goplus: 0.25,
+      geckoterminal: 0.10,
+    };
+    const confidence = Math.round(Object.entries(sourceWeight).reduce((sum, [k, w]) => sum + ((upstreamStatus[k]?.ok ? 1 : 0) * w), 0) * 100);
+
+    return {
+      token: tokenMeta,
+      stats: liquidityVolume,
+      security: securityFlags,
+      risk: {
+        score: riskScore,
+        verdict: riskVerdict(riskScore),
+      },
+      confidence,
+      partial: Object.values(upstreamStatus).some(s => !s.ok),
+      upstreamStatus,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// 2. /api/wallet-profiler/:address — deep wallet analysis ($0.02)
 reg("get", "/api/wallet-profiler/:address", "$0.02", "🧠 Agent Decision Data",
   "Comprehensive wallet profile: token holdings, recent activity, PnL estimate, risk score. Live on-chain + CoinGecko data.",
   async (req) => {
