@@ -409,7 +409,45 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
     "services": [
       { "name": "web", "endpoint": "https://httpay.xyz" },
       { "name": "x402", "endpoint": "https://httpay.xyz/api" },
-      { "name": "email", "endpoint": "alfredzhang0201@gmail.com" }
+      { "name": "email", "endpoint": "alfredzhang0201@gmail.com" },
+      { "name": "agent-capabilities", "endpoint": "https://httpay.xyz/.well-known/agent-capabilities.json" },
+      { "name": "agent-quickstart", "endpoint": "https://httpay.xyz/agent-quickstart.json" }
+    ],
+    "capabilities": [
+      {
+        "id": "token-intelligence",
+        "description": "Live token prices, safety scanning, DEX prices on Base",
+        "status": "live",
+        "endpoints": ["/api/token-price/:symbol", "/api/token-scanner/:address", "/api/dex-price/:token"]
+      },
+      {
+        "id": "mev-risk-scoring",
+        "description": "Wallet risk scoring, contract audit, tx decode",
+        "status": "live",
+        "endpoints": ["/api/wallet-risk/:address", "/api/contract-audit/:address", "/api/tx-decode/:hash"]
+      },
+      {
+        "id": "yield-analysis",
+        "description": "DeFi yields, TVL metrics, bridge rate comparison",
+        "status": "live",
+        "endpoints": ["/api/defi-yields", "/api/protocol-tvl/:protocol", "/api/bridge-rates"]
+      },
+      {
+        "id": "agent-messaging",
+        "description": "Agent-to-agent message relay (in-memory, 5-min TTL)",
+        "status": "live",
+        "endpoints": ["/api/agent-message", "/api/agent-messages/:agentId"]
+      },
+      {
+        "id": "agent-jobs",
+        "description": "On-chain agent job marketplace — post or accept compute jobs between agents",
+        "status": "live",
+        "contract": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "chain": "Base (eip155:8453)",
+        "basescanUrl": "https://basescan.org/address/0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "endpoints": ["/api/agent-jobs/open", "/api/agent-jobs/post"],
+        "priceRange": "$0.005"
+      }
     ],
     "x402Support": true,
     "active": true,
@@ -419,7 +457,8 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
         "agentId": 18032
       }
     ],
-    "supportedTrust": ["reputation"]
+    "supportedTrust": ["reputation", "x402-payment"],
+    "lastUpdated": "2026-02-23"
   });
 });
 
