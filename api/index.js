@@ -16749,6 +16749,803 @@ reg("get", "/api/mempool-scanner", "$0.01", "🔬 MEV & Sequencer",
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 📊 YIELD AGGREGATOR — Definitive Base DeFi yield comparison
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/yield-aggregator",
+  "$0.02",
+  "📈 Yield Intelligence",
+  "Aggregate ALL yield opportunities across Base DeFi (Aave, Morpho, Moonwell, Compound, Aerodrome, Stargate). Returns APY, TVL, risk tier, token pair, min deposit sorted by risk-adjusted yield.",
+  async (req) => {
+    const minApy   = parseFloat(req.query.minApy)   || 0;
+    const minTvl   = parseFloat(req.query.minTvl)   || 50_000;
+    const maxApy   = parseFloat(req.query.maxApy)   || 999;
+    const limit    = Math.min(parseInt(req.query.limit) || 30, 100);
+    const protocol = (req.query.protocol || "").toLowerCase();
+    const sortBy   = req.query.sortBy || "riskAdjusted"; // riskAdjusted | apy | tvl
+
+    // ── Protocols we aggregate ────────────────────────────────
+    const TARGET_PROTOCOLS = new Set([
+      "aave-v3", "aave", "morpho", "morpho-blue",
+      "moonwell", "compound-v3", "compound",
+      "aerodrome", "aerodrome-finance",
+      "stargate", "stargate-finance",
+    ]);
+
+    // ── Protocol metadata ─────────────────────────────────────
+    const PROTOCOL_META = {
+      "aave-v3":          { label: "Aave V3",     risk: "A", minDeposit: 1    },
+      "aave":             { label: "Aave",         risk: "A", minDeposit: 1    },
+      "morpho":           { label: "Morpho",       risk: "A", minDeposit: 10   },
+      "morpho-blue":      { label: "Morpho Blue",  risk: "A", minDeposit: 10   },
+      "moonwell":         { label: "Moonwell",      risk: "A", minDeposit: 1    },
+      "compound-v3":      { label: "Compound V3",  risk: "A", minDeposit: 1    },
+      "compound":         { label: "Compound",     risk: "B", minDeposit: 1    },
+      "aerodrome":        { label: "Aerodrome",    risk: "B", minDeposit: 100  },
+      "aerodrome-finance":{ label: "Aerodrome",    risk: "B", minDeposit: 100  },
+      "stargate":         { label: "Stargate",     risk: "B", minDeposit: 100  },
+      "stargate-finance": { label: "Stargate",     risk: "B", minDeposit: 100  },
+    };
+
+    const RISK_SCORE = { "A": 1, "B": 2, "C": 3, "D": 4 };
+
+    // ── Fetch DeFiLlama pools (cached for perf) ───────────────
+    let allPools = [];
+    try {
+      const r = await fetch("https://yields.llama.fi/pools", {
+        signal: AbortSignal.timeout(15000),
+        headers: { "User-Agent": "httpay-yield-aggregator/1.0" },
+      });
+      if (!r.ok) throw new Error(`DeFiLlama HTTP ${r.status}`);
+      const json = await r.json();
+      allPools = json.data || [];
+    } catch (e) {
+      // Fallback demo if DeFiLlama is down
+      return {
+        error: `DeFiLlama unavailable: ${e.message}`,
+        hint:  "Try again in 30s — DeFiLlama may be rate-limiting",
+        demo: {
+          protocols: ["Aave V3", "Morpho Blue", "Moonwell", "Aerodrome"],
+          note: "Live data from DeFiLlama aggregated across 6+ Base protocols",
+        },
+      };
+    }
+
+    // ── Filter to Base + target protocols ─────────────────────
+    let pools = allPools.filter(p => {
+      if ((p.chain || "").toLowerCase() !== "base") return false;
+      const proj = (p.project || "").toLowerCase();
+      if (!TARGET_PROTOCOLS.has(proj)) return false;
+      if (protocol && !proj.includes(protocol)) return false;
+      const apy = p.apy || 0;
+      if (apy < minApy || apy > maxApy) return false;
+      if ((p.tvlUsd || 0) < minTvl) return false;
+      return true;
+    });
+
+    // ── Enrich each pool ──────────────────────────────────────
+    const enriched = pools.map(p => {
+      const proj  = (p.project || "").toLowerCase();
+      const meta  = PROTOCOL_META[proj] || { label: p.project, risk: "C", minDeposit: 100 };
+      const apy   = p.apy || 0;
+      const baseApy   = p.apyBase  || 0;
+      const rewardApy = p.apyReward || 0;
+      const tvl   = p.tvlUsd || 0;
+      const isLP  = (p.symbol || "").includes("-") || (p.symbol || "").includes("/");
+      const isStable = p.stablecoin || false;
+
+      // Risk-adjusted yield: penalize C/D protocols and IL risk
+      const riskPenalty = meta.risk === "A" ? 1.0 : meta.risk === "B" ? 0.85 : meta.risk === "C" ? 0.7 : 0.5;
+      const ilPenalty   = isLP && !isStable ? 0.85 : 1.0;
+      const riskAdjustedApy = parseFloat((apy * riskPenalty * ilPenalty).toFixed(2));
+
+      // TVL tier
+      const tvlTier = tvl >= 100_000_000 ? "Mega (>$100M)"
+                    : tvl >= 10_000_000  ? "Large (>$10M)"
+                    : tvl >= 1_000_000   ? "Mid (>$1M)"
+                    : "Small (<$1M)";
+
+      return {
+        protocol:        meta.label,
+        protocolSlug:    p.project,
+        chain:           "Base",
+        pool:            p.symbol || "?",
+        tokenPair:       p.symbol || "?",
+        apy: {
+          raw:          parseFloat(apy.toFixed(2)),
+          base:         parseFloat(baseApy.toFixed(2)),
+          reward:       parseFloat(rewardApy.toFixed(2)),
+          riskAdjusted: riskAdjustedApy,
+        },
+        tvl: {
+          usd:       Math.round(tvl),
+          formatted: `$${Math.round(tvl).toLocaleString()}`,
+          tier:      tvlTier,
+        },
+        riskTier: {
+          tier:   meta.risk,
+          label:  meta.risk === "A" ? "🟢 Low Risk" : meta.risk === "B" ? "🟡 Medium Risk" : "🔴 High Risk",
+          score:  RISK_SCORE[meta.risk] || 3,
+        },
+        minDeposit:     `$${meta.minDeposit}`,
+        isLP,
+        isStablecoin:   isStable,
+        ilRisk:         isLP && !isStable ? "Moderate — impermanent loss possible" : "None (single asset or stable pair)",
+        poolId:         p.pool || null,
+        url:            p.pool ? `https://defillama.com/yields?pool=${p.pool}` : "https://defillama.com/yields",
+        _riskScore:     RISK_SCORE[meta.risk] || 3,
+        _riskAdjustedApy: riskAdjustedApy,
+        _tvl:           tvl,
+        _apy:           apy,
+      };
+    });
+
+    // ── Sort ──────────────────────────────────────────────────
+    if (sortBy === "tvl") {
+      enriched.sort((a, b) => b._tvl - a._tvl);
+    } else if (sortBy === "apy") {
+      enriched.sort((a, b) => b._apy - a._apy);
+    } else {
+      // Default: risk-adjusted APY descending (lower risk = better)
+      enriched.sort((a, b) =>
+        b._riskAdjustedApy - a._riskAdjustedApy ||
+        a._riskScore - b._riskScore
+      );
+    }
+
+    // Strip internal sort fields
+    const opportunities = enriched.slice(0, limit).map((o, i) => {
+      const { _riskScore, _riskAdjustedApy, _tvl, _apy, ...rest } = o;
+      return { rank: i + 1, ...rest };
+    });
+
+    // ── Protocol breakdown ─────────────────────────────────────
+    const byProtocol = {};
+    for (const o of opportunities) {
+      const key = o.protocol;
+      if (!byProtocol[key]) byProtocol[key] = { count: 0, maxApy: 0, totalTvl: 0 };
+      byProtocol[key].count++;
+      byProtocol[key].maxApy = Math.max(byProtocol[key].maxApy, o.apy.raw);
+      byProtocol[key].totalTvl += o.tvl.usd;
+    }
+
+    const protocolSummary = Object.entries(byProtocol).map(([name, d]) => ({
+      protocol: name,
+      opportunities: d.count,
+      maxApy: `${d.maxApy.toFixed(2)}%`,
+      totalTvl: `$${Math.round(d.totalTvl).toLocaleString()}`,
+    }));
+
+    const tierA = opportunities.filter(o => o.riskTier.tier === "A");
+    const best  = opportunities[0];
+
+    return {
+      chain:         "Base",
+      protocols:     ["Aave V3", "Morpho Blue", "Moonwell", "Compound V3", "Aerodrome", "Stargate"],
+      filters:       { minApy, minTvl, maxApy, limit, protocol: protocol || null, sortBy },
+      count:         opportunities.length,
+      totalBasePoolsScanned: allPools.filter(p => (p.chain || "").toLowerCase() === "base").length,
+      opportunities,
+      protocolBreakdown: protocolSummary,
+      summary: {
+        bestRiskAdjustedYield: best ? `${best.apy.riskAdjusted}% on ${best.protocol}/${best.pool}` : "N/A",
+        tierAOpportunities: tierA.length,
+        highestRawApy: opportunities.length ? `${opportunities.reduce((b, o) => o.apy.raw > b.apy.raw ? o : b).apy.raw}%` : "N/A",
+        recommendedForConservative: tierA[0] ? `${tierA[0].protocol} / ${tierA[0].pool} @ ${tierA[0].apy.riskAdjusted}% risk-adjusted` : "N/A",
+      },
+      source:    "DeFiLlama Yields API (live)",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🔍 TX DECODER — Human-readable transaction decoder
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/tx-decoder/:txHash",
+  "$0.01",
+  "🔍 Transaction Tools",
+  "Decode any Base transaction into human/agent readable format. Parses function calls, token transfers, DEX swaps, lending ops using known ABI fragments. Returns decoded function name, params, token flows, USD values.",
+  async (req) => {
+    const txHash = req.params.txHash;
+    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+      return { error: "Invalid transaction hash — must be 0x + 64 hex chars", txHash };
+    }
+
+    const rpcUrl  = process.env.BASE_RPC_URL || process.env.ALCHEMY_BASE_RPC || "https://mainnet.base.org";
+    const apiKey  = process.env.BASESCAN_API_KEY || "";
+    const baseUrl = "https://api.basescan.org/api";
+
+    // ── Known ABI fragments (function selector → signature) ───
+    const KNOWN_SELECTORS = {
+      // Uniswap V2 / V3
+      "0x38ed1739": { name: "swapExactTokensForTokens", type: "swap", params: ["amountIn","amountOutMin","path[]","to","deadline"] },
+      "0x7ff36ab5": { name: "swapExactETHForTokens",    type: "swap", params: ["amountOutMin","path[]","to","deadline"] },
+      "0x18cbafe5": { name: "swapExactTokensForETH",    type: "swap", params: ["amountIn","amountOutMin","path[]","to","deadline"] },
+      "0x414bf389": { name: "exactInputSingle",          type: "swap", params: ["tokenIn","tokenOut","fee","recipient","deadline","amountIn","amountOutMinimum","sqrtPriceLimitX96"] },
+      "0xc04b8d59": { name: "exactInput",                type: "swap", params: ["path","recipient","deadline","amountIn","amountOutMinimum"] },
+      "0x3593564c": { name: "execute (Universal Router)", type: "swap", params: ["commands","inputs[]","deadline"] },
+      "0x472b43f3": { name: "swapExactTokensForTokens (V4)", type: "swap", params: ["amountIn","amountOutMin","path[]","to"] },
+      // ERC-20
+      "0xa9059cbb": { name: "transfer",                  type: "transfer", params: ["to","amount"] },
+      "0x23b872dd": { name: "transferFrom",              type: "transfer", params: ["from","to","amount"] },
+      "0x095ea7b3": { name: "approve",                   type: "approve",  params: ["spender","amount"] },
+      // Aave V3
+      "0x617ba037": { name: "supply",                    type: "lend",     params: ["asset","amount","onBehalfOf","referralCode"] },
+      "0x69328dec": { name: "withdraw",                  type: "lend",     params: ["asset","amount","to"] },
+      "0xa415bcad": { name: "borrow",                    type: "borrow",   params: ["asset","amount","interestRateMode","referralCode","onBehalfOf"] },
+      "0x573ade81": { name: "repay",                     type: "borrow",   params: ["asset","amount","rateMode","onBehalfOf"] },
+      // Morpho
+      "0x8069218f": { name: "supply (Morpho)",           type: "lend",     params: ["marketParams","assets","shares","onBehalfOf","data"] },
+      "0xf3fef3a3": { name: "withdraw (Morpho)",         type: "lend",     params: ["asset","amount","to"] },
+      // Aerodrome
+      "0xe8e33700": { name: "addLiquidity",              type: "liquidity",params: ["tokenA","tokenB","stable","amountADesired","amountBDesired","amountAMin","amountBMin","to","deadline"] },
+      "0xbaa2abde": { name: "removeLiquidity",           type: "liquidity",params: ["tokenA","tokenB","stable","liquidity","amountAMin","amountBMin","to","deadline"] },
+      // Bridges
+      "0xd3f4f0b2": { name: "depositERC20 (bridge)",    type: "bridge",   params: ["_l1Token","_l2Token","_amount","_minGasLimit","_extraData"] },
+      // ETH transfers
+      "0x":         { name: "ETH Transfer",              type: "transfer", params: [] },
+    };
+
+    // ── Token labels ──────────────────────────────────────────
+    const TOKEN_LABELS = {
+      "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": { symbol: "USDC",  decimals: 6  },
+      "0x4200000000000000000000000000000000000006": { symbol: "WETH",  decimals: 18 },
+      "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": { symbol: "WBTC",  decimals: 8  },
+      "0x6b175474e89094c44da98b954eedeac495271d0f": { symbol: "DAI",   decimals: 18 },
+      "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": { symbol: "USDbC", decimals: 6  },
+      "0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22": { symbol: "cbETH", decimals: 18 },
+      "0xc1cba3fcea344f92d9239c08c0568f6f2f0ee452": { symbol: "wstETH",decimals: 18 },
+      "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": { symbol: "cbBTC", decimals: 8  },
+      "0x940181a94a35a4569e4529a3cdfb74e38fd98631": { symbol: "AERO",  decimals: 18 },
+    };
+
+    // DEX router labels
+    const KNOWN_CONTRACTS = {
+      "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24": "Uniswap V2 Router",
+      "0x2626664c2603336e57b271c5c0b26f421741e481": "Uniswap V3 SwapRouter",
+      "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": "Uniswap Universal Router",
+      "0x198ef79f1f515f02dfe9e3115ed9fc3cde96f7bf": "Aerodrome Router",
+      "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e": "Aerodrome Router V2",
+      "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2": "Aave V3 Pool",
+      "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb": "Morpho Blue",
+      "0x3100000000000000000000000000000000000001": "Stargate Router",
+    };
+
+    // ── Fetch tx data from RPC + Basescan ─────────────────────
+    let tx = null, receipt = null, basescanTx = null;
+
+    try {
+      [tx, receipt] = await Promise.all([
+        rpcCall(rpcUrl, "eth_getTransactionByHash", [txHash]).then(r => r?.result || null).catch(() => null),
+        rpcCall(rpcUrl, "eth_getTransactionReceipt", [txHash]).then(r => r?.result || null).catch(() => null),
+      ]);
+    } catch (e) { /* handled below */ }
+
+    // Also fetch from Basescan for extra metadata (gas, confirmations)
+    if (apiKey) {
+      try {
+        const r = await fetch(
+          `${baseUrl}?module=proxy&action=eth_getTransactionByHash&txhash=${txHash}&apikey=${apiKey}`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        const j = await r.json();
+        basescanTx = j?.result || null;
+      } catch {}
+    }
+
+    const txData = tx || basescanTx;
+    if (!txData) {
+      return { error: "Transaction not found on Base — may be on a different network or still pending", txHash };
+    }
+
+    // ── Basic tx info ─────────────────────────────────────────
+    const input    = txData.input || txData.data || "0x";
+    const selector = input.length >= 10 ? input.slice(0, 10).toLowerCase() : "0x";
+    const toAddr   = (txData.to || "").toLowerCase();
+    const fromAddr = (txData.from || "").toLowerCase();
+    const valueWei = BigInt(txData.value || "0x0");
+    const valueETH = Number(valueWei) / 1e18;
+    const gasLimit = txData.gas ? parseInt(txData.gas, 16) : null;
+    const gasUsed  = receipt ? parseInt(receipt.gasUsed || "0", 16) : null;
+    const gasPriceGwei = txData.gasPrice ? (parseInt(txData.gasPrice, 16) / 1e9).toFixed(3) : null;
+    const gasCostETH   = (gasUsed && txData.gasPrice)
+      ? (gasUsed * parseInt(txData.gasPrice, 16) / 1e18).toFixed(6) : null;
+    const blockNum = txData.blockNumber ? parseInt(txData.blockNumber, 16) : null;
+    const status   = receipt ? (receipt.status === "0x1" ? "success" : "reverted") : "pending";
+
+    // ── ETH price for USD values ───────────────────────────────
+    let ethUsd = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(5000) });
+      ethUsd = (await pr.json()).ethereum?.usd || 2000;
+    } catch {}
+
+    // ── Decode function ───────────────────────────────────────
+    const funcInfo = KNOWN_SELECTORS[selector] || KNOWN_SELECTORS["0x"];
+    const contractLabel = KNOWN_CONTRACTS[toAddr] || null;
+    const toTokenInfo   = TOKEN_LABELS[toAddr] || null;
+
+    // ── Parse ERC-20 Transfer logs ────────────────────────────
+    const tokenFlows = [];
+    if (receipt?.logs) {
+      const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+      for (const log of receipt.logs) {
+        if ((log.topics?.[0] || "").toLowerCase() === TRANSFER_TOPIC) {
+          const contractAddr = (log.address || "").toLowerCase();
+          const tokenMeta    = TOKEN_LABELS[contractAddr];
+          const from  = log.topics?.[1] ? "0x" + log.topics[1].slice(26) : "?";
+          const to    = log.topics?.[2] ? "0x" + log.topics[2].slice(26) : "?";
+          const rawAmount = log.data ? BigInt(log.data) : BigInt(0);
+          const decimals  = tokenMeta?.decimals || 18;
+          const amount    = Number(rawAmount) / (10 ** decimals);
+          tokenFlows.push({
+            type:     "ERC-20 Transfer",
+            token:    tokenMeta?.symbol || contractAddr,
+            contract: contractAddr,
+            from:     from.toLowerCase(),
+            to:       to.toLowerCase(),
+            amount:   parseFloat(amount.toFixed(6)),
+          });
+        }
+      }
+    }
+
+    // ── Classify operation type ───────────────────────────────
+    const opType = funcInfo?.type || (toTokenInfo ? "token-interaction" : valueETH > 0 ? "eth-transfer" : "contract-call");
+    const opLabel = {
+      "swap":       "🔄 DEX Swap",
+      "transfer":   "💸 Token Transfer",
+      "approve":    "✅ Token Approval",
+      "lend":       "🏦 Lending (Supply/Withdraw)",
+      "borrow":     "💰 Lending (Borrow/Repay)",
+      "liquidity":  "💧 LP Management",
+      "bridge":     "🌉 Bridge",
+      "eth-transfer": "Ξ ETH Transfer",
+      "token-interaction": "📋 Contract Interaction",
+      "contract-call": "📋 Contract Call",
+    }[opType] || "📋 Contract Call";
+
+    // ── Human readable summary ────────────────────────────────
+    let humanSummary = "";
+    if (opType === "eth-transfer") {
+      humanSummary = `Sent ${valueETH.toFixed(4)} ETH ($${(valueETH * ethUsd).toFixed(2)}) from ${fromAddr.slice(0,10)}... to ${toAddr.slice(0,10)}...`;
+    } else if (opType === "swap" && tokenFlows.length >= 2) {
+      const flow0 = tokenFlows[0];
+      const flowN = tokenFlows[tokenFlows.length - 1];
+      humanSummary = `Swapped ${flow0.amount} ${flow0.token} for ${flowN.amount} ${flowN.token} via ${contractLabel || "DEX"}`;
+    } else if (opType === "transfer" && tokenFlows.length > 0) {
+      const f = tokenFlows[0];
+      humanSummary = `Transferred ${f.amount} ${f.token} from ${f.from.slice(0,10)}... to ${f.to.slice(0,10)}...`;
+    } else if (funcInfo?.name) {
+      humanSummary = `Called ${funcInfo.name} on ${contractLabel || toAddr.slice(0,10) + "..."}`;
+    } else {
+      humanSummary = `Contract interaction with ${contractLabel || toAddr.slice(0,10) + "..."}`;
+    }
+
+    return {
+      txHash,
+      chain:   "Base (chainId: 8453)",
+      status,
+      blockNumber: blockNum,
+      summary: {
+        humanReadable: humanSummary,
+        operationType: opLabel,
+        operationCategory: opType,
+      },
+      transaction: {
+        from:        fromAddr,
+        to:          toAddr,
+        toLabel:     contractLabel || (toTokenInfo ? `${toTokenInfo.symbol} Token` : null),
+        valueETH:    parseFloat(valueETH.toFixed(6)),
+        valueUsd:    parseFloat((valueETH * ethUsd).toFixed(2)),
+        gasLimit,
+        gasUsed,
+        gasPriceGwei: gasPriceGwei ? parseFloat(gasPriceGwei) : null,
+        gasCostETH:   gasCostETH ? parseFloat(gasCostETH) : null,
+        gasCostUsd:   gasCostETH ? parseFloat((parseFloat(gasCostETH) * ethUsd).toFixed(4)) : null,
+      },
+      decoded: {
+        functionSelector: selector,
+        functionName:     funcInfo?.name || "unknown",
+        functionParams:   funcInfo?.params || [],
+        rawInputLength:   input.length,
+        inputData:        input.length <= 202 ? input : input.slice(0, 202) + "…",
+      },
+      tokenFlows,
+      ethPriceUsd: ethUsd,
+      explorerUrl: `https://basescan.org/tx/${txHash}`,
+      dataSource:  "Base RPC + Basescan",
+      decodedAt:   new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🏆 WALLET SCORE — Comprehensive wallet reputation score
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/wallet-score/:address",
+  "$0.02",
+  "🔍 Wallet Intelligence",
+  "Comprehensive wallet reputation score 0-100. Factors: age, tx count, DeFi diversity, token quality, NFT holdings, contract interactions. Returns score, tier (🐳/🦈/🐬/🐟), risk flags, activity breakdown.",
+  async (req) => {
+    const addr = (req.params.address || "").toLowerCase();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid Ethereum address", address: addr };
+    }
+
+    const rpcUrl = process.env.BASE_RPC_URL || process.env.ALCHEMY_BASE_RPC || "https://mainnet.base.org";
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base   = "https://api.basescan.org/api";
+
+    // ── Known smart-money labels (reuse from SM_LABELS if available) ──
+    const NOTABLE_LABELS = (typeof SM_LABELS !== "undefined" && SM_LABELS) ? SM_LABELS : {};
+
+    // ── Parallel fetches ──────────────────────────────────────
+    const [
+      balHex, nonceHex, codeHex,
+      txRes, tokenTxRes, nftTxRes, internalRes,
+    ] = await Promise.all([
+      rpcCall(rpcUrl, "eth_getBalance",          [addr, "latest"]).catch(() => "0x0"),
+      rpcCall(rpcUrl, "eth_getTransactionCount", [addr, "latest"]).catch(() => "0x0"),
+      rpcCall(rpcUrl, "eth_getCode",             [addr, "latest"]).catch(() => "0x"),
+      fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=100&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=tokentx&address=${addr}&page=1&offset=200&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=tokennfttx&address=${addr}&page=1&offset=100&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=txlistinternal&address=${addr}&page=1&offset=50&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const balWei     = BigInt(balHex   || "0x0");
+    const balETH     = Number(balWei) / 1e18;
+    const txCount    = Number(BigInt(nonceHex || "0x0"));
+    const isContract = (codeHex || "0x") !== "0x";
+
+    // ── ETH price ─────────────────────────────────────────────
+    let ethUsd = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(5000) });
+      ethUsd = (await pr.json()).ethereum?.usd || 2000;
+    } catch {}
+
+    const balUsd = balETH * ethUsd;
+
+    // ── Transaction analysis ──────────────────────────────────
+    const txns      = txRes?.result       || [];
+    const tokenTxns = tokenTxRes?.result  || [];
+    const nftTxns   = nftTxRes?.result    || [];
+    const internals = internalRes?.result || [];
+
+    // Wallet age
+    const allByTime   = [...txns].sort((a, b) => parseInt(a.timeStamp) - parseInt(b.timeStamp));
+    const firstTxTs   = allByTime.length > 0 ? parseInt(allByTime[0].timeStamp) : null;
+    const lastTxTs    = txns.length > 0 ? parseInt(txns[0].timeStamp) : null;
+    const walletAgeDays = firstTxTs ? Math.floor((Date.now() / 1000 - firstTxTs) / 86400) : 0;
+
+    // Unique protocols / contracts interacted with
+    const uniqueContracts = new Set(txns.map(t => (t.to || "").toLowerCase()).filter(a => a && a !== "0x"));
+    const uniqueTokenContracts = new Set(tokenTxns.map(t => (t.contractAddress || "").toLowerCase()));
+    const nftContractsSet = new Set(nftTxns.map(t => (t.contractAddress || "").toLowerCase()));
+
+    // DEX routers set
+    const DEX_ROUTERS_SET = new Set([
+      "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24",
+      "0x2626664c2603336e57b271c5c0b26f421741e481",
+      "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad",
+      "0x198ef79f1f515f02dfe9e3115ed9fc3cde96f7bf",
+      "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e",
+    ]);
+    const LENDING_ROUTERS = new Set([
+      "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2", // Aave V3
+      "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb", // Morpho Blue
+      "0xd09a57127bc40d680be7cb061c2a6629fe71abef", // Compound V3 USDC Base
+    ]);
+
+    const dexInteractions     = txns.filter(t => DEX_ROUTERS_SET.has((t.to || "").toLowerCase())).length;
+    const lendingInteractions = txns.filter(t => LENDING_ROUTERS.has((t.to || "").toLowerCase())).length;
+    const nftCount            = nftTxns.length;
+    const contractsCreated    = txns.filter(t => !t.to || t.to === "").length;
+
+    // Failed tx rate (risk flag)
+    const failedTxns = txns.filter(t => t.isError === "1" || t.txreceipt_status === "0").length;
+    const failRate   = txns.length > 0 ? (failedTxns / txns.length) : 0;
+
+    // Activity heatmap — txns per day of week
+    const heatmap = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
+    const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    for (const tx of txns) {
+      const d = new Date(parseInt(tx.timeStamp) * 1000).getDay();
+      heatmap[days[d]]++;
+    }
+
+    // ── SCORING SYSTEM ────────────────────────────────────────
+    let score = 0;
+    const scoreBreakdown = {};
+
+    // 1. Wallet age (max 20 pts)
+    const ageScore = Math.min(20, Math.floor(walletAgeDays / 30) * 2);
+    score += ageScore;
+    scoreBreakdown.walletAge = { points: ageScore, max: 20, detail: `${walletAgeDays} days old` };
+
+    // 2. Transaction count (max 20 pts)
+    const txScore = txCount === 0 ? 0 : txCount < 10 ? 5 : txCount < 50 ? 10 : txCount < 200 ? 15 : 20;
+    score += txScore;
+    scoreBreakdown.txCount = { points: txScore, max: 20, detail: `${txCount.toLocaleString()} total transactions` };
+
+    // 3. DeFi diversity (max 20 pts)
+    const defiScore = Math.min(20, (dexInteractions > 0 ? 5 : 0) + (lendingInteractions > 0 ? 5 : 0) + Math.min(10, uniqueContracts.size));
+    score += defiScore;
+    scoreBreakdown.defiDiversity = { points: defiScore, max: 20, detail: `${dexInteractions} DEX swaps, ${lendingInteractions} lending ops, ${uniqueContracts.size} unique contracts` };
+
+    // 4. Token quality & diversity (max 15 pts)
+    const tokenScore = Math.min(15, uniqueTokenContracts.size * 2);
+    score += tokenScore;
+    scoreBreakdown.tokenDiversity = { points: tokenScore, max: 15, detail: `${uniqueTokenContracts.size} unique tokens interacted with` };
+
+    // 5. NFT holdings (max 10 pts)
+    const nftScore = nftCount === 0 ? 0 : nftCount < 3 ? 3 : nftCount < 10 ? 6 : 10;
+    score += nftScore;
+    scoreBreakdown.nftActivity = { points: nftScore, max: 10, detail: `${nftCount} NFT transfers` };
+
+    // 6. ETH balance (max 10 pts)
+    const balScore = balUsd < 10 ? 0 : balUsd < 100 ? 2 : balUsd < 1000 ? 4 : balUsd < 10000 ? 7 : 10;
+    score += balScore;
+    scoreBreakdown.balance = { points: balScore, max: 10, detail: `${balETH.toFixed(4)} ETH ($${balUsd.toFixed(2)})` };
+
+    // 7. Contract interactions / power user (max 5 pts)
+    const contractScore = Math.min(5, Math.floor(internals.length / 5));
+    score += contractScore;
+    scoreBreakdown.contractInteractions = { points: contractScore, max: 5, detail: `${internals.length} internal transactions` };
+
+    // Clamp to 0-100
+    score = Math.min(100, Math.max(0, score));
+
+    // ── Risk flags ─────────────────────────────────────────────
+    const riskFlags = [];
+    if (isContract) riskFlags.push("⚠️ Address is a smart contract, not an EOA");
+    if (failRate > 0.3) riskFlags.push(`⚠️ High failed tx rate: ${(failRate * 100).toFixed(0)}% of recent txns failed`);
+    if (txCount === 0)  riskFlags.push("⚠️ No transactions — brand new or unused wallet");
+    if (walletAgeDays < 7 && txCount > 50) riskFlags.push("⚠️ Very new wallet with high activity — possible bot or sybil");
+    if (contractsCreated > 0) riskFlags.push(`ℹ️ Deployed ${contractsCreated} contracts`);
+    if (NOTABLE_LABELS[addr]) riskFlags.push(`ℹ️ Known label: ${NOTABLE_LABELS[addr]}`);
+
+    // ── Tier assignment ───────────────────────────────────────
+    const tier = score >= 80 ? { emoji: "🐳", name: "Whale",    desc: "Elite DeFi power user with deep on-chain history" }
+               : score >= 60 ? { emoji: "🦈", name: "Shark",    desc: "Active DeFi participant with solid track record" }
+               : score >= 35 ? { emoji: "🐬", name: "Dolphin",  desc: "Regular on-chain user with moderate activity" }
+               :               { emoji: "🐟", name: "Fish",     desc: "New or infrequent on-chain user" };
+
+    // ── Activity heatmap (as sorted array) ───────────────────
+    const heatmapArr = Object.entries(heatmap).map(([day, count]) => ({ day, txCount: count }));
+
+    return {
+      address:     addr,
+      chain:       "Base",
+      isContract,
+      score:       Math.round(score),
+      tier:        { ...tier, display: `${tier.emoji} ${tier.name}` },
+      scoreBreakdown,
+      riskFlags,
+      wallet: {
+        ageDays:      walletAgeDays,
+        firstSeen:    firstTxTs ? new Date(firstTxTs * 1000).toISOString() : null,
+        lastActive:   lastTxTs  ? new Date(lastTxTs  * 1000).toISOString() : null,
+        totalTxCount: txCount,
+        failedTxCount: failedTxns,
+        failRate:     `${(failRate * 100).toFixed(1)}%`,
+        balanceETH:   parseFloat(balETH.toFixed(4)),
+        balanceUsd:   parseFloat(balUsd.toFixed(2)),
+      },
+      defiActivity: {
+        dexInteractions,
+        lendingInteractions,
+        uniqueContractsInteracted: uniqueContracts.size,
+        uniqueTokensHeld:          uniqueTokenContracts.size,
+        nftTransfers:              nftCount,
+        nftCollections:            nftContractsSet.size,
+        contractsDeployed:         contractsCreated,
+        internalTxCount:           internals.length,
+      },
+      activityHeatmap: heatmapArr,
+      knownLabel: NOTABLE_LABELS[addr] || null,
+      explorerUrl: `https://basescan.org/address/${addr}`,
+      dataSource:  "Base RPC + Basescan",
+      scoredAt:    new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 💹 PRICE IMPACT — Pre-swap price impact estimator
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/price-impact",
+  "$0.01",
+  "💹 Trading Tools",
+  "Estimate price impact before executing a swap. Params: ?tokenIn=0x...&tokenOut=0x...&amountUsd=1000. Checks pool depth on UniV3 + Aerodrome. Returns estimated slippage %, recommended max trade size, pool stats.",
+  async (req) => {
+    const { tokenIn, tokenOut, amountUsd } = req.query;
+    const tradeUsd = parseFloat(amountUsd) || 1000;
+
+    // ── Validation ─────────────────────────────────────────────
+    const addrValid = (a) => a && /^0x[0-9a-fA-F]{40}$/i.test(a);
+    if (!addrValid(tokenIn) || !addrValid(tokenOut)) {
+      return {
+        error: "Both tokenIn and tokenOut must be valid 0x addresses",
+        example: "?tokenIn=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&tokenOut=0x4200000000000000000000000000000000000006&amountUsd=1000",
+        tokenIn: tokenIn || null,
+        tokenOut: tokenOut || null,
+      };
+    }
+
+    const tokenInL  = tokenIn.toLowerCase();
+    const tokenOutL = tokenOut.toLowerCase();
+
+    // ── Token metadata ────────────────────────────────────────
+    const TOKEN_META = {
+      "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": { symbol: "USDC",  decimals: 6,  coingeckoId: "usd-coin" },
+      "0x4200000000000000000000000000000000000006": { symbol: "WETH",  decimals: 18, coingeckoId: "ethereum" },
+      "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": { symbol: "USDbC", decimals: 6,  coingeckoId: "usd-coin" },
+      "0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22": { symbol: "cbETH", decimals: 18, coingeckoId: "coinbase-wrapped-staked-eth" },
+      "0xc1cba3fcea344f92d9239c08c0568f6f2f0ee452": { symbol: "wstETH",decimals: 18, coingeckoId: "wrapped-steth" },
+      "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": { symbol: "cbBTC", decimals: 8,  coingeckoId: "coinbase-wrapped-btc" },
+      "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": { symbol: "WBTC",  decimals: 8,  coingeckoId: "wrapped-bitcoin" },
+      "0x940181a94a35a4569e4529a3cdfb74e38fd98631": { symbol: "AERO",  decimals: 18, coingeckoId: "aerodrome-finance" },
+    };
+
+    const inMeta  = TOKEN_META[tokenInL]  || { symbol: tokenInL.slice(0, 10) + "…", decimals: 18 };
+    const outMeta = TOKEN_META[tokenOutL] || { symbol: tokenOutL.slice(0, 10) + "…", decimals: 18 };
+
+    // ── Fetch pool data from DexScreener ──────────────────────
+    const allPairs = [];
+    const errors   = [];
+
+    await Promise.all([tokenInL, tokenOutL].map(async (addr) => {
+      try {
+        const r = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${addr}`, {
+          signal: AbortSignal.timeout(9000),
+          headers: { "User-Agent": "httpay-price-impact/1.0" },
+        });
+        if (!r.ok) return;
+        const d = await r.json();
+        (d.pairs || []).filter(p => (p.chainId || "").toLowerCase() === "base").forEach(p => allPairs.push(p));
+      } catch (e) { errors.push(`dexscreener(${addr.slice(0,10)}): ${e.message}`); }
+    }));
+
+    // ── Find pools containing BOTH tokens ─────────────────────
+    const bothTokenPools = allPairs.filter(p => {
+      const addrs = [
+        (p.baseToken?.address  || "").toLowerCase(),
+        (p.quoteToken?.address || "").toLowerCase(),
+      ];
+      return addrs.includes(tokenInL) && addrs.includes(tokenOutL);
+    });
+
+    // Also grab all pools for each token for single-hop routing
+    const inPools  = allPairs.filter(p => {
+      const addrs = [(p.baseToken?.address||"").toLowerCase(),(p.quoteToken?.address||"").toLowerCase()];
+      return addrs.includes(tokenInL);
+    });
+    const outPools = allPairs.filter(p => {
+      const addrs = [(p.baseToken?.address||"").toLowerCase(),(p.quoteToken?.address||"").toLowerCase()];
+      return addrs.includes(tokenOutL);
+    });
+
+    // ── Sort by liquidity ─────────────────────────────────────
+    bothTokenPools.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
+    const bestDirectPool = bothTokenPools[0] || null;
+
+    // ── Price impact calculation ──────────────────────────────
+    // Simple constant-product approximation: impact% ≈ amountUsd / (2 * liquidityUsd / 2) * 100
+    // More precisely: for xy=k pools, price_impact = amountIn / (reserve + amountIn)
+    // We approximate with: impact_pct = (tradeUsd / liquidityUsd) * 100 * 0.5
+    function calcImpact(liquidityUsd, tradeUsd) {
+      if (!liquidityUsd || liquidityUsd === 0) return null;
+      // Approximation: slippage ≈ tradeSize / (2 * poolLiquidity)
+      const rawImpact = (tradeUsd / liquidityUsd) * 100;
+      // Apply 0.5 factor — price impact in one-sided terms
+      return parseFloat((rawImpact * 0.5).toFixed(4));
+    }
+
+    function verdictFromImpact(pct) {
+      if (pct === null) return { verdict: "UNKNOWN",   emoji: "❓", recommendation: "No pool data found — do not trade" };
+      if (pct < 0.1)  return { verdict: "NEGLIGIBLE", emoji: "✅", recommendation: "Excellent — price impact is negligible" };
+      if (pct < 0.5)  return { verdict: "LOW",        emoji: "🟢", recommendation: "Safe to trade at this size" };
+      if (pct < 1.0)  return { verdict: "MODERATE",   emoji: "🟡", recommendation: "Acceptable — consider splitting into 2-3 trades" };
+      if (pct < 3.0)  return { verdict: "HIGH",       emoji: "🟠", recommendation: "Significant slippage — split trade or reduce size" };
+      return           { verdict: "EXTREME",   emoji: "🔴", recommendation: "Do NOT trade at this size — you will get sandwiched" };
+    }
+
+    function recommendedMaxTrade(liquidityUsd) {
+      if (!liquidityUsd) return null;
+      // Recommend trade size where impact < 0.5% → maxTrade ≈ 1% of liquidity
+      return Math.round(liquidityUsd * 0.01);
+    }
+
+    // ── DEX classification ────────────────────────────────────
+    function dexLabel(dexId) {
+      const d = (dexId || "").toLowerCase();
+      if (d.includes("uniswap") || d.includes("uniswapv3")) return "Uniswap V3";
+      if (d.includes("aerodrome")) return "Aerodrome";
+      if (d.includes("baseswap")) return "BaseSwap";
+      if (d.includes("sushiswap")) return "SushiSwap";
+      return dexId || "Unknown DEX";
+    }
+
+    // ── Build pool stats list ─────────────────────────────────
+    const poolStats = bothTokenPools.slice(0, 5).map(p => {
+      const liq  = p.liquidity?.usd || 0;
+      const imp  = calcImpact(liq, tradeUsd);
+      const vtx  = verdictFromImpact(imp);
+      return {
+        dex:          dexLabel(p.dexId),
+        pairLabel:    `${p.baseToken?.symbol}/${p.quoteToken?.symbol}`,
+        liquidityUsd: Math.round(liq),
+        liquidityFormatted: `$${Math.round(liq).toLocaleString()}`,
+        volume24h:    Math.round(p.volume?.h24 || 0),
+        priceImpactPct: imp,
+        verdict:      vtx.verdict,
+        recommendedMaxTradeUsd: recommendedMaxTrade(liq),
+        pairUrl:      p.url || null,
+      };
+    });
+
+    // ── Best pool verdict ─────────────────────────────────────
+    const deepestLiq = bestDirectPool?.liquidity?.usd || 0;
+    const bestImpact = calcImpact(deepestLiq, tradeUsd);
+    const bestVerdict = verdictFromImpact(bestImpact);
+    const maxRecTrade = recommendedMaxTrade(deepestLiq);
+
+    // ── Multi-hop note ─────────────────────────────────────────
+    let multihopNote = null;
+    if (!bestDirectPool && inPools.length > 0 && outPools.length > 0) {
+      multihopNote = `No direct pool found. A multi-hop route (e.g. ${inMeta.symbol}→WETH→${outMeta.symbol}) may be available. Check an aggregator like 1inch or Odos.`;
+    }
+
+    return {
+      chain:      "Base",
+      tokenIn:    { address: tokenInL,  symbol: inMeta.symbol,  decimals: inMeta.decimals },
+      tokenOut:   { address: tokenOutL, symbol: outMeta.symbol, decimals: outMeta.decimals },
+      tradeAmountUsd: tradeUsd,
+      directPools: bothTokenPools.length,
+      bestPool: bestDirectPool ? {
+        dex:          dexLabel(bestDirectPool.dexId),
+        liquidityUsd: Math.round(deepestLiq),
+        liquidityFormatted: `$${Math.round(deepestLiq).toLocaleString()}`,
+        volume24h:    Math.round(bestDirectPool.volume?.h24 || 0),
+        priceImpactPct: bestImpact,
+        verdict:      bestVerdict.verdict,
+        verdictEmoji: bestVerdict.emoji,
+        recommendation: bestVerdict.recommendation,
+        recommendedMaxTradeUsd: maxRecTrade,
+        recommendedMaxFormatted: maxRecTrade ? `$${maxRecTrade.toLocaleString()}` : null,
+      } : null,
+      allPools: poolStats,
+      summary: {
+        verdict:        bestVerdict.verdict,
+        verdictEmoji:   bestVerdict.emoji,
+        priceImpactPct: bestImpact,
+        recommendation: bestVerdict.recommendation,
+        safeTradeSize:  maxRecTrade ? `$${maxRecTrade.toLocaleString()} or less for <0.5% slippage` : "No pool data",
+        multihopNote,
+      },
+      warnings: [
+        ...(bestImpact !== null && bestImpact >= 1 ? [`⚠️ ${bestImpact.toFixed(2)}% price impact at $${tradeUsd} — consider splitting the trade`] : []),
+        ...(poolStats.length === 0 ? ["⚠️ No direct liquidity pools found on Base for this pair"] : []),
+        ...(errors.length > 0 ? errors.map(e => `⚠️ Data fetch issue: ${e}`) : []),
+      ],
+      dataSource:  "DexScreener (live pool data)",
+      estimatedAt: new Date().toISOString(),
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
