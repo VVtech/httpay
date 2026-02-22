@@ -15782,6 +15782,590 @@ reg("get", "/api/stablecoin-monitor", "$0.01", "💰 DeFi Intelligence",
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 🖼️  NFT SCANNER — Wallet NFT holdings on Base  ($0.02)
+// ═══════════════════════════════════════════════════════════════
+
+const nftScannerCache = new Map(); // address → { data, ts }
+const NFT_SCANNER_TTL = 3 * 60 * 1000; // 3 min
+
+reg(
+  "get",
+  "/api/nft-scanner/:address",
+  "$0.02",
+  "🖼️ NFT",
+  "Scan NFT holdings for any wallet on Base — collections, floor prices, rarity estimates, recent sales. Powered by Reservoir & BaseScan. Unique to httpay.xyz.",
+  async (req) => {
+    const address = (req.params.address || "").trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid wallet address — must be a 0x hex address", address };
+    }
+    const now = Date.now();
+    const cached = nftScannerCache.get(address.toLowerCase());
+    if (cached && now - cached.ts < NFT_SCANNER_TTL) return cached.data;
+
+    const RESERVOIR_BASE = "https://api-base.reservoir.tools";
+    const BASESCAN_KEY   = process.env.BASESCAN_API_KEY || "";
+
+    // 1. Fetch user NFT portfolio from Reservoir (Base chain)
+    let collections = [];
+    let recentSales  = [];
+    let totalNFTs    = 0;
+    let errors       = {};
+
+    try {
+      // Portfolio: tokens owned by address
+      const portfolioRes = await fetch(
+        `${RESERVOIR_BASE}/users/${address}/tokens/v10?limit=50&sortBy=lastAppraisalValue&sortDirection=desc&includeTopBid=false&excludeSpam=true`,
+        {
+          headers: {
+            "User-Agent": "httpay.xyz/nft-scanner",
+            ...(process.env.RESERVOIR_API_KEY ? { "x-api-key": process.env.RESERVOIR_API_KEY } : {}),
+          },
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+      if (portfolioRes.ok) {
+        const portfolio = await portfolioRes.json();
+        const tokens = portfolio.tokens || [];
+        totalNFTs = tokens.length;
+
+        // Group by collection
+        const byCollection = {};
+        for (const t of tokens) {
+          const cKey = t.token?.collection?.id || t.token?.contract || "unknown";
+          if (!byCollection[cKey]) {
+            byCollection[cKey] = {
+              collectionId:   cKey,
+              name:           t.token?.collection?.name || t.token?.name || "Unknown",
+              contractAddress: t.token?.contract || cKey,
+              tokens:         [],
+              floorPrice:     null,
+              floorPriceUsd:  null,
+            };
+          }
+          byCollection[cKey].tokens.push({
+            tokenId:        t.token?.tokenId,
+            name:           t.token?.name,
+            imageUrl:       t.token?.imageSmall || t.token?.image,
+            rarityScore:    t.token?.rarityScore    ? parseFloat(t.token.rarityScore.toFixed(2))    : null,
+            rarityRank:     t.token?.rarityRank     || null,
+            lastSalePrice:  t.token?.lastSale?.price?.amount?.decimal || null,
+            lastSaleCurrency: t.token?.lastSale?.price?.currency?.symbol || null,
+          });
+        }
+
+        // Fetch floor prices for each collection (up to 10)
+        const collKeys = Object.keys(byCollection).slice(0, 10);
+        await Promise.all(collKeys.map(async (cKey) => {
+          try {
+            const floorRes = await fetch(
+              `${RESERVOIR_BASE}/collections/v7?id=${cKey}&includeSecurityConfigs=false`,
+              {
+                headers: {
+                  "User-Agent": "httpay.xyz/nft-scanner",
+                  ...(process.env.RESERVOIR_API_KEY ? { "x-api-key": process.env.RESERVOIR_API_KEY } : {}),
+                },
+                signal: AbortSignal.timeout(7000),
+              }
+            );
+            if (floorRes.ok) {
+              const floorData = await floorRes.json();
+              const coll = floorData.collections?.[0];
+              if (coll) {
+                byCollection[cKey].floorPrice    = coll.floorAsk?.price?.amount?.decimal ?? null;
+                byCollection[cKey].floorPriceCurrency = coll.floorAsk?.price?.currency?.symbol ?? "ETH";
+                byCollection[cKey].floorPriceUsd = coll.floorAsk?.price?.amount?.usd ?? null;
+                byCollection[cKey].totalSupply   = coll.tokenCount ?? null;
+                byCollection[cKey].onSaleCount   = coll.onSaleCount ?? null;
+                byCollection[cKey].volume24h     = coll.volume?.["1day"] ?? null;
+                byCollection[cKey].volume7d      = coll.volume?.["7day"] ?? null;
+              }
+            }
+          } catch (_) { /* non-critical */ }
+        }));
+
+        collections = Object.values(byCollection).map(c => ({
+          ...c,
+          holdingCount: c.tokens.length,
+          estimatedValueEth: c.floorPrice != null
+            ? parseFloat((c.floorPrice * c.tokens.length).toFixed(6)) : null,
+          estimatedValueUsd: c.floorPriceUsd != null
+            ? parseFloat((c.floorPriceUsd * c.tokens.length).toFixed(2)) : null,
+          rarityDistribution: (() => {
+            const ranks = c.tokens.map(t => t.rarityRank).filter(r => r != null);
+            if (!ranks.length) return null;
+            const min = Math.min(...ranks);
+            const max = Math.max(...ranks);
+            const count = c.totalSupply || max;
+            return {
+              bestRank: min,
+              worstRank: max,
+              tier: min <= count * 0.01 ? "Top 1%" : min <= count * 0.05 ? "Top 5%" : min <= count * 0.1 ? "Top 10%" : "Common",
+            };
+          })(),
+        })).sort((a, b) => (b.estimatedValueUsd || 0) - (a.estimatedValueUsd || 0));
+      } else {
+        errors.reservoir = `HTTP ${portfolioRes.status}`;
+      }
+    } catch (e) {
+      errors.reservoir = e.message;
+    }
+
+    // 2. Recent NFT sales for this address from Reservoir
+    try {
+      const salesRes = await fetch(
+        `${RESERVOIR_BASE}/sales/v6?maker=${address}&limit=10&sortBy=saleTimestamp&sortDirection=desc`,
+        {
+          headers: {
+            "User-Agent": "httpay.xyz/nft-scanner",
+            ...(process.env.RESERVOIR_API_KEY ? { "x-api-key": process.env.RESERVOIR_API_KEY } : {}),
+          },
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (salesRes.ok) {
+        const salesData = await salesRes.json();
+        recentSales = (salesData.sales || []).slice(0, 5).map(s => ({
+          collectionName: s.token?.collection?.name  || "Unknown",
+          tokenName:      s.token?.name               || `#${s.token?.tokenId}`,
+          tokenId:        s.token?.tokenId,
+          price:          s.price?.amount?.decimal    ?? null,
+          priceCurrency:  s.price?.currency?.symbol  ?? "ETH",
+          priceUsd:       s.price?.amount?.usd        ?? null,
+          soldAt:         s.saleTimestamp ? new Date(s.saleTimestamp * 1000).toISOString() : null,
+          marketplace:    s.orderSource || "unknown",
+          txHash:         s.txHash || null,
+        }));
+      }
+    } catch (_) { /* non-critical */ }
+
+    // 3. Fallback — use BaseScan NFT transfers if Reservoir returned nothing
+    if (collections.length === 0 && BASESCAN_KEY) {
+      try {
+        const bsRes = await fetch(
+          `https://api.basescan.org/api?module=account&action=tokennfttx&address=${address}&startblock=0&endblock=99999999&sort=desc&apikey=${BASESCAN_KEY}&offset=50`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        if (bsRes.ok) {
+          const bsData = await bsRes.json();
+          const transfers = (bsData.result || []).filter(t => t.to?.toLowerCase() === address.toLowerCase());
+          const bsCollections = {};
+          for (const t of transfers) {
+            const key = t.contractAddress;
+            if (!bsCollections[key]) {
+              bsCollections[key] = {
+                collectionId: key,
+                name: t.tokenName || "Unknown",
+                contractAddress: key,
+                tokens: [],
+                floorPrice: null,
+                floorPriceUsd: null,
+                dataSource: "BaseScan (transfers)",
+              };
+            }
+            if (!bsCollections[key].tokens.find(tk => tk.tokenId === t.tokenID)) {
+              bsCollections[key].tokens.push({ tokenId: t.tokenID, name: `${t.tokenName} #${t.tokenID}` });
+            }
+          }
+          collections = Object.values(bsCollections).map(c => ({ ...c, holdingCount: c.tokens.length }));
+          totalNFTs = collections.reduce((s, c) => s + c.holdingCount, 0);
+          errors.note = "Reservoir unavailable — using BaseScan transfer history; floor prices not available";
+        }
+      } catch (e) {
+        errors.basescan = e.message;
+      }
+    }
+
+    const result = {
+      wallet: address,
+      chain: "Base (eip155:8453)",
+      scannedAt: new Date().toISOString(),
+      summary: {
+        totalCollections: collections.length,
+        totalNFTs,
+        estimatedPortfolioValueUsd: collections.reduce((s, c) => s + (c.estimatedValueUsd || 0), 0).toFixed(2),
+        estimatedPortfolioValueEth: collections.reduce((s, c) => s + (c.estimatedValueEth || 0), 0).toFixed(6),
+      },
+      collections,
+      recentSales,
+      dataSources: ["Reservoir API (Base)", "BaseScan"],
+      note: "Floor prices are estimates; rarity ranks from Reservoir metadata.",
+      ...(Object.keys(errors).length > 0 ? { warnings: errors } : {}),
+    };
+
+    nftScannerCache.set(address.toLowerCase(), { data: result, ts: now });
+    // Evict old entries
+    if (nftScannerCache.size > 200) {
+      const oldest = [...nftScannerCache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0][0];
+      nftScannerCache.delete(oldest);
+    }
+    return result;
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 📊 PROTOCOL TVL — Base DeFi TVL ranking  ($0.01)
+// ═══════════════════════════════════════════════════════════════
+
+let protocolTvlCache = { data: null, ts: 0 };
+const PROTOCOL_TVL_TTL = 5 * 60 * 1000; // 5 min
+
+reg(
+  "get",
+  "/api/protocol-tvl",
+  "$0.01",
+  "📊 DeFi",
+  "Real-time TVL comparison for all Base DeFi protocols — sorted by TVL, 24h/7d change, risk tier. From DefiLlama. Unique to httpay.xyz.",
+  async (req) => {
+    const now = Date.now();
+    if (protocolTvlCache.data && now - protocolTvlCache.ts < PROTOCOL_TVL_TTL) {
+      return { ...protocolTvlCache.data, cached: true };
+    }
+
+    // Fetch all protocols from DefiLlama
+    const [protocolsRes, chainTvlRes] = await Promise.allSettled([
+      fetch("https://api.llama.fi/protocols", {
+        headers: { "User-Agent": "httpay.xyz/protocol-tvl" },
+        signal: AbortSignal.timeout(12000),
+      }),
+      fetch("https://api.llama.fi/v2/historicalChainTvl/Base", {
+        headers: { "User-Agent": "httpay.xyz/protocol-tvl" },
+        signal: AbortSignal.timeout(10000),
+      }),
+    ]);
+
+    if (protocolsRes.status === "rejected" || !protocolsRes.value.ok) {
+      throw new Error("DefiLlama protocols endpoint unavailable");
+    }
+
+    const allProtocols = await protocolsRes.value.json();
+
+    // Filter to Base chain protocols
+    const baseProtocols = allProtocols
+      .filter(p => {
+        const chains = p.chains || [];
+        return chains.some(c => c.toLowerCase() === "base");
+      })
+      .map(p => {
+        // Extract Base-specific TVL from chainTvls if available
+        const baseTvl = p.chainTvls?.Base?.tvl ?? p.tvl ?? 0;
+        const change1d = p.change_1d ?? null;
+        const change7d = p.change_7d ?? null;
+
+        // Assign risk tier based on category and tvl
+        let riskTier = "medium";
+        const cat = (p.category || "").toLowerCase();
+        if (["lending", "dexes", "derivatives", "staking"].some(c => cat.includes(c)) && baseTvl > 1e7) {
+          riskTier = "low";
+        } else if (["yield", "yield aggregator", "liquid staking"].some(c => cat.includes(c))) {
+          riskTier = "medium";
+        } else if (["leveraged farming", "options", "algo-stables", "algorithmic stablecoin"].some(c => cat.includes(c))) {
+          riskTier = "high";
+        } else if (baseTvl < 5e5) {
+          riskTier = "high"; // very small TVL = higher risk
+        }
+
+        return {
+          name:            p.name,
+          slug:            p.slug,
+          symbol:          p.symbol || null,
+          category:        p.category || "Other",
+          tvlUsd:          parseFloat(baseTvl.toFixed(2)),
+          tvlUsdFormatted: baseTvl >= 1e9
+            ? `$${(baseTvl / 1e9).toFixed(2)}B`
+            : baseTvl >= 1e6
+              ? `$${(baseTvl / 1e6).toFixed(2)}M`
+              : `$${(baseTvl / 1e3).toFixed(1)}K`,
+          change24h:       change1d != null ? parseFloat(change1d.toFixed(2)) : null,
+          change7d:        change7d != null ? parseFloat(change7d.toFixed(2)) : null,
+          riskTier,
+          url:             `https://defillama.com/protocol/${p.slug}`,
+          logo:            p.logo || null,
+          audits:          p.audits ?? null,
+          chains:          (p.chains || []).filter(c => c.toLowerCase() === "base" || c.toLowerCase().includes("base")),
+        };
+      })
+      .filter(p => p.tvlUsd > 0)
+      .sort((a, b) => b.tvlUsd - a.tvlUsd);
+
+    // Chain-level TVL trend (last 7 data points)
+    let chainTvlTrend = null;
+    if (protocolsRes.status === "fulfilled" && chainTvlRes.status === "fulfilled" && chainTvlRes.value.ok) {
+      try {
+        const hist = await chainTvlRes.value.json();
+        const recent = hist.slice(-8);
+        chainTvlTrend = recent.map(d => ({
+          date:   new Date(d.date * 1000).toISOString().slice(0, 10),
+          tvlUsd: parseFloat(d.tvl.toFixed(2)),
+        }));
+      } catch (_) { /* non-critical */ }
+    }
+
+    // Category breakdown
+    const byCategory = {};
+    for (const p of baseProtocols) {
+      byCategory[p.category] = (byCategory[p.category] || 0) + p.tvlUsd;
+    }
+    const categoryBreakdown = Object.entries(byCategory)
+      .sort((a, b) => b[1] - a[1])
+      .map(([category, tvl]) => ({
+        category,
+        tvlUsd: parseFloat(tvl.toFixed(2)),
+        tvlFormatted: tvl >= 1e9
+          ? `$${(tvl / 1e9).toFixed(2)}B`
+          : `$${(tvl / 1e6).toFixed(2)}M`,
+        protocolCount: baseProtocols.filter(p => p.category === category).length,
+      }));
+
+    // Risk breakdown
+    const riskCounts = { low: 0, medium: 0, high: 0 };
+    for (const p of baseProtocols) riskCounts[p.riskTier]++;
+
+    const totalBaseTvl = baseProtocols.reduce((s, p) => s + p.tvlUsd, 0);
+
+    const result = {
+      chain:         "Base",
+      updatedAt:     new Date().toISOString(),
+      summary: {
+        totalProtocols:    baseProtocols.length,
+        totalTvlUsd:       parseFloat(totalBaseTvl.toFixed(2)),
+        totalTvlFormatted: totalBaseTvl >= 1e9
+          ? `$${(totalBaseTvl / 1e9).toFixed(2)}B`
+          : `$${(totalBaseTvl / 1e6).toFixed(2)}M`,
+        topProtocol:       baseProtocols[0]?.name || null,
+        topProtocolTvl:    baseProtocols[0]?.tvlUsdFormatted || null,
+        riskBreakdown:     riskCounts,
+      },
+      protocols:         baseProtocols.slice(0, 50), // top 50
+      categoryBreakdown,
+      chainTvlTrend,
+      dataSource:        "DefiLlama",
+      tip:               "Use riskTier to filter: 'low' = audited blue-chips, 'high' = newer/smaller protocols",
+    };
+
+    protocolTvlCache = { data: result, ts: now };
+    return result;
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🪂 AIRDROP TRACKER — Base ecosystem airdrops  ($0.02)
+// ═══════════════════════════════════════════════════════════════
+
+let airdropTrackerCache = { data: null, ts: 0 };
+const AIRDROP_TRACKER_TTL = 10 * 60 * 1000; // 10 min
+
+reg(
+  "get",
+  "/api/airdrop-tracker",
+  "$0.02",
+  "🪂 Airdrops",
+  "Track upcoming and recent airdrops relevant to Base ecosystem — eligibility criteria, estimated value, deadlines, farming strategies. Aggregated from DefiLlama + curated Base protocol list. Unique to httpay.xyz.",
+  async (req) => {
+    const now = Date.now();
+    if (airdropTrackerCache.data && now - airdropTrackerCache.ts < AIRDROP_TRACKER_TTL) {
+      return { ...airdropTrackerCache.data, cached: true };
+    }
+
+    // 1. Fetch airdrops from DefiLlama
+    let llamaAirdrops = [];
+    let errors = {};
+    try {
+      const llamaRes = await fetch("https://api.llama.fi/airdrops", {
+        headers: { "User-Agent": "httpay.xyz/airdrop-tracker" },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (llamaRes.ok) {
+        llamaAirdrops = await llamaRes.json();
+      } else {
+        errors.llama = `HTTP ${llamaRes.status}`;
+      }
+    } catch (e) {
+      errors.llama = e.message;
+    }
+
+    // 2. Curated Base ecosystem projects with airdrop potential
+    // These are manually researched protocols active on Base with no token yet or upcoming drops
+    const CURATED_BASE_AIRDROPS = [
+      {
+        project:    "Aerodrome Finance",
+        token:      "AERO",
+        status:     "live",
+        chain:      "Base",
+        category:   "DEX",
+        description: "Base's largest DEX and liquidity hub. AERO token is live; ongoing veAERO governance airdrops to LPs.",
+        eligibility: ["Provide liquidity on Aerodrome", "Vote-lock AERO for veAERO", "Active since early Base launch"],
+        estimatedValue: "$50–$500+ depending on LP size",
+        claimUrl:   "https://aerodrome.finance",
+        deadline:   "Ongoing — weekly emissions",
+        farming:    "Stake in high-APR pools (USDC/ETH, USDC/cbETH); vote-lock AERO for max yield boost",
+        tags:       ["live", "ongoing", "defi", "base-native"],
+      },
+      {
+        project:    "BasePaint",
+        token:      null,
+        status:     "potential",
+        chain:      "Base",
+        category:   "NFT / Social",
+        description: "Collaborative pixel art on Base. No token yet — potential retroactive airdrop to early participants.",
+        eligibility: ["Mint BasePaint NFTs", "Participate in daily canvas events", "Hold legacy BasePaint badges"],
+        estimatedValue: "Unknown — speculative",
+        claimUrl:   "https://basepaint.xyz",
+        deadline:   "No announced deadline",
+        farming:    "Mint daily canvas NFTs and hold; be an early active participant",
+        tags:       ["potential", "nft", "base-native", "retroactive"],
+      },
+      {
+        project:    "Basename",
+        token:      null,
+        status:     "potential",
+        chain:      "Base",
+        category:   "Identity",
+        description: "Base's native ENS-style identity (.base.eth names). Coinbase-backed; retroactive airdrop speculation is high.",
+        eligibility: ["Register a .base.eth name", "Early adopter (registered before Aug 2024)", "Active on-chain history on Base"],
+        estimatedValue: "Unknown — high speculation",
+        claimUrl:   "https://www.base.org/names",
+        deadline:   "No announced deadline",
+        farming:    "Register basename early, use it actively in Base transactions",
+        tags:       ["potential", "identity", "coinbase-backed", "retroactive"],
+      },
+      {
+        project:    "Morpho Blue (Base)",
+        token:      "MORPHO",
+        status:     "live",
+        chain:      "Base",
+        category:   "Lending",
+        description: "MORPHO token launched. Ongoing rewards for lenders/borrowers on Morpho Blue on Base.",
+        eligibility: ["Lend or borrow on Morpho Blue on Base", "Use MetaMorpho vaults", "Hold MORPHO for governance"],
+        estimatedValue: "$20–$1000+ depending on position size",
+        claimUrl:   "https://morpho.org",
+        deadline:   "Ongoing reward epochs",
+        farming:    "Deposit into MetaMorpho vaults on Base for highest reward rates; check morpho.org/rewards",
+        tags:       ["live", "lending", "ongoing", "base"],
+      },
+      {
+        project:    "Superfluid (Base)",
+        token:      null,
+        status:     "potential",
+        chain:      "Base",
+        category:   "Streaming Payments",
+        description: "Real-time token streaming protocol deployed on Base. No token — potential airdrop for early users.",
+        eligibility: ["Create or receive token streams on Base", "Use Superfluid-powered apps on Base"],
+        estimatedValue: "Unknown",
+        claimUrl:   "https://www.superfluid.finance",
+        deadline:   "No announced deadline",
+        farming:    "Stream tokens via Superfluid on Base; use apps like Drips or Ricochet Exchange",
+        tags:       ["potential", "payments", "base", "retroactive"],
+      },
+      {
+        project:    "Uniswap v4 (Base)",
+        token:      "UNI",
+        status:     "potential",
+        chain:      "Base",
+        category:   "DEX",
+        description: "Uniswap v4 deployed on Base. Hooks ecosystem emerging. UNI governance may reward early v4 LPs.",
+        eligibility: ["Provide liquidity on Uniswap v4 on Base", "Interact with v4 hooks pools", "UNI holders may get bonus"],
+        estimatedValue: "$100–$2000+ for early LPs",
+        claimUrl:   "https://app.uniswap.org",
+        deadline:   "No announced deadline",
+        farming:    "Be an early v4 LP on Base; prioritize hook-enabled pools for maximum visibility",
+        tags:       ["potential", "dex", "base", "uniswap"],
+      },
+      {
+        project:    "Seamless Protocol",
+        token:      "SEAM",
+        status:     "live",
+        chain:      "Base",
+        category:   "Lending",
+        description: "Base-native lending protocol. SEAM token is live; ongoing liquidity mining rewards.",
+        eligibility: ["Supply or borrow on Seamless Protocol on Base", "Participate in SEAM governance"],
+        estimatedValue: "$10–$500 depending on activity",
+        claimUrl:   "https://seamlessprotocol.com",
+        deadline:   "Ongoing",
+        farming:    "Supply USDC or ETH on Seamless for highest base APY + SEAM rewards",
+        tags:       ["live", "lending", "base-native", "ongoing"],
+      },
+      {
+        project:    "Extra Finance (Base)",
+        token:      "EXTRA",
+        status:     "live",
+        chain:      "Base",
+        category:   "Leveraged Yield",
+        description: "Leveraged yield farming on Aerodrome via Extra Finance. EXTRA token has ongoing emissions.",
+        eligibility: ["Use leveraged yield on Extra Finance on Base", "Hold/stake EXTRA token"],
+        estimatedValue: "$50–$2000+ for leveraged positions",
+        claimUrl:   "https://app.extrafi.io",
+        deadline:   "Ongoing reward epochs",
+        farming:    "Open leveraged positions on Aerodrome pools via Extra Finance; higher leverage = more EXTRA",
+        tags:       ["live", "yield", "leveraged", "base", "aerodrome"],
+      },
+    ];
+
+    // 3. Filter DefiLlama airdrops for Base-relevant ones
+    const baseKeywords = ["base", "coinbase", "aerodrome", "uniswap", "morpho", "seamless"];
+    const llamaBaseAirdrops = llamaAirdrops
+      .filter(a => {
+        const name = (a.name || "").toLowerCase();
+        const chains = (a.chains || []).map(c => c.toLowerCase());
+        return chains.includes("base") ||
+          baseKeywords.some(kw => name.includes(kw));
+      })
+      .slice(0, 20)
+      .map(a => ({
+        project:      a.name,
+        token:        a.symbol || null,
+        status:       a.status || "announced",
+        chain:        (a.chains || []).join(", ") || "Multiple",
+        category:     a.category || "DeFi",
+        totalValue:   a.totalAmount ? `$${(parseFloat(a.totalAmount)).toLocaleString()}` : null,
+        claimUrl:     a.claimLink || a.website || null,
+        startDate:    a.startDate ? new Date(a.startDate * 1000).toISOString().slice(0, 10) : null,
+        endDate:      a.endDate   ? new Date(a.endDate   * 1000).toISOString().slice(0, 10) : null,
+        source:       "DefiLlama",
+        tags:         ["defillama", "base"],
+      }));
+
+    // 4. Combine and deduplicate by project name
+    const seen = new Set(llamaBaseAirdrops.map(a => a.project.toLowerCase()));
+    const curatedFiltered = CURATED_BASE_AIRDROPS.filter(a => !seen.has(a.project.toLowerCase()));
+    const allAirdrops = [...llamaBaseAirdrops, ...curatedFiltered];
+
+    // Categorize
+    const live     = allAirdrops.filter(a => a.status === "live"      || a.status === "active");
+    const upcoming = allAirdrops.filter(a => a.status === "announced" || a.status === "upcoming");
+    const potential = allAirdrops.filter(a => a.status === "potential" || a.status === "retroactive");
+
+    const result = {
+      updatedAt:  new Date().toISOString(),
+      chain:      "Base (primary)",
+      summary: {
+        totalTracked:  allAirdrops.length,
+        live:          live.length,
+        upcoming:      upcoming.length,
+        potential:     potential.length,
+        hotPickForAgents: "Aerodrome AERO + Morpho MORPHO — both live with ongoing emissions. Highest ROI for active on-chain agents.",
+      },
+      live,
+      upcoming,
+      potential,
+      farmingTips: [
+        "🪂 Retroactive airdrops favor: early users, high tx count, diverse protocol interaction",
+        "💧 Providing liquidity on Base DEXes (Aerodrome, Uniswap v4) is the highest-signal farming activity",
+        "🏷️  Register a Basename (.base.eth) — Coinbase-backed identity with high airdrop speculation",
+        "🔄 Bridge assets natively to Base via official bridge (base.org/bridge) for retroactive eligibility",
+        "📅 Check claimUrl before deadline — many airdrops expire in 30–90 days",
+      ],
+      dataSources: ["DefiLlama airdrops API", "httpay.xyz curated Base ecosystem research"],
+      disclaimer:  "Airdrop eligibility and values are estimates. Always DYOR. This is not financial advice.",
+      ...(Object.keys(errors).length > 0 ? { warnings: errors } : {}),
+    };
+
+    airdropTrackerCache = { data: result, ts: now };
+    return result;
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
