@@ -21084,6 +21084,406 @@ reg(
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 🔍 TOKEN PAIR FINDER — DEX pools/pairs for a token on Base
+// ═══════════════════════════════════════════════════════════════
+reg("get", "/api/token-pair-finder/:address", "$0.01", "🔍 Token Intelligence",
+  "Find all DEX pools and trading pairs for any token on Base. Returns pairs list with DEX name, liquidity, 24h volume, fee tier, price, and token info via DexScreener.",
+  async (req) => {
+    const { address } = req.params;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+
+    let pairs = [];
+    let tokenInfo = null;
+    let fetchError = null;
+
+    try {
+      const url = `https://api.dexscreener.com/latest/dex/tokens/${address}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error(`DexScreener HTTP ${res.status}`);
+      const data = await res.json();
+
+      if (data.pairs && Array.isArray(data.pairs)) {
+        // Filter to Base chain only
+        const basePairs = data.pairs.filter(p =>
+          p.chainId === "base" || p.chainId === "8453"
+        );
+
+        // Populate token info from first pair
+        if (basePairs.length > 0) {
+          const fp = basePairs[0];
+          const isBase = fp.baseToken?.address?.toLowerCase() === address.toLowerCase();
+          const t = isBase ? fp.baseToken : fp.quoteToken;
+          tokenInfo = {
+            address,
+            name: t?.name || null,
+            symbol: t?.symbol || null,
+            priceUsd: fp.priceUsd || null,
+            priceNative: fp.priceNative || null,
+            priceChange: {
+              h1:  fp.priceChange?.h1  ?? null,
+              h6:  fp.priceChange?.h6  ?? null,
+              h24: fp.priceChange?.h24 ?? null,
+            },
+          };
+        }
+
+        pairs = basePairs.map(p => ({
+          pairAddress:    p.pairAddress,
+          dex:            p.dexId,
+          dexLabel:       p.labels?.[0] || p.dexId,
+          baseToken: {
+            address: p.baseToken?.address,
+            name:    p.baseToken?.name,
+            symbol:  p.baseToken?.symbol,
+          },
+          quoteToken: {
+            address: p.quoteToken?.address,
+            name:    p.quoteToken?.name,
+            symbol:  p.quoteToken?.symbol,
+          },
+          priceUsd:       p.priceUsd     || null,
+          priceNative:    p.priceNative  || null,
+          liquidityUsd:   p.liquidity?.usd   ?? null,
+          liquidityBase:  p.liquidity?.base  ?? null,
+          liquidityQuote: p.liquidity?.quote ?? null,
+          volume24hUsd:   p.volume?.h24  ?? null,
+          txns24h: {
+            buys:  p.txns?.h24?.buys  ?? null,
+            sells: p.txns?.h24?.sells ?? null,
+          },
+          fdv:            p.fdv          || null,
+          marketCap:      p.marketCap    || null,
+          pairCreatedAt:  p.pairCreatedAt ? new Date(p.pairCreatedAt).toISOString() : null,
+          url:            p.url          || `https://dexscreener.com/base/${p.pairAddress}`,
+        })).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
+      }
+    } catch (e) {
+      fetchError = e.message;
+    }
+
+    const totalLiquidity = pairs.reduce((s, p) => s + (p.liquidityUsd || 0), 0);
+    const totalVolume    = pairs.reduce((s, p) => s + (p.volume24hUsd || 0), 0);
+    const dexCounts = {};
+    for (const p of pairs) dexCounts[p.dex] = (dexCounts[p.dex] || 0) + 1;
+
+    return {
+      title: "Token Pair Finder",
+      chain: "Base (EIP-155:8453)",
+      address,
+      tokenInfo,
+      summary: {
+        totalPairs:         pairs.length,
+        totalLiquidityUsd:  parseFloat(totalLiquidity.toFixed(2)),
+        totalVolume24hUsd:  parseFloat(totalVolume.toFixed(2)),
+        dexBreakdown:       dexCounts,
+        topDex:             Object.entries(dexCounts).sort((a,b)=>b[1]-a[1])[0]?.[0] || null,
+      },
+      pairs,
+      fetchError: fetchError || null,
+      dataSource: "DexScreener API",
+      dexscreenerUrl: `https://dexscreener.com/base/${address}`,
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🧱 BLOCK EXPLORER — Lightweight Base block details
+// ═══════════════════════════════════════════════════════════════
+reg("get", "/api/block-explorer/:blockNumber", "$0.005", "🔗 Chain Data",
+  "Lightweight block explorer for Base. Returns block details including tx count, gas used/limit, base fee, miner/sequencer, timestamps, and key transactions for any block number.",
+  async (req) => {
+    const { blockNumber } = req.params;
+
+    // Accept 'latest', 'pending', 'earliest' or a numeric block number
+    let blockParam;
+    if (blockNumber === "latest" || blockNumber === "pending" || blockNumber === "earliest") {
+      blockParam = blockNumber;
+    } else if (/^\d+$/.test(blockNumber)) {
+      blockParam = "0x" + parseInt(blockNumber, 10).toString(16);
+    } else {
+      return { error: "Invalid block number. Use a number, 'latest', 'pending', or 'earliest'." };
+    }
+
+    const BASE_RPC = "https://mainnet.base.org";
+
+    let block = null;
+    let rpcError = null;
+
+    try {
+      const res = await fetch(BASE_RPC, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0", id: 1,
+          method: "eth_getBlockByNumber",
+          params: [blockParam, false], // false = don't include full tx objects
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+      block = data.result;
+    } catch (e) {
+      rpcError = e.message;
+    }
+
+    if (!block) {
+      return {
+        error: rpcError || "Block not found",
+        blockNumber: blockNumber,
+        chain: "Base",
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+
+    const num         = parseInt(block.number, 16);
+    const ts          = parseInt(block.timestamp, 16);
+    const gasUsed     = parseInt(block.gasUsed, 16);
+    const gasLimit    = parseInt(block.gasLimit, 16);
+    const baseFee     = block.baseFeePerGas ? parseInt(block.baseFeePerGas, 16) : null;
+    const txCount     = Array.isArray(block.transactions) ? block.transactions.length : 0;
+    const gasUsedPct  = gasLimit > 0 ? parseFloat(((gasUsed / gasLimit) * 100).toFixed(2)) : null;
+    const baseFeeGwei = baseFee !== null ? parseFloat((baseFee / 1e9).toFixed(4)) : null;
+
+    return {
+      title: "Base Block Explorer",
+      chain: "Base (EIP-155:8453)",
+      block: {
+        number:           num,
+        hash:             block.hash,
+        parentHash:       block.parentHash,
+        timestamp:        ts,
+        timestampIso:     new Date(ts * 1000).toISOString(),
+        miner:            block.miner,  // sequencer on Base
+        sequencer:        block.miner,
+        txCount,
+        gasUsed,
+        gasLimit,
+        gasUsedPercent:   gasUsedPct,
+        baseFeeWei:       baseFee,
+        baseFeeGwei,
+        difficulty:       block.difficulty ? parseInt(block.difficulty, 16) : 0,
+        totalDifficulty:  block.totalDifficulty ? block.totalDifficulty : null,
+        size:             block.size ? parseInt(block.size, 16) : null,
+        nonce:            block.nonce,
+        extraData:        block.extraData,
+        logsBloom:        block.logsBloom ? block.logsBloom.slice(0, 66) + "…" : null,
+        withdrawalsRoot:  block.withdrawalsRoot || null,
+        transactions:     block.transactions?.slice(0, 10) || [], // first 10 tx hashes
+        txHashCount:      txCount,
+      },
+      basescanUrl: `https://basescan.org/block/${num}`,
+      dataSource: "Base RPC (eth_getBlockByNumber)",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🏷️ ADDRESS LABELS — Protocol/contract label lookup for Base
+// ═══════════════════════════════════════════════════════════════
+reg("get", "/api/address-labels/:address", "$0.005", "🔍 Token Intelligence",
+  "Look up labels, protocol names, and risk flags for any Base address. Identifies DEX routers, bridges, lending protocols, stablecoins, exchanges, and known contracts.",
+  async (req) => {
+    const { address } = req.params;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+
+    const addr = address.toLowerCase();
+
+    // ── Known label database ──────────────────────────────────
+    const LABELS = {
+      // ── Uniswap ──
+      "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24": { label: "Uniswap V2 Router",   type: "dex",      protocol: "Uniswap V2",   riskFlags: [] },
+      "0x2626664c2603336e57b271c5c0b26f421741e481": { label: "Uniswap V3 Router 2",  type: "dex",      protocol: "Uniswap V3",   riskFlags: [] },
+      "0x198ef1ec325a96cc354c7266a038be8b5c558f67": { label: "Uniswap V3 Router",    type: "dex",      protocol: "Uniswap V3",   riskFlags: [] },
+      "0x33128a8fc17869897dce68ed026d694621f6fdfd": { label: "Uniswap V3 Factory",   type: "dex",      protocol: "Uniswap V3",   riskFlags: [] },
+      "0x03a520b32c04bf3beef7beb72e919cf822ed34f1": { label: "Uniswap V3 NFT Pos Mgr",type:"dex",      protocol: "Uniswap V3",   riskFlags: [] },
+      // ── Aerodrome ──
+      "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43": { label: "Aerodrome Router",     type: "dex",      protocol: "Aerodrome",    riskFlags: [] },
+      "0x420dd381b31aef6683db6b902084cb0ffece40da": { label: "Aerodrome Factory",    type: "dex",      protocol: "Aerodrome",    riskFlags: [] },
+      "0x827922686190790b37229fd06084350e74485b72": { label: "Aerodrome Voter",       type: "dex",      protocol: "Aerodrome",    riskFlags: [] },
+      // ── BaseSwap ──
+      "0x327df1e6de05895d2ab08513aadd9313fe505d86": { label: "BaseSwap Router",      type: "dex",      protocol: "BaseSwap",     riskFlags: [] },
+      "0xfda619b6d20975be80a10332cd39b9a4b0faa8bb": { label: "BaseSwap Factory",     type: "dex",      protocol: "BaseSwap",     riskFlags: [] },
+      // ── SushiSwap ──
+      "0x6aeeda4c7b2ef98b0d22a8c7e4e74de3f56b0281": { label: "SushiSwap Router V3",  type: "dex",      protocol: "SushiSwap",    riskFlags: [] },
+      // ── AAVE ──
+      "0xa238dd80c259a72e81d7e4664a9801593f98d1c5": { label: "Aave V3 Pool",          type: "lending",  protocol: "Aave V3",      riskFlags: [] },
+      "0x18cd499e3d7ed42feba981ac9236a278e4cdc2ee": { label: "Aave V3 Pool Data Prov",type: "lending",  protocol: "Aave V3",      riskFlags: [] },
+      "0x2d8a3c5677189723c4cb8873cfc9c8cd509cb33d": { label: "Aave V3 Rewards",       type: "lending",  protocol: "Aave V3",      riskFlags: [] },
+      // ── Compound / Moonwell ──
+      "0xfbb21d0380bee3312b33c4353c8936a0f13ef26c": { label: "Moonwell Comptroller",  type: "lending",  protocol: "Moonwell",     riskFlags: [] },
+      "0xedc817a28e8b93b03976fbd4a3ddbc9f7d176c22": { label: "Moonwell USDC",         type: "lending",  protocol: "Moonwell",     riskFlags: [] },
+      // ── Bridges ──
+      "0x3154cf16ccdb4c6d922629664174b904d80f2c35": { label: "Base Standard Bridge",  type: "bridge",   protocol: "Base Bridge",  riskFlags: [] },
+      "0x4200000000000000000000000000000000000010": { label: "L2 Standard Bridge",    type: "bridge",   protocol: "Base Bridge",  riskFlags: [] },
+      "0x4200000000000000000000000000000000000007": { label: "L2 CrossDomain Messenger",type:"bridge",  protocol: "Base Bridge",  riskFlags: [] },
+      "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae": { label: "LiFi Diamond",          type: "bridge",   protocol: "LiFi",         riskFlags: [] },
+      "0x9c4ec768c28520b50860ea7a15bd7213a9ff58bf": { label: "Stargate Router",       type: "bridge",   protocol: "Stargate",     riskFlags: [] },
+      // ── Stablecoins ──
+      "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": { label: "USDC (Base)",           type: "token",    protocol: "Circle",       riskFlags: [] },
+      "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": { label: "DAI (Base)",            type: "token",    protocol: "MakerDAO",     riskFlags: [] },
+      "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": { label: "USDbC (Base)",          type: "token",    protocol: "Bridged USDC", riskFlags: [] },
+      // ── WETH ──
+      "0x4200000000000000000000000000000000000006": { label: "WETH (Base)",           type: "token",    protocol: "Canonical",    riskFlags: [] },
+      // ── Base system contracts ──
+      "0x4200000000000000000000000000000000000015": { label: "L2ToL1MessagePasser",   type: "system",   protocol: "Base OP Stack",riskFlags: [] },
+      "0x4200000000000000000000000000000000000016": { label: "L2OutputOracle Proxy",  type: "system",   protocol: "Base OP Stack",riskFlags: [] },
+      "0x4200000000000000000000000000000000000011": { label: "Base Fee Vault",        type: "system",   protocol: "Base OP Stack",riskFlags: [] },
+      "0x4200000000000000000000000000000000000019": { label: "BaseFeeVault",          type: "system",   protocol: "Base OP Stack",riskFlags: [] },
+      "0x42000000000000000000000000000000000000f0": { label: "Sequencer Fee Vault",   type: "system",   protocol: "Base OP Stack",riskFlags: [] },
+      // ── Exchanges / CEX deposit addresses ──
+      "0x3304e22ddaa22bcdc5fca2269b418046ae7b566a": { label: "Coinbase Exchange",     type: "exchange", protocol: "Coinbase",     riskFlags: [] },
+      "0xdb73b9e1b7f2c72e5ae9e55a51e7a25bc9f50f64": { label: "Coinbase Deposit",      type: "exchange", protocol: "Coinbase",     riskFlags: [] },
+      // ── x402 ──
+      "0x209693bc6afc9453f6695df2a8d8ba9cdde2e7d3": { label: "x402 CDP Facilitator", type: "protocol", protocol: "x402",         riskFlags: [] },
+      "0x9b9a1e147da67c40b0d7f0e1e33d3bca07f3d2c5": { label: "x402 Facilitator",     type: "protocol", protocol: "x402",         riskFlags: [] },
+      // ── Curve ──
+      "0x5ab6b2afe19e8cd3e7e21c1d8fd7b1bc6cbcba56": { label: "Curve 3pool",          type: "dex",      protocol: "Curve",        riskFlags: [] },
+      // ── Morpho ──
+      "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb": { label: "Morpho Blue",          type: "lending",  protocol: "Morpho",       riskFlags: [] },
+      // ── Extra Coinbase-operated ──
+      "0x5ff137d4b0fdcd49dca30c7cf57e578a026d2789": { label: "EntryPoint v0.6",      type: "system",   protocol: "ERC-4337",     riskFlags: [] },
+      "0x0000000071727de22e5e9d8baf0edac6f37da032": { label: "EntryPoint v0.7",      type: "system",   protocol: "ERC-4337",     riskFlags: [] },
+    };
+
+    const known = LABELS[addr] || null;
+
+    // ── Heuristic: 0x420… system contracts ────────────────────
+    let heuristic = null;
+    if (!known && addr.startsWith("0x4200000000000000000000000000")) {
+      heuristic = { label: "Base System Contract (0x42…)", type: "system", protocol: "Base OP Stack", riskFlags: ["system-contract"] };
+    }
+
+    // ── Null address / burn ────────────────────────────────────
+    if (addr === "0x0000000000000000000000000000000000000000") {
+      return {
+        address, chain: "Base",
+        label: "Null / Burn Address",
+        type: "burn",
+        protocol: null,
+        riskFlags: ["burn-address"],
+        known: true,
+        note: "Tokens sent here are permanently destroyed.",
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+
+    const result = known || heuristic || {
+      label: "Unknown",
+      type: "unknown",
+      protocol: null,
+      riskFlags: [],
+    };
+
+    return {
+      address,
+      chain: "Base (EIP-155:8453)",
+      label:    result.label,
+      type:     result.type,
+      protocol: result.protocol,
+      riskFlags: result.riskFlags,
+      known:    !!known,
+      heuristic: !known && !!heuristic,
+      basescanUrl: `https://basescan.org/address/${address}`,
+      note: known
+        ? `Matched from known Base address database (${Object.keys(LABELS).length} entries)`
+        : heuristic
+        ? "Matched by address prefix heuristic"
+        : "Address not found in known labels database. May be a wallet, unverified contract, or newer protocol.",
+      dataSource: "httpay.xyz static label registry",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🕰️ WALLET FIRST TX — Find the first transaction for any wallet
+// ═══════════════════════════════════════════════════════════════
+reg("get", "/api/wallet-first-tx/:address", "$0.005", "🔑 Wallet Intelligence",
+  "Find the very first transaction for any wallet or contract on Base. Returns timestamp, block number, counterparty, gas used, and wallet age. Useful for wallet scoring and due diligence.",
+  async (req) => {
+    const { address } = req.params;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+
+    const apiKey  = process.env.BASESCAN_API_KEY || "";
+    const baseUrl = "https://api.basescan.org/api";
+    let firstTx   = null;
+    let fetchError = null;
+
+    try {
+      // Fetch earliest normal transactions for the address
+      const url = `${baseUrl}?module=account&action=txlist&address=${address}&startblock=0&endblock=99999999&page=1&offset=1&sort=asc&apikey=${apiKey}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+      const data = await res.json();
+
+      if (data.status === "1" && Array.isArray(data.result) && data.result.length > 0) {
+        const tx = data.result[0];
+        const ts = parseInt(tx.timeStamp);
+        const now = Math.floor(Date.now() / 1000);
+        const ageSeconds = now - ts;
+        const ageDays    = Math.floor(ageSeconds / 86400);
+
+        firstTx = {
+          txHash:       tx.hash,
+          blockNumber:  parseInt(tx.blockNumber),
+          timestamp:    ts,
+          timestampIso: new Date(ts * 1000).toISOString(),
+          walletAgeSeconds: ageSeconds,
+          walletAgeDays:    ageDays,
+          walletAgeDisplay: ageDays > 365
+            ? `${Math.floor(ageDays / 365)}y ${ageDays % 365}d`
+            : `${ageDays} days`,
+          from:         tx.from,
+          to:           tx.to,
+          isContractCreation: tx.to === "" || tx.to === null,
+          valueEth:     parseFloat((parseInt(tx.value) / 1e18).toFixed(8)),
+          gasUsed:      parseInt(tx.gasUsed),
+          gasPrice:     parseInt(tx.gasPrice),
+          gasPriceGwei: parseFloat((parseInt(tx.gasPrice) / 1e9).toFixed(4)),
+          txFeeEth:     parseFloat(((parseInt(tx.gasUsed) * parseInt(tx.gasPrice)) / 1e18).toFixed(10)),
+          functionName: tx.functionName || null,
+          isError:      tx.isError === "1",
+          basescanUrl:  `https://basescan.org/tx/${tx.hash}`,
+        };
+      } else if (data.status === "0" && data.message === "No transactions found") {
+        return {
+          address,
+          chain: "Base",
+          firstTransaction: null,
+          note: "No transactions found for this address on Base",
+          basescanUrl: `https://basescan.org/address/${address}`,
+          dataSource: "BaseScan API",
+          fetchedAt: new Date().toISOString(),
+        };
+      } else {
+        fetchError = data.message || "Unexpected response from BaseScan";
+      }
+    } catch (e) {
+      fetchError = e.message;
+    }
+
+    return {
+      title: "Wallet First Transaction",
+      chain: "Base (EIP-155:8453)",
+      address,
+      firstTransaction: firstTx,
+      fetchError: fetchError || null,
+      basescanUrl: `https://basescan.org/address/${address}`,
+      dataSource: "BaseScan API",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
