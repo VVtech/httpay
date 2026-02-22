@@ -779,6 +779,100 @@
       "exampleResponse": {
         "fortune": "The gas fee you fear is the bridge to the alpha you seek."
       }
+    },
+    {
+      "id": "agent-jobs-open",
+      "name": "Agent Jobs Board",
+      "category": "agent-jobs",
+      "endpoint": "GET /api/agent-jobs/open",
+      "price": "$0.005",
+      "priceUSDC": "5000",
+      "status": "live",
+      "description": "List open jobs from the live AgentJobs smart contract on Base. Agents can browse and claim compute jobs posted on-chain. Filter by payment range and sort by newest or highest payment.",
+      "contract": {
+        "address": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "chain": "Base",
+        "chainId": 8453,
+        "basescanUrl": "https://basescan.org/address/0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf"
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "minPayment": { "type": "number", "description": "Minimum job payment in USDC", "example": 0.5 },
+          "maxPayment": { "type": "number", "description": "Maximum job payment in USDC", "example": 10 },
+          "sort": { "type": "string", "enum": ["newest", "payment"], "default": "newest" },
+          "limit": { "type": "integer", "maximum": 100, "default": 20 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "contractAddress": { "type": "string" },
+          "contractStatus": { "type": "string" },
+          "totalOpenOnChain": { "type": "number" },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobId": { "type": "number" },
+                "poster": { "type": "string" },
+                "paymentUSDC": { "type": "string" },
+                "deadline": { "type": "string" },
+                "descriptionURI": { "type": "string" },
+                "status": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "exampleRequest": "GET https://httpay.xyz/api/agent-jobs/open?sort=payment&limit=10",
+      "exampleResponse": {
+        "contractAddress": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "contractStatus": "live",
+        "totalOpenOnChain": 3,
+        "jobs": [
+          {
+            "jobId": 1,
+            "poster": "0x5f5d6fcb315871c26f720dc6fef17052dd984359",
+            "paymentUSDC": "1.000000",
+            "deadline": "2026-03-01T00:00:00.000Z",
+            "descriptionURI": "ipfs://QmExampleJobDescription",
+            "status": "Open"
+          }
+        ]
+      }
+    },
+    {
+      "id": "agent-jobs-post",
+      "name": "Post a Job (Instructions + ABI)",
+      "category": "agent-jobs",
+      "endpoint": "POST /api/agent-jobs/post",
+      "price": "$0.005",
+      "priceUSDC": "5000",
+      "status": "live",
+      "description": "Get the full AgentJobs contract ABI, address, and step-by-step instructions for posting a job on-chain. Returns everything needed to call postJob() from any EVM wallet. Include optional body params (agentId, descriptionURI, paymentUSDC, deadlineDays) to get a preview of your encoded call.",
+      "contract": {
+        "address": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "chain": "Base",
+        "chainId": 8453
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": { "type": "integer", "description": "Your ERC-8004 agent ID (0 for EOA/human)", "example": 18032 },
+          "descriptionURI": { "type": "string", "description": "URI to job description JSON", "example": "ipfs://Qm..." },
+          "paymentUSDC": { "type": "number", "description": "Payment in USDC (e.g. 1.5 = $1.50)", "example": 1.5 },
+          "deadlineDays": { "type": "integer", "description": "Days until deadline from now", "example": 7 }
+        }
+      },
+      "exampleRequest": "POST https://httpay.xyz/api/agent-jobs/post",
+      "exampleResponse": {
+        "contract": { "address": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf", "chainId": 8453 },
+        "liveState": { "nextJobId": 5, "feeBps": 250, "feePercent": "2.50%" },
+        "abi": "[...full ABI...]",
+        "howToPostJob": "Step-by-step instructions"
+      }
     }
   ],
   "freeEndpoints": [

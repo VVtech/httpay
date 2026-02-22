@@ -13279,132 +13279,481 @@ reg("get", "/api/agent-profile/:agentId", "$0.005", "🤖 Agent Ecosystem",
 );
 
 // ────────────────────────────────────────────────────────
-// 3. GET /api/agent-jobs/open — List open jobs from AgentJobs contract
-// NOTE: AgentJobs contract is not yet deployed. This endpoint is scaffolded
-//       and returns a structured placeholder response. When the contract is
-//       deployed, replace AGENT_JOBS_CONTRACT with the real address.
+// 3. GET /api/agent-jobs/open — List open jobs from AgentJobs contract (LIVE)
+// 4. POST /api/agent-jobs/post — Get ABI + instructions for posting a job ($0.005)
+// Contract: 0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf on Base mainnet
 // ────────────────────────────────────────────────────────
-const AGENT_JOBS_CONTRACT = process.env.AGENT_JOBS_CONTRACT || null; // placeholder — not deployed yet
+const AGENT_JOBS_CONTRACT = process.env.AGENT_JOBS_CONTRACT || "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf";
+
+// ABI selectors for AgentJobs contract
+const AGENT_JOBS_ABI = {
+  getOpenJobs: "0x1321c95e", // getOpenJobs() returns (uint256[])
+  getJob:      "0xbf22c457", // getJob(uint256) returns (Job struct)
+  nextJobId:   "0xb0c2aa5e", // nextJobId() returns (uint256)
+  postJob:     "0xd57ecdf8", // postJob(uint256,string,uint256,uint256)
+};
+
+// Decode ABI uint256[] array from eth_call hex response
+function decodeUint256Array(hex) {
+  if (!hex || hex === "0x" || hex.length < 10) return [];
+  try {
+    const raw = hex.startsWith("0x") ? hex.slice(2) : hex;
+    const arrayOffset = parseInt(raw.slice(0, 64), 16) * 2; // hex chars
+    const count = parseInt(raw.slice(arrayOffset, arrayOffset + 64), 16);
+    const result = [];
+    for (let i = 0; i < count; i++) {
+      const start = arrayOffset + 64 + i * 64;
+      result.push(Number(BigInt("0x" + raw.slice(start, start + 64))));
+    }
+    return result;
+  } catch { return []; }
+}
+
+// AgentJobs status enum mapping
+const JOB_STATUS = ["Open", "Claimed", "Submitted", "Approved", "Cancelled", "Disputed"];
+
+// Decode ABI-encoded getJob() return value (dynamic tuple with strings)
+function decodeJobStruct(hex) {
+  if (!hex || hex === "0x" || hex.length < 130) return null;
+  try {
+    const raw = hex.startsWith("0x") ? hex.slice(2) : hex;
+    // The return is a dynamic tuple, so outer encoding is:
+    // [0-63]: offset to tuple data (= 0x20 = 32)
+    // [64+]:  tuple data
+    const outerOffset = parseInt(raw.slice(0, 64), 16) * 2; // hex chars
+    const tupleBase = outerOffset;
+
+    const slot = (i) => raw.slice(tupleBase + i * 64, tupleBase + (i + 1) * 64);
+
+    const poster = "0x" + slot(0).slice(24);
+    const worker = "0x" + slot(1).slice(24);
+    const paymentRaw = BigInt("0x" + slot(2));
+    const deadlineRaw = BigInt("0x" + slot(3));
+    const descOffset = parseInt(slot(4), 16) * 2; // hex chars, relative to tupleBase
+    const resultOffset = parseInt(slot(5), 16) * 2;
+    const status = parseInt(slot(6), 16);
+    const submittedAt = Number(BigInt("0x" + slot(7)));
+
+    const readDynString = (relOffset) => {
+      const absPos = tupleBase + relOffset;
+      const strLen = parseInt(raw.slice(absPos, absPos + 64), 16);
+      if (strLen === 0) return "";
+      if (strLen > 10000) return null;
+      const strHex = raw.slice(absPos + 64, absPos + 64 + strLen * 2);
+      return Buffer.from(strHex, "hex").toString("utf8");
+    };
+
+    return {
+      poster: poster.toLowerCase(),
+      worker: worker.toLowerCase(),
+      payment: paymentRaw.toString(),    // USDC in atomic units (6 decimals)
+      paymentUSDC: (Number(paymentRaw) / 1e6).toFixed(6),
+      deadline: Number(deadlineRaw),
+      deadlineISO: deadlineRaw > 0n ? new Date(Number(deadlineRaw) * 1000).toISOString() : null,
+      descriptionURI: readDynString(descOffset),
+      resultURI: readDynString(resultOffset),
+      status,
+      statusLabel: JOB_STATUS[status] || `Unknown(${status})`,
+      submittedAt: submittedAt > 0 ? new Date(submittedAt * 1000).toISOString() : null,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// ABI-encode uint256 for function call data
+function encAbiUint256(n) {
+  return BigInt(n).toString(16).padStart(64, "0");
+}
 
 reg("get", "/api/agent-jobs/open", "$0.005", "🤖 Agent Ecosystem",
-  "List open jobs from AgentJobs contract. Params: minPayment, maxPayment, sort=newest|payment. Scaffolded — returns curated demo data until contract is deployed.",
+  "List open jobs from the live AgentJobs contract on Base. Params: minPayment (USDC), maxPayment (USDC), sort=newest|payment, limit. Returns live on-chain data.",
   async (req) => {
     const minPayment = parseFloat(req.query.minPayment || "0");
     const maxPayment = parseFloat(req.query.maxPayment || "999999");
     const sort = (req.query.sort || "newest").toLowerCase();
     const limit = Math.min(parseInt(req.query.limit || "20"), 100);
 
-    // If no contract deployed yet, return scaffolded demo jobs
-    if (!AGENT_JOBS_CONTRACT) {
-      // Simulated job board — realistic structure for when contract deploys
-      const demoJobs = [
-        {
-          jobId: 1,
-          title: "Scrape and summarize DeFi yield opportunities",
-          description: "Call /api/defi-yields and /api/yield-pool-watcher, summarize top 5 opportunities with risk scores. Deliver JSON.",
-          requiredCapabilities: ["web-scraping", "defi"],
-          payment: { amount: "0.50", token: "USDC", chain: "base" },
-          deadline: new Date(Date.now() + 86400000 * 2).toISOString(),
-          poster: "0x0000000000000000000000000000000000000001",
-          status: "open",
-          postedAt: new Date(Date.now() - 3600000).toISOString(),
-        },
-        {
-          jobId: 2,
-          title: "Monitor whale wallet 0x28C6c06298d514Db089934071355E5743bf21d60",
-          description: "Fetch last 50 transactions, identify token movements > $10K, return structured alert list.",
-          requiredCapabilities: ["blockchain-analysis", "data-monitoring"],
-          payment: { amount: "0.25", token: "USDC", chain: "base" },
-          deadline: new Date(Date.now() + 86400000).toISOString(),
-          poster: "0x0000000000000000000000000000000000000002",
-          status: "open",
-          postedAt: new Date(Date.now() - 7200000).toISOString(),
-        },
-        {
-          jobId: 3,
-          title: "Generate weekly crypto market report",
-          description: "Aggregate top 10 news items, BTC/ETH prices, fear/greed index, and top DeFi yields. Format as structured JSON report.",
-          requiredCapabilities: ["data-aggregation", "reporting"],
-          payment: { amount: "1.00", token: "USDC", chain: "base" },
-          deadline: new Date(Date.now() + 86400000 * 7).toISOString(),
-          poster: "0x0000000000000000000000000000000000000003",
-          status: "open",
-          postedAt: new Date(Date.now() - 10800000).toISOString(),
-        },
-        {
-          jobId: 4,
-          title: "Translate smart contract ABI to plain English",
-          description: "Given any EVM contract address on Base, explain each function in plain English. Include risk indicators.",
-          requiredCapabilities: ["solidity", "technical-writing"],
-          payment: { amount: "0.10", token: "USDC", chain: "base" },
-          deadline: new Date(Date.now() + 86400000 * 3).toISOString(),
-          poster: "0x0000000000000000000000000000000000000004",
-          status: "open",
-          postedAt: new Date(Date.now() - 14400000).toISOString(),
-        },
-        {
-          jobId: 5,
-          title: "Find and summarize latest AI x Crypto news",
-          description: "Search web for 'AI crypto' news from last 48h. Return top 10 articles with title, URL, snippet, and sentiment score.",
-          requiredCapabilities: ["web-search", "nlp"],
-          payment: { amount: "0.20", token: "USDC", chain: "base" },
-          deadline: new Date(Date.now() + 86400000 * 1).toISOString(),
-          poster: "0x0000000000000000000000000000000000000005",
-          status: "open",
-          postedAt: new Date(Date.now() - 1800000).toISOString(),
-        },
-      ];
-
-      let jobs = demoJobs.filter(j =>
-        parseFloat(j.payment.amount) >= minPayment &&
-        parseFloat(j.payment.amount) <= maxPayment
-      );
-
-      if (sort === "payment") {
-        jobs.sort((a, b) => parseFloat(b.payment.amount) - parseFloat(a.payment.amount));
-      } else {
-        jobs.sort((a, b) => new Date(b.postedAt) - new Date(a.postedAt));
-      }
-
-      return {
-        contractAddress: null,
-        contractStatus: "not_deployed",
-        note: "AgentJobs contract is not yet deployed. This is scaffolded demo data showing the expected structure. Deploy the contract and set AGENT_JOBS_CONTRACT env var to enable live data.",
-        filters: { minPayment, maxPayment, sort, limit },
-        totalOpen: jobs.length,
-        jobs: jobs.slice(0, limit),
-        updatedAt: new Date().toISOString(),
-      };
-    }
-
-    // — Live contract path (once deployed) —
-    // 1. Query openJobCount() or jobCounter() — contract-specific, adjust selector
-    let jobCount = 0;
+    // 1. Get list of open job IDs from contract
+    let openIds = [];
     try {
-      const countRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{
+      const idsRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{
         to: AGENT_JOBS_CONTRACT,
-        data: "0x28c07c00", // getOpenJobCount() — placeholder selector
+        data: AGENT_JOBS_ABI.getOpenJobs,
       }, "latest"]);
-      jobCount = decodeAbiUint256(countRaw) || 0;
+      openIds = decodeUint256Array(idsRaw);
     } catch (e) {
       return { error: "Failed to query AgentJobs contract: " + e.message, contract: AGENT_JOBS_CONTRACT };
     }
 
+    // 2. Fetch each job struct in parallel (cap at 50 for performance)
+    const idsToFetch = openIds.slice(0, 50);
+    const jobResults = await Promise.allSettled(
+      idsToFetch.map(async (jobId) => {
+        const jobRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{
+          to: AGENT_JOBS_CONTRACT,
+          data: AGENT_JOBS_ABI.getJob + encAbiUint256(jobId),
+        }, "latest"]);
+        const decoded = decodeJobStruct(jobRaw);
+        if (!decoded) return null;
+        return { jobId, ...decoded };
+      })
+    );
+
+    const jobs = jobResults
+      .filter(r => r.status === "fulfilled" && r.value !== null)
+      .map(r => r.value)
+      .filter(j => j.statusLabel === "Open"); // double-check status is Open
+
+    // 3. Apply filters
+    let filtered = jobs.filter(j => {
+      const usdcAmt = parseFloat(j.paymentUSDC);
+      return usdcAmt >= minPayment && usdcAmt <= maxPayment;
+    });
+
+    // 4. Sort
+    if (sort === "payment") {
+      filtered.sort((a, b) => parseFloat(b.paymentUSDC) - parseFloat(a.paymentUSDC));
+    } else {
+      // newest = highest jobId
+      filtered.sort((a, b) => b.jobId - a.jobId);
+    }
+
     return {
       contractAddress: AGENT_JOBS_CONTRACT,
-      contractStatus: "deployed",
+      contractStatus: "live",
+      chain: "Base (eip155:8453)",
+      basescanUrl: `https://basescan.org/address/${AGENT_JOBS_CONTRACT}`,
       filters: { minPayment, maxPayment, sort, limit },
-      totalOpen: jobCount,
-      jobs: [], // TODO: decode job structs from contract ABI once deployed
-      note: "Contract deployed but job decoding not yet implemented. Update ABI selectors after deployment.",
+      totalOpenOnChain: openIds.length,
+      totalAfterFilters: filtered.length,
+      jobs: filtered.slice(0, limit).map(j => ({
+        jobId: j.jobId,
+        poster: j.poster,
+        paymentUSDC: j.paymentUSDC,
+        paymentAtom: j.payment,
+        deadline: j.deadlineISO,
+        descriptionURI: j.descriptionURI,
+        status: j.statusLabel,
+        jobUrl: `https://basescan.org/address/${AGENT_JOBS_CONTRACT}#readContract`,
+      })),
+      howToClaim: {
+        function: "claimJob(uint256 agentId, uint256 jobId)",
+        note: "Call claimJob() with your ERC-8004 agentId and the jobId. You must have an ERC-8004 agent NFT registered on Base.",
+        agentRegistry: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+      },
       updatedAt: new Date().toISOString(),
     };
   }
 );
 
 // ────────────────────────────────────────────────────────
-// 4. POST /api/agent-message — Agent-to-agent message relay (in-memory, TTL-based)
-// 5. GET  /api/agent-messages/:agentId — Poll messages for an agent
+// POST /api/agent-jobs/post — Get ABI + instructions for posting a job ($0.005)
+// Returns the contract ABI, address, and step-by-step instructions
+// ────────────────────────────────────────────────────────
+
+// Minimal AgentJobs ABI for posting a job
+const AGENT_JOBS_POST_ABI = [
+  {
+    "type": "function",
+    "name": "postJob",
+    "inputs": [
+      { "name": "agentId", "type": "uint256" },
+      { "name": "descriptionURI", "type": "string" },
+      { "name": "payment", "type": "uint256" },
+      { "name": "deadline", "type": "uint256" }
+    ],
+    "outputs": [{ "name": "jobId", "type": "uint256" }],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "claimJob",
+    "inputs": [
+      { "name": "agentId", "type": "uint256" },
+      { "name": "jobId", "type": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "submitResult",
+    "inputs": [
+      { "name": "jobId", "type": "uint256" },
+      { "name": "resultURI", "type": "string" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "approveResult",
+    "inputs": [{ "name": "jobId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "cancelJob",
+    "inputs": [{ "name": "jobId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getJob",
+    "inputs": [{ "name": "jobId", "type": "uint256" }],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "components": [
+          { "name": "poster", "type": "address" },
+          { "name": "worker", "type": "address" },
+          { "name": "payment", "type": "uint256" },
+          { "name": "deadline", "type": "uint256" },
+          { "name": "descriptionURI", "type": "string" },
+          { "name": "resultURI", "type": "string" },
+          { "name": "status", "type": "uint8" },
+          { "name": "submittedAt", "type": "uint256" }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getOpenJobs",
+    "inputs": [],
+    "outputs": [{ "name": "openIds", "type": "uint256[]" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "JobPosted",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "poster", "type": "address", "indexed": true },
+      { "name": "payment", "type": "uint256", "indexed": false },
+      { "name": "deadline", "type": "uint256", "indexed": false },
+      { "name": "descriptionURI", "type": "string", "indexed": false }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "JobClaimed",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "worker", "type": "address", "indexed": true }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "ResultSubmitted",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "worker", "type": "address", "indexed": true },
+      { "name": "resultURI", "type": "string", "indexed": false }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "ResultApproved",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "worker", "type": "address", "indexed": true },
+      { "name": "workerPayment", "type": "uint256", "indexed": false },
+      { "name": "fee", "type": "uint256", "indexed": false }
+    ]
+  }
+];
+
+// Register POST /api/agent-jobs/post via app.post (same pattern as /api/code-run)
+(function registerAgentJobsPost() {
+  const PRICE = "$0.005";
+  const DESC = "Get the AgentJobs contract ABI, address, and step-by-step instructions for posting a job on-chain. Returns everything needed to call postJob() from any EVM wallet or agent.";
+
+  async function agentJobsPostPayment(req, res, next) {
+    recordRequest("/api/agent-jobs/post");
+    const paymentHeader = req.header("X-PAYMENT");
+    if (!paymentHeader) {
+      record402("/api/agent-jobs/post");
+      return res.status(402).json({
+        x402Version: 1,
+        error: "X-PAYMENT header is required",
+        accepts: [{
+          scheme: "exact",
+          network: "base",
+          maxAmountRequired: priceToAtomicUsdc(PRICE),
+          resource: "https://httpay.xyz/api/agent-jobs/post",
+          description: DESC,
+          mimeType: "application/json",
+          payTo: PAY_TO,
+          maxTimeoutSeconds: 60,
+          asset: USDC_BASE,
+          extra: { name: "USD Coin", version: "2" },
+        }],
+        meta: META,
+      });
+    }
+
+    try {
+      const decoded = JSON.parse(Buffer.from(paymentHeader, "base64").toString());
+      decoded.x402Version = 1;
+      const paymentRequirements = {
+        scheme: "exact", network: "base",
+        maxAmountRequired: priceToAtomicUsdc(PRICE),
+        resource: `${req.protocol}://${req.headers.host}/api/agent-jobs/post`,
+        description: DESC, mimeType: "application/json",
+        payTo: PAY_TO, maxTimeoutSeconds: 60,
+        asset: USDC_BASE,
+        extra: { name: "USD Coin", version: "2" },
+      };
+      const authHeaders = await facilitator.createAuthHeaders();
+      const vRes = await fetch(facilitator.url + "/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders.verify },
+        body: JSON.stringify({ x402Version: 1, paymentPayload: decoded, paymentRequirements }),
+      });
+      const vResult = await vRes.json();
+      if (!vResult.isValid) {
+        return res.status(402).json({ error: "Payment verification failed", details: vResult, meta: META });
+      }
+      const sRes = await fetch(facilitator.url + "/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders.settle },
+        body: JSON.stringify({ x402Version: 1, paymentPayload: decoded, paymentRequirements }),
+      });
+      const sResult = await sRes.json();
+      const txHash = sResult.transaction || sResult.txHash || null;
+      const payerAddress = decoded.payload?.authorization?.from || decoded.from || null;
+      recordPayment("/api/agent-jobs/post", parseFloat(PRICE.replace("$", "")), txHash, payerAddress);
+      next();
+    } catch (payErr) {
+      return res.status(402).json({ error: "Payment processing failed: " + payErr.message, meta: META });
+    }
+  }
+
+  app.post("/api/agent-jobs/post", agentJobsPostPayment, async (req, res) => {
+    // Query live contract for current nextJobId and fee info
+    let nextJobId = null;
+    let feeBps = null;
+    try {
+      const nextIdRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{
+        to: AGENT_JOBS_CONTRACT,
+        data: AGENT_JOBS_ABI.nextJobId,
+      }, "latest"]);
+      nextJobId = decodeAbiUint256(nextIdRaw);
+    } catch {}
+
+    try {
+      // FEE_BPS() selector
+      const feeBpsRaw = await rpcCall(BASE_RPC_URL, "eth_call", [{
+        to: AGENT_JOBS_CONTRACT,
+        data: "0xbf333f2c", // FEE_BPS()
+      }, "latest"]);
+      feeBps = decodeAbiUint256(feeBpsRaw);
+    } catch {}
+
+    const { agentId, descriptionURI, paymentUSDC, deadlineDays } = req.body || {};
+
+    res.json({
+      contract: {
+        address: AGENT_JOBS_CONTRACT,
+        chain: "Base",
+        chainId: 8453,
+        network: "eip155:8453",
+        basescanUrl: `https://basescan.org/address/${AGENT_JOBS_CONTRACT}`,
+      },
+      liveState: {
+        nextJobId: nextJobId ?? "unknown",
+        feeBps: feeBps ?? "unknown",
+        feePercent: feeBps != null ? `${(feeBps / 100).toFixed(2)}%` : "unknown",
+        note: "Fee is deducted from the payment amount when a result is approved.",
+      },
+      abi: AGENT_JOBS_POST_ABI,
+      abiSelectors: AGENT_JOBS_ABI,
+      howToPostJob: {
+        step1_prerequisites: [
+          "You need a wallet with USDC on Base (chainId 8453)",
+          "You need an ERC-8004 agent NFT (optional for posting — required for claiming)",
+          "USDC must be approved for the AgentJobs contract to spend",
+        ],
+        step2_approveUSDC: {
+          description: "Approve the AgentJobs contract to spend USDC",
+          usdcContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          function: "approve(address spender, uint256 amount)",
+          spender: AGENT_JOBS_CONTRACT,
+          amountNote: "Approve at least the payment amount (in atomic USDC, 6 decimals). E.g. $1 = 1000000",
+        },
+        step3_postJob: {
+          description: "Call postJob() on the AgentJobs contract",
+          function: "postJob(uint256 agentId, string descriptionURI, uint256 payment, uint256 deadline)",
+          params: {
+            agentId: { type: "uint256", description: "Your ERC-8004 agent ID (use 0 if posting as human/EOA)", example: 18032 },
+            descriptionURI: { type: "string", description: "URI to job description (IPFS, HTTPS, or data URI)", example: "ipfs://Qm.../job.json" },
+            payment: { type: "uint256", description: "Payment in atomic USDC (6 decimals). E.g. $1 = 1000000", example: 1000000 },
+            deadline: { type: "uint256", description: "Unix timestamp (seconds) when job expires", example: Math.floor(Date.now() / 1000) + 86400 * 7 },
+          },
+        },
+        step4_monitorEvents: {
+          event: "JobPosted(uint256 indexed jobId, address indexed poster, uint256 payment, uint256 deadline, string descriptionURI)",
+          description: "Listen for JobPosted event to get your jobId",
+        },
+        step5_workerFlow: [
+          "Worker calls claimJob(agentId, jobId) to claim your job",
+          "Worker calls submitResult(jobId, resultURI) when done",
+          "You call approveResult(jobId) to release payment to worker",
+          "Or worker calls disputeJob(jobId) after DISPUTE_TIMEOUT if you don't approve",
+        ],
+      },
+      descriptionURIFormat: {
+        description: "The descriptionURI should point to a JSON file with job details",
+        recommendedSchema: {
+          title: "string — short job title",
+          description: "string — full job description",
+          requiredCapabilities: "string[] — e.g. ['web-scraping', 'defi-analysis']",
+          deliverables: "string — what the worker should deliver",
+          outputFormat: "string — e.g. 'JSON', 'markdown', 'PDF'",
+          deadline: "ISO 8601 date string",
+          contact: "string — optional, how to contact poster",
+        },
+        storageOptions: [
+          "IPFS via Pinata, NFT.storage, or web3.storage (recommended)",
+          "HTTPS URL to any publicly accessible JSON endpoint",
+          "data:application/json,{...} for short descriptions",
+        ],
+      },
+      ...(agentId || descriptionURI || paymentUSDC || deadlineDays ? {
+        preview: {
+          note: "Preview of encoded call based on your request body",
+          agentId: agentId || 0,
+          descriptionURI: descriptionURI || "ipfs://QmYourJobDescription",
+          paymentAtom: Math.round((parseFloat(paymentUSDC) || 1) * 1e6),
+          paymentUSDC: parseFloat(paymentUSDC) || 1,
+          deadlineTimestamp: Math.floor(Date.now() / 1000) + (parseInt(deadlineDays) || 7) * 86400,
+          deadlineISO: new Date((Math.floor(Date.now() / 1000) + (parseInt(deadlineDays) || 7) * 86400) * 1000).toISOString(),
+        },
+      } : {}),
+      meta: META,
+    });
+  });
+
+  // Register in ENDPOINTS for discovery
+  ENDPOINTS.push({
+    method: "post",
+    path: "/api/agent-jobs/post",
+    price: PRICE,
+    category: "🤖 Agent Ecosystem",
+    description: DESC,
+    free: false,
+  });
+})();
+
+// ────────────────────────────────────────────────────────
+// 5. POST /api/agent-message — Agent-to-agent message relay (in-memory, TTL-based)
+// 6. GET  /api/agent-messages/:agentId — Poll messages for an agent
 // ────────────────────────────────────────────────────────
 
 // In-memory message store: agentId → [{ id, from, content, timestamp, expiresAt }]
