@@ -13,7 +13,8 @@
   "facilitator": "https://api.cdp.coinbase.com/platform/v2/x402",
   "discovery": {
     "bazaar": "https://httpay.xyz/.well-known/x402-bazaar.json",
-    "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json"
+    "agentRegistration": "https://httpay.xyz/.well-known/agent-registration.json",
+    "agentPriority": "https://httpay.xyz/.well-known/agent-priority.json"
   },
   "totalEndpoints": 138,
   "endpoints": [
@@ -24,7 +25,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Crypto fortune cookie"
+      "description": "Crypto fortune cookie",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -33,7 +36,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Crypto/web3 themed pickup lines"
+      "description": "Crypto/web3 themed pickup lines",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -42,7 +47,11 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Get roasted by the blockchain (no wallet needed)"
+      "description": "Get roasted by the blockchain (no wallet needed)",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -51,7 +60,11 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Roast someone's on-chain activity"
+      "description": "Roast someone's on-chain activity",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": -40
     },
     {
       "method": "GET",
@@ -60,7 +73,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "ELI5 any crypto concept"
+      "description": "ELI5 any crypto concept",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -69,7 +84,11 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Fun",
-      "description": "Rap battle between two tokens"
+      "description": "Rap battle between two tokens",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -78,7 +97,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Crypto-themed daily horoscope"
+      "description": "Crypto-themed daily horoscope",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -87,7 +108,11 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate creative token names"
+      "description": "Generate creative token names",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -96,7 +121,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Fun",
-      "description": "Generate a parody whitepaper"
+      "description": "Generate a parody whitepaper",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -105,7 +132,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Excuse for why you lost money in crypto"
+      "description": "Excuse for why you lost money in crypto",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -114,7 +143,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate a crypto-themed haiku"
+      "description": "Generate a crypto-themed haiku",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -123,7 +154,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Crypto shower thoughts"
+      "description": "Crypto shower thoughts",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -132,7 +165,11 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Write an obituary for a dead/dying token"
+      "description": "Write an obituary for a dead/dying token",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -141,7 +178,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Which Wojak are you today?"
+      "description": "Which Wojak are you today?",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -150,7 +189,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Fun",
-      "description": "Generate a VC pitch for any dumb idea"
+      "description": "Generate a VC pitch for any dumb idea",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -159,7 +200,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate a random crypto exit strategy"
+      "description": "Generate a random crypto exit strategy",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -168,7 +211,11 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate FUD about any token"
+      "description": "Generate FUD about any token",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -177,7 +224,11 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Write an apology to a token you paper-handed"
+      "description": "Write an apology to a token you paper-handed",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -186,7 +237,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Pickup lines for specific blockchains"
+      "description": "Pickup lines for specific blockchains",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -195,7 +248,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate your degen alter ego name"
+      "description": "Generate your degen alter ego name",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -204,7 +259,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Motivational quotes for degens"
+      "description": "Motivational quotes for degens",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -213,7 +270,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Crypto conspiracy theories"
+      "description": "Crypto conspiracy theories",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -222,7 +281,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Get roasted by the blockchain"
+      "description": "Get roasted by the blockchain",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -231,7 +292,11 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Write a breakup text to a token"
+      "description": "Write a breakup text to a token",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -240,7 +305,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate a crypto Twitter banger"
+      "description": "Generate a crypto Twitter banger",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -249,7 +316,11 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Generate a shill post for any token"
+      "description": "Generate a shill post for any token",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -258,7 +329,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Press the crypto panic button"
+      "description": "Press the crypto panic button",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -267,7 +340,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Generate a cope post for your losses"
+      "description": "Generate a cope post for your losses",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -276,7 +351,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Unpopular crypto opinions"
+      "description": "Unpopular crypto opinions",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -285,7 +362,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Turn any letters into a crypto acronym"
+      "description": "Turn any letters into a crypto acronym",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -294,7 +373,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Fun",
-      "description": "Generate a complete memecoin concept"
+      "description": "Generate a complete memecoin concept",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -303,7 +384,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Generate fake but believable DeFi jargon"
+      "description": "Generate fake but believable DeFi jargon",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -312,7 +395,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Are you a ser or a madam in crypto?"
+      "description": "Are you a ser or a madam in crypto?",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -321,7 +406,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Fun",
-      "description": "Random crypto one-liner joke"
+      "description": "Random crypto one-liner joke",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -330,7 +417,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Current gas prices across chains (simulated)"
+      "description": "Current gas prices across chains (simulated)",
+      "agentTags": [
+        "mev-risk"
+      ],
+      "agentPriorityScore": 35
     },
     {
       "method": "GET",
@@ -339,7 +430,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Token info and stats (simulated)"
+      "description": "Token info and stats (simulated)",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 35
     },
     {
       "method": "GET",
@@ -348,7 +443,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "ENS name availability and info"
+      "description": "ENS name availability and info",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -357,7 +454,9 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Tools",
-      "description": "Explain what a contract does (simulated)"
+      "description": "Explain what a contract does (simulated)",
+      "agentTags": [],
+      "agentPriorityScore": 15
     },
     {
       "method": "GET",
@@ -366,7 +465,11 @@
       "price": "$0.008",
       "priceAtomic": "8000",
       "category": "Tools",
-      "description": "Decode and explain a transaction (simulated)"
+      "description": "Decode and explain a transaction (simulated)",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 35
     },
     {
       "method": "GET",
@@ -375,7 +478,12 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Tools",
-      "description": "Grade a wallet's portfolio (simulated)"
+      "description": "Grade a wallet's portfolio (simulated)",
+      "agentTags": [
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 55
     },
     {
       "method": "GET",
@@ -384,7 +492,9 @@
       "price": "$0.008",
       "priceAtomic": "8000",
       "category": "Tools",
-      "description": "Check potential airdrop eligibility (simulated)"
+      "description": "Check potential airdrop eligibility (simulated)",
+      "agentTags": [],
+      "agentPriorityScore": 15
     },
     {
       "method": "GET",
@@ -393,7 +503,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Recent large transactions (simulated)"
+      "description": "Recent large transactions (simulated)",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 35
     },
     {
       "method": "GET",
@@ -402,7 +516,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Estimate wallet age and activity level"
+      "description": "Estimate wallet age and activity level",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 50
     },
     {
       "method": "GET",
@@ -411,7 +529,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Calculate transaction fees for a transfer"
+      "description": "Calculate transaction fees for a transfer",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 50
     },
     {
       "method": "GET",
@@ -420,7 +542,9 @@
       "price": "$0.008",
       "priceAtomic": "8000",
       "category": "Tools",
-      "description": "Calculate impermanent loss for a given price change"
+      "description": "Calculate impermanent loss for a given price change",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -429,7 +553,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Convert between crypto units (wei, gwei, ETH, etc)"
+      "description": "Convert between crypto units (wei, gwei, ETH, etc)",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -438,7 +564,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Validate and checksum an Ethereum address"
+      "description": "Validate and checksum an Ethereum address",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -447,7 +575,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Convert between epoch and human-readable timestamps"
+      "description": "Convert between epoch and human-readable timestamps",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -456,7 +586,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Convert between hex, decimal, and other formats"
+      "description": "Convert between hex, decimal, and other formats",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -465,7 +597,11 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Tools",
-      "description": "Rate your portfolio composition (comma-separated tokens)"
+      "description": "Rate your portfolio composition (comma-separated tokens)",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 50
     },
     {
       "method": "GET",
@@ -474,7 +610,12 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Is it worth paying gas for this transaction?"
+      "description": "Is it worth paying gas for this transaction?",
+      "agentTags": [
+        "mev-risk",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 70
     },
     {
       "method": "GET",
@@ -483,7 +624,12 @@
       "price": "$0.008",
       "priceAtomic": "8000",
       "category": "Tools",
-      "description": "Wallet risk score \u2014 checks tx count, balance, code via Base RPC (live data)"
+      "description": "Wallet risk score — checks tx count, balance, code via Base RPC (live data)",
+      "agentTags": [
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 90
     },
     {
       "method": "GET",
@@ -492,7 +638,9 @@
       "price": "$0.008",
       "priceAtomic": "8000",
       "category": "Tools",
-      "description": "Resolve ENS name to Ethereum address with profile records (live)"
+      "description": "Resolve ENS name to Ethereum address with profile records (live)",
+      "agentTags": [],
+      "agentPriorityScore": 50
     },
     {
       "method": "GET",
@@ -501,7 +649,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Live token price in USD from CoinGecko"
+      "description": "Live token price in USD from CoinGecko",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 70
     },
     {
       "method": "GET",
@@ -510,7 +662,11 @@
       "price": "$0.008",
       "priceAtomic": "8000",
       "category": "Tools",
-      "description": "Top trending tokens right now from CoinGecko (live)"
+      "description": "Top trending tokens right now from CoinGecko (live)",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 70
     },
     {
       "method": "GET",
@@ -519,7 +675,11 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Tools",
-      "description": "Compare real-time gas costs across 10 chains in USD"
+      "description": "Compare real-time gas costs across 10 chains in USD",
+      "agentTags": [
+        "mev-risk"
+      ],
+      "agentPriorityScore": 70
     },
     {
       "method": "GET",
@@ -528,7 +688,9 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Tools",
-      "description": "Fetch and return readable content from any URL"
+      "description": "Fetch and return readable content from any URL",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -537,7 +699,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Tools",
-      "description": "Latest crypto headlines from aggregated RSS feeds"
+      "description": "Latest crypto headlines from aggregated RSS feeds",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -546,7 +710,11 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Tools",
-      "description": "Get contract name, verified status, ABI summary from Basescan"
+      "description": "Get contract name, verified status, ABI summary from Basescan",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 50
     },
     {
       "method": "GET",
@@ -555,7 +723,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Tools",
-      "description": "Weather forecast for any location via Open-Meteo (lat/lon)"
+      "description": "Weather forecast for any location via Open-Meteo (lat/lon)",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -564,7 +734,9 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Tools",
-      "description": "Translate text between languages via LibreTranslate"
+      "description": "Translate text between languages via LibreTranslate",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -573,7 +745,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Tools",
-      "description": "DNS lookup \u2014 returns A, AAAA, MX, TXT records"
+      "description": "DNS lookup — returns A, AAAA, MX, TXT records",
+      "agentTags": [],
+      "agentPriorityScore": 30
     },
     {
       "method": "GET",
@@ -582,7 +756,9 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Current crypto market sentiment analysis"
+      "description": "Current crypto market sentiment analysis",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -591,7 +767,9 @@
       "price": "$0.05",
       "priceAtomic": "50000",
       "category": "Analysis",
-      "description": "Daily alpha/opportunity report"
+      "description": "Daily alpha/opportunity report",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -600,7 +778,11 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Compare two tokens head-to-head"
+      "description": "Compare two tokens head-to-head",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 65
     },
     {
       "method": "GET",
@@ -609,7 +791,11 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "DeFi protocol risk assessment"
+      "description": "DeFi protocol risk assessment",
+      "agentTags": [
+        "risk-scoring"
+      ],
+      "agentPriorityScore": 65
     },
     {
       "method": "GET",
@@ -618,7 +804,11 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Rate a token's meme potential"
+      "description": "Rate a token's meme potential",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 65
     },
     {
       "method": "GET",
@@ -627,7 +817,11 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Find the best yield opportunities (simulated)"
+      "description": "Find the best yield opportunities (simulated)",
+      "agentTags": [
+        "yield"
+      ],
+      "agentPriorityScore": 50
     },
     {
       "method": "GET",
@@ -636,7 +830,9 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Track hot crypto narratives"
+      "description": "Track hot crypto narratives",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -645,7 +841,9 @@
       "price": "$0.05",
       "priceAtomic": "50000",
       "category": "Analysis",
-      "description": "Build a portfolio for a given budget"
+      "description": "Build a portfolio for a given budget",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -654,7 +852,9 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Compare two blockchains"
+      "description": "Compare two blockchains",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -663,7 +863,9 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Overall DeFi ecosystem health check"
+      "description": "Overall DeFi ecosystem health check",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -672,7 +874,9 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Roast an NFT collection"
+      "description": "Roast an NFT collection",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -681,7 +885,9 @@
       "price": "$0.02",
       "priceAtomic": "20000",
       "category": "Analysis",
-      "description": "Approximate Twitter/X sentiment for a query via web search"
+      "description": "Approximate Twitter/X sentiment for a query via web search",
+      "agentTags": [],
+      "agentPriorityScore": 45
     },
     {
       "method": "GET",
@@ -690,7 +896,11 @@
       "price": "$0.01",
       "priceAtomic": "10000",
       "category": "Analysis",
-      "description": "Top DeFi yields across protocols on Base via DeFiLlama"
+      "description": "Top DeFi yields across protocols on Base via DeFiLlama",
+      "agentTags": [
+        "yield"
+      ],
+      "agentPriorityScore": 65
     },
     {
       "method": "GET",
@@ -699,7 +909,11 @@
       "price": "$0.05",
       "priceAtomic": "50000",
       "category": "Analysis",
-      "description": "Real-time x402 transaction monitor \u2014 fetches recent USDC transfers facilitated by known x402 facilitators on Base"
+      "description": "Real-time x402 transaction monitor — fetches recent USDC transfers facilitated by known x402 facilitators on Base",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 85
     },
     {
       "method": "GET",
@@ -708,7 +922,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Flip a blockchain-verified* coin (*not actually verified)"
+      "description": "Flip a blockchain-verified* coin (*not actually verified)",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -717,7 +933,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Ask the crypto magic 8-ball"
+      "description": "Ask the crypto magic 8-ball",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -726,7 +944,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Crypto 'Would You Rather' scenarios"
+      "description": "Crypto 'Would You Rather' scenarios",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -735,7 +955,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Two truths and a lie about crypto"
+      "description": "Two truths and a lie about crypto",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -744,7 +966,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Quick crypto this-or-that preference poll"
+      "description": "Quick crypto this-or-that preference poll",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -753,7 +977,9 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Games",
-      "description": "Hall of fame for biggest crypto disasters"
+      "description": "Hall of fame for biggest crypto disasters",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -762,7 +988,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Roll the degen dice \u2014 what happens to your portfolio today?"
+      "description": "Roll the degen dice — what happens to your portfolio today?",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -771,7 +999,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Random crypto trivia question"
+      "description": "Random crypto trivia question",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -780,7 +1010,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Games",
-      "description": "Unlock a random crypto achievement"
+      "description": "Unlock a random crypto achievement",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -789,7 +1021,11 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Predictions",
-      "description": "Predict when a token will moon (not financial advice)"
+      "description": "Predict when a token will moon (not financial advice)",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -798,7 +1034,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Predictions",
-      "description": "Get the current crypto vibe check"
+      "description": "Get the current crypto vibe check",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -807,7 +1045,9 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Predictions",
-      "description": "Check if we've hit the bottom"
+      "description": "Check if we've hit the bottom",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -816,7 +1056,9 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Predictions",
-      "description": "Check if we've hit the top"
+      "description": "Check if we've hit the top",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -825,7 +1067,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Predictions",
-      "description": "Portfolio allocation based on your zodiac sign"
+      "description": "Portfolio allocation based on your zodiac sign",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -834,7 +1078,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Predictions",
-      "description": "Fortune for a specific blockchain"
+      "description": "Fortune for a specific blockchain",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -843,7 +1089,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Dev",
-      "description": "Roast a Solidity function name"
+      "description": "Roast a Solidity function name",
+      "agentTags": [],
+      "agentPriorityScore": 0
     },
     {
       "method": "GET",
@@ -852,7 +1100,9 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Dev",
-      "description": "Generate a random smart contract idea"
+      "description": "Generate a random smart contract idea",
+      "agentTags": [],
+      "agentPriorityScore": 0
     },
     {
       "method": "GET",
@@ -861,7 +1111,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Dev",
-      "description": "Random Solidity gas optimization tip"
+      "description": "Random Solidity gas optimization tip",
+      "agentTags": [
+        "mev-risk"
+      ],
+      "agentPriorityScore": 20
     },
     {
       "method": "GET",
@@ -870,7 +1124,11 @@
       "price": "$0.005",
       "priceAtomic": "5000",
       "category": "Dev",
-      "description": "Generate an audit bingo card of common vulnerabilities"
+      "description": "Generate an audit bingo card of common vulnerabilities",
+      "agentTags": [
+        "risk-scoring"
+      ],
+      "agentPriorityScore": 20
     },
     {
       "method": "GET",
@@ -879,7 +1137,9 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Dev",
-      "description": "Why the smart contract isn't deployed yet"
+      "description": "Why the smart contract isn't deployed yet",
+      "agentTags": [],
+      "agentPriorityScore": 0
     },
     {
       "method": "GET",
@@ -888,7 +1148,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Rate an Ethereum address's aesthetic appeal"
+      "description": "Rate an Ethereum address's aesthetic appeal",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -897,7 +1159,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Generate a blockchain-themed poem"
+      "description": "Generate a blockchain-themed poem",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -906,7 +1170,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Novelty",
-      "description": "Generate a crypto-themed band name"
+      "description": "Generate a crypto-themed band name",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -915,7 +1181,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Generate a crypto bro dating profile"
+      "description": "Generate a crypto bro dating profile",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -924,7 +1192,11 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Novelty",
-      "description": "What if you'd invested X in Y on date Z?"
+      "description": "What if you'd invested X in Y on date Z?",
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -933,7 +1205,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Novelty",
-      "description": "Get a better name for your NFT"
+      "description": "Get a better name for your NFT",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -942,7 +1216,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Crypto-themed mad libs story"
+      "description": "Crypto-themed mad libs story",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -951,7 +1227,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Novelty",
-      "description": "Name your baby after crypto (please don't actually)"
+      "description": "Name your baby after crypto (please don't actually)",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -960,7 +1238,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Interpret your dream through a crypto lens"
+      "description": "Interpret your dream through a crypto lens",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -969,7 +1249,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Calculate when you can afford a Lambo"
+      "description": "Calculate when you can afford a Lambo",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -978,7 +1260,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Is this crypto project a scam? (satirical)"
+      "description": "Is this crypto project a scam? (satirical)",
+      "agentTags": [],
+      "agentPriorityScore": -95
     },
     {
       "method": "GET",
@@ -987,7 +1271,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "How early are you to a crypto narrative?"
+      "description": "How early are you to a crypto narrative?",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -996,7 +1282,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Novelty",
-      "description": "Generate a DeFi protocol name"
+      "description": "Generate a DeFi protocol name",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -1005,7 +1293,11 @@
       "price": "$0.003",
       "priceAtomic": "3000",
       "category": "Novelty",
-      "description": "Determine your wallet's personality type"
+      "description": "Determine your wallet's personality type",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": -60
     },
     {
       "method": "GET",
@@ -1014,7 +1306,9 @@
       "price": "$0.002",
       "priceAtomic": "2000",
       "category": "Novelty",
-      "description": "Get a motivational message locked to a future time"
+      "description": "Get a motivational message locked to a future time",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -1023,7 +1317,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Social",
-      "description": "Generate a Discord bio for a crypto person"
+      "description": "Generate a Discord bio for a crypto person",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -1032,7 +1328,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Social",
-      "description": "Generate a Crypto Twitter bio"
+      "description": "Generate a Crypto Twitter bio",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -1041,7 +1339,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Social",
-      "description": "Get a GM (Good Morning) message"
+      "description": "Get a GM (Good Morning) message",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -1050,7 +1350,9 @@
       "price": "$0.001",
       "priceAtomic": "1000",
       "category": "Social",
-      "description": "Get a GN (Good Night) message"
+      "description": "Get a GN (Good Night) message",
+      "agentTags": [],
+      "agentPriorityScore": -80
     },
     {
       "method": "GET",
@@ -1058,8 +1360,12 @@
       "url": "https://httpay.xyz/api/x402-stats",
       "price": "$0.05",
       "priceAtomic": "50000",
-      "category": "\ud83c\udfc6 Proprietary",
-      "description": "Aggregated x402 ecosystem stats \u2014 total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz."
+      "category": "🏆 Proprietary",
+      "description": "Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz.",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 90
     },
     {
       "method": "GET",
@@ -1067,8 +1373,12 @@
       "url": "https://httpay.xyz/api/x402-services",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83c\udfc6 Proprietary",
-      "description": "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz."
+      "category": "🏆 Proprietary",
+      "description": "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz.",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 90
     },
     {
       "method": "GET",
@@ -1076,8 +1386,12 @@
       "url": "https://httpay.xyz/api/erc8004-lookup/:agentId",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83c\udfc6 Proprietary",
-      "description": "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data."
+      "category": "🏆 Proprietary",
+      "description": "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data.",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 110
     },
     {
       "method": "GET",
@@ -1085,8 +1399,12 @@
       "url": "https://httpay.xyz/api/l2-costs",
       "price": "$0.05",
       "priceAtomic": "50000",
-      "category": "\ud83d\udd17 L2 Data",
-      "description": "Real-time gas costs across 7 L2s in USD"
+      "category": "🔗 L2 Data",
+      "description": "Real-time gas costs across 7 L2s in USD",
+      "agentTags": [
+        "mev-risk"
+      ],
+      "agentPriorityScore": 75
     },
     {
       "method": "GET",
@@ -1094,8 +1412,12 @@
       "url": "https://httpay.xyz/api/cheapest-chain/:operation",
       "price": "$0.005",
       "priceAtomic": "5000",
-      "category": "\ud83d\udd17 L2 Data",
-      "description": "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap)"
+      "category": "🔗 L2 Data",
+      "description": "Find cheapest L2 for an operation (ethTransfer/erc20Transfer/nftMint/swap)",
+      "agentTags": [
+        "mev-risk"
+      ],
+      "agentPriorityScore": 55
     },
     {
       "method": "GET",
@@ -1103,8 +1425,12 @@
       "url": "https://httpay.xyz/api/gas/:chain",
       "price": "$0.005",
       "priceAtomic": "5000",
-      "category": "\ud83d\udd17 L2 Data",
-      "description": "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)"
+      "category": "🔗 L2 Data",
+      "description": "Gas cost for a specific chain (base/optimism/arbitrum/ethereum/zksync/linea/polygon-zkevm)",
+      "agentTags": [
+        "mev-risk"
+      ],
+      "agentPriorityScore": 55
     },
     {
       "method": "GET",
@@ -1112,8 +1438,14 @@
       "url": "https://httpay.xyz/api/token-scanner/:address",
       "price": "$0.02",
       "priceAtomic": "20000",
-      "category": "\ud83c\udf6f Agent Tools",
-      "description": "Token safety scanner \u2014 honeypot detection, contract analysis, LP check, and safety score for any Base token address (live on-chain data)"
+      "category": "🍯 Agent Tools",
+      "description": "Token safety scanner — honeypot detection, contract analysis, LP check, and safety score for any Base token address (live on-chain data)",
+      "agentTags": [
+        "token-intel",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 240
     },
     {
       "method": "GET",
@@ -1121,8 +1453,13 @@
       "url": "https://httpay.xyz/api/gas-optimizer",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83c\udf6f Agent Tools",
-      "description": "Gas optimizer for Base \u2014 current gas price, cost estimates for common operations, and optimal timing recommendation (live on-chain data)"
+      "category": "🍯 Agent Tools",
+      "description": "Gas optimizer for Base — current gas price, cost estimates for common operations, and optimal timing recommendation (live on-chain data)",
+      "agentTags": [
+        "mev-risk",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 190
     },
     {
       "method": "GET",
@@ -1130,8 +1467,12 @@
       "url": "https://httpay.xyz/api/agent-directory",
       "price": "$0.03",
       "priceAtomic": "30000",
-      "category": "\ud83c\udf6f Agent Tools",
-      "description": "AI agent directory \u2014 discover x402-enabled agents and services by capability. Query param: ?q=search_term&category=category"
+      "category": "🍯 Agent Tools",
+      "description": "AI agent directory — discover x402-enabled agents and services by capability. Query param: ?q=search_term&category=category",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 150
     },
     {
       "method": "GET",
@@ -1139,87 +1480,116 @@
       "url": "https://httpay.xyz/api/x402-index",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83c\udfc6 Proprietary",
-      "description": "Complete x402 ecosystem index \u2014 all known services, endpoints, prices, facilitators, and price comparisons. THE discovery endpoint for AI agents."
+      "category": "🏆 Proprietary",
+      "description": "Complete x402 ecosystem index — all known services, endpoints, prices, facilitators, and price comparisons. THE discovery endpoint for AI agents.",
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 120
     },
     {
       "path": "/api/wallet-profiler/:address",
       "method": "GET",
       "price": "$0.02",
       "priceAtomic": "20000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Comprehensive wallet profile: token holdings, recent activity, PnL estimate, risk score. Live on-chain + CoinGecko data.",
       "url": "https://httpay.xyz/api/wallet-profiler/:address",
       "params": {
         "address": "EVM wallet address (0x...)"
-      }
+      },
+      "agentTags": [
+        "token-intel",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 230
     },
     {
       "path": "/api/contract-audit/:address",
       "method": "GET",
       "price": "$0.03",
       "priceAtomic": "30000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Automated smart contract security scan: vulnerabilities, verified status, proxy detection, owner analysis. Live BaseScan data.",
       "url": "https://httpay.xyz/api/contract-audit/:address",
       "params": {
         "address": "Contract address on Base (0x...)"
-      }
+      },
+      "agentTags": [
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 180
     },
     {
       "path": "/api/dex-price/:token",
       "method": "GET",
       "price": "$0.005",
       "priceAtomic": "5000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Real-time token price from multiple DEXes on Base (Aerodrome, UniV3, BaseSwap) via GeckoTerminal. Best route included.",
       "url": "https://httpay.xyz/api/dex-price/:token",
       "params": {
         "token": "Token symbol (e.g. USDC) or contract address"
-      }
+      },
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 160
     },
     {
       "path": "/api/nft-floor/:collection",
       "method": "GET",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "NFT collection floor price, volume, and stats on Base via Reservoir Protocol API.",
       "url": "https://httpay.xyz/api/nft-floor/:collection",
       "params": {
         "collection": "Collection name or contract address"
-      }
+      },
+      "agentTags": [],
+      "agentPriorityScore": 120
     },
     {
       "path": "/api/whale-alert-base",
       "method": "GET",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Latest large transactions on Base (>$10K) in the last hour. Real on-chain USDC/WETH transfer data via BaseScan.",
       "url": "https://httpay.xyz/api/whale-alert-base",
       "query": {
         "minUsd": "Minimum USD threshold (default: 10000)"
-      }
+      },
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 160
     },
     {
       "path": "/api/airdrop-checker/:address",
       "method": "GET",
       "price": "$0.02",
       "priceAtomic": "20000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Check if a wallet is eligible for known upcoming airdrops. Checks on-chain activity against known protocol criteria.",
       "url": "https://httpay.xyz/api/airdrop-checker/:address",
       "params": {
         "address": "EVM wallet address (0x...)"
-      }
+      },
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 160
     },
     {
       "path": "/api/bridge-rates",
       "method": "GET",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Compare bridge rates, fees, and speeds across major Base bridges (LI.FI, Stargate, Across, Hop, etc.)",
       "url": "https://httpay.xyz/api/bridge-rates",
       "query": {
@@ -1227,43 +1597,62 @@
         "to": "Dest chain (default: base)",
         "amount": "Amount in USD",
         "token": "Token (default: USDC)"
-      }
+      },
+      "agentTags": [
+        "bridge"
+      ],
+      "agentPriorityScore": 170
     },
     {
       "path": "/api/defi-positions/:address",
       "method": "GET",
       "price": "$0.02",
       "priceAtomic": "20000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "All DeFi positions for a wallet on Base: Aave, Morpho, Aerodrome LP, and more. Live on-chain data.",
       "url": "https://httpay.xyz/api/defi-positions/:address",
       "params": {
         "address": "EVM wallet address (0x...)"
-      }
+      },
+      "agentTags": [
+        "yield",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 180
     },
     {
       "path": "/api/trending-tokens-base",
       "method": "GET",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "Top trending tokens on Base by volume, liquidity, and price movement via GeckoTerminal. Real-time data.",
       "url": "https://httpay.xyz/api/trending-tokens-base",
       "query": {
         "timeframe": "h1, h6, or h24 (default: h24)"
-      }
+      },
+      "agentTags": [
+        "token-intel"
+      ],
+      "agentPriorityScore": 160
     },
     {
       "path": "/api/protocol-tvl/:protocol",
       "method": "GET",
       "price": "$0.01",
       "priceAtomic": "10000",
-      "category": "\ud83e\udde0 Agent Decision Data",
+      "category": "🧠 Agent Decision Data",
       "description": "TVL, yield, and risk metrics for Base protocols via DeFiLlama. Supports Aave, Morpho, Aerodrome, and 2000+ protocols.",
       "url": "https://httpay.xyz/api/protocol-tvl/:protocol",
       "params": {
         "protocol": "Protocol slug (e.g. aave-v3, morpho-blue, aerodrome-finance)"
-      }
+      },
+      "agentTags": [
+        "yield",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "agentPriorityScore": 180
     },
     {
       "path": "/api/email-validate",
@@ -1271,11 +1660,13 @@
       "url": "https://httpay.xyz/api/email-validate",
       "price": "$0.005",
       "priceAtomic": "5000",
-      "category": "\ud83d\udd25 Agent Essentials",
+      "category": "🔥 Agent Essentials",
       "description": "Validate an email address: format check, MX record lookup, disposable domain detection. Pass ?email= query param.",
       "params": {
         "email": "email address to validate"
-      }
+      },
+      "agentTags": [],
+      "agentPriorityScore": 80
     },
     {
       "path": "/api/ip-lookup/:ip",
@@ -1283,11 +1674,13 @@
       "url": "https://httpay.xyz/api/ip-lookup/:ip",
       "price": "$0.005",
       "priceAtomic": "5000",
-      "category": "\ud83d\udd25 Agent Essentials",
+      "category": "🔥 Agent Essentials",
       "description": "IP address geolocation, ISP, country, city, timezone, and basic threat indicators. Pass IP or \"me\" for caller's IP.",
       "params": {
         "ip": "IPv4 or IPv6 address, or \"me\" for your own IP"
-      }
+      },
+      "agentTags": [],
+      "agentPriorityScore": 80
     },
     {
       "path": "/api/github-profile/:username",
@@ -1295,13 +1688,345 @@
       "url": "https://httpay.xyz/api/github-profile/:username",
       "price": "$0.005",
       "priceAtomic": "5000",
-      "category": "\ud83d\udd25 Agent Essentials",
+      "category": "🔥 Agent Essentials",
       "description": "GitHub public profile: bio, stats, top repos, languages, contribution activity. No API key required.",
       "params": {
         "username": "GitHub username"
-      }
+      },
+      "agentTags": [],
+      "agentPriorityScore": 80
     }
   ],
   "generatedAt": "2026-02-20T08:31:14.615Z",
-  "updatedAt": "2026-02-21T10:51:00.000Z"
+  "updatedAt": "2026-02-21T10:51:00.000Z",
+  "agentDiscovery": {
+    "version": 1,
+    "generatedAt": "2026-02-22T06:02:22.244Z",
+    "objective": "Surface high-value agent decision and infrastructure endpoints first while retaining full backwards-compatible catalog.",
+    "rankingLogic": {
+      "positiveSignals": [
+        "Boost agent-decision, agent-tools, agent-essentials, proprietary, analysis, and L2 data categories",
+        "Boost endpoints with requested semantic tags (token-intel, yield, mev-risk, bridge, risk-scoring, onchain-analytics)",
+        "Boost live/real-time/on-chain data endpoints",
+        "Extra boost for compound high-value endpoints (x402-index, token-scanner, wallet-profiler, bridge-rates)"
+      ],
+      "negativeSignals": [
+        "De-prioritize entertainment-first categories: Fun, Games, Novelty, Social, Predictions",
+        "Slightly penalize explicitly simulated/satirical endpoints for serious agent workflows"
+      ]
+    },
+    "categoryTagCoverage": [
+      "token-intel",
+      "yield",
+      "mev-risk",
+      "bridge",
+      "risk-scoring",
+      "onchain-analytics"
+    ],
+    "priorityEndpoints": [
+      {
+        "method": "GET",
+        "path": "/api/token-scanner/:address",
+        "category": "🍯 Agent Tools",
+        "agentPriorityScore": 240,
+        "agentTags": [
+          "token-intel",
+          "risk-scoring",
+          "onchain-analytics"
+        ],
+        "description": "Token safety scanner — honeypot detection, contract analysis, LP check, and safety score for any Base token address (live on-chain data)"
+      },
+      {
+        "method": "GET",
+        "path": "/api/wallet-profiler/:address",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 230,
+        "agentTags": [
+          "token-intel",
+          "risk-scoring",
+          "onchain-analytics"
+        ],
+        "description": "Comprehensive wallet profile: token holdings, recent activity, PnL estimate, risk score. Live on-chain + CoinGecko data."
+      },
+      {
+        "method": "GET",
+        "path": "/api/gas-optimizer",
+        "category": "🍯 Agent Tools",
+        "agentPriorityScore": 190,
+        "agentTags": [
+          "mev-risk",
+          "onchain-analytics"
+        ],
+        "description": "Gas optimizer for Base — current gas price, cost estimates for common operations, and optimal timing recommendation (live on-chain data)"
+      },
+      {
+        "method": "GET",
+        "path": "/api/contract-audit/:address",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 180,
+        "agentTags": [
+          "risk-scoring",
+          "onchain-analytics"
+        ],
+        "description": "Automated smart contract security scan: vulnerabilities, verified status, proxy detection, owner analysis. Live BaseScan data."
+      },
+      {
+        "method": "GET",
+        "path": "/api/defi-positions/:address",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 180,
+        "agentTags": [
+          "yield",
+          "onchain-analytics"
+        ],
+        "description": "All DeFi positions for a wallet on Base: Aave, Morpho, Aerodrome LP, and more. Live on-chain data."
+      },
+      {
+        "method": "GET",
+        "path": "/api/protocol-tvl/:protocol",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 180,
+        "agentTags": [
+          "yield",
+          "risk-scoring",
+          "onchain-analytics"
+        ],
+        "description": "TVL, yield, and risk metrics for Base protocols via DeFiLlama. Supports Aave, Morpho, Aerodrome, and 2000+ protocols."
+      },
+      {
+        "method": "GET",
+        "path": "/api/bridge-rates",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 170,
+        "agentTags": [
+          "bridge"
+        ],
+        "description": "Compare bridge rates, fees, and speeds across major Base bridges (LI.FI, Stargate, Across, Hop, etc.)"
+      },
+      {
+        "method": "GET",
+        "path": "/api/dex-price/:token",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 160,
+        "agentTags": [
+          "token-intel"
+        ],
+        "description": "Real-time token price from multiple DEXes on Base (Aerodrome, UniV3, BaseSwap) via GeckoTerminal. Best route included."
+      },
+      {
+        "method": "GET",
+        "path": "/api/whale-alert-base",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 160,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Latest large transactions on Base (>$10K) in the last hour. Real on-chain USDC/WETH transfer data via BaseScan."
+      },
+      {
+        "method": "GET",
+        "path": "/api/airdrop-checker/:address",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 160,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Check if a wallet is eligible for known upcoming airdrops. Checks on-chain activity against known protocol criteria."
+      },
+      {
+        "method": "GET",
+        "path": "/api/trending-tokens-base",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 160,
+        "agentTags": [
+          "token-intel"
+        ],
+        "description": "Top trending tokens on Base by volume, liquidity, and price movement via GeckoTerminal. Real-time data."
+      },
+      {
+        "method": "GET",
+        "path": "/api/agent-directory",
+        "category": "🍯 Agent Tools",
+        "agentPriorityScore": 150,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "AI agent directory — discover x402-enabled agents and services by capability. Query param: ?q=search_term&category=category"
+      },
+      {
+        "method": "GET",
+        "path": "/api/x402-index",
+        "category": "🏆 Proprietary",
+        "agentPriorityScore": 120,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Complete x402 ecosystem index — all known services, endpoints, prices, facilitators, and price comparisons. THE discovery endpoint for AI agents."
+      },
+      {
+        "method": "GET",
+        "path": "/api/nft-floor/:collection",
+        "category": "🧠 Agent Decision Data",
+        "agentPriorityScore": 120,
+        "agentTags": [],
+        "description": "NFT collection floor price, volume, and stats on Base via Reservoir Protocol API."
+      },
+      {
+        "method": "GET",
+        "path": "/api/erc8004-lookup/:agentId",
+        "category": "🏆 Proprietary",
+        "agentPriorityScore": 110,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data."
+      },
+      {
+        "method": "GET",
+        "path": "/api/wallet-risk/:address",
+        "category": "Tools",
+        "agentPriorityScore": 90,
+        "agentTags": [
+          "risk-scoring",
+          "onchain-analytics"
+        ],
+        "description": "Wallet risk score — checks tx count, balance, code via Base RPC (live data)"
+      },
+      {
+        "method": "GET",
+        "path": "/api/x402-stats",
+        "category": "🏆 Proprietary",
+        "agentPriorityScore": 90,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz."
+      },
+      {
+        "method": "GET",
+        "path": "/api/x402-services",
+        "category": "🏆 Proprietary",
+        "agentPriorityScore": 90,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz."
+      },
+      {
+        "method": "GET",
+        "path": "/api/x402-recent-txns",
+        "category": "Analysis",
+        "agentPriorityScore": 85,
+        "agentTags": [
+          "onchain-analytics"
+        ],
+        "description": "Real-time x402 transaction monitor — fetches recent USDC transfers facilitated by known x402 facilitators on Base"
+      },
+      {
+        "method": "GET",
+        "path": "/api/email-validate",
+        "category": "🔥 Agent Essentials",
+        "agentPriorityScore": 80,
+        "agentTags": [],
+        "description": "Validate an email address: format check, MX record lookup, disposable domain detection. Pass ?email= query param."
+      },
+      {
+        "method": "GET",
+        "path": "/api/ip-lookup/:ip",
+        "category": "🔥 Agent Essentials",
+        "agentPriorityScore": 80,
+        "agentTags": [],
+        "description": "IP address geolocation, ISP, country, city, timezone, and basic threat indicators. Pass IP or \"me\" for caller's IP."
+      },
+      {
+        "method": "GET",
+        "path": "/api/github-profile/:username",
+        "category": "🔥 Agent Essentials",
+        "agentPriorityScore": 80,
+        "agentTags": [],
+        "description": "GitHub public profile: bio, stats, top repos, languages, contribution activity. No API key required."
+      },
+      {
+        "method": "GET",
+        "path": "/api/l2-costs",
+        "category": "🔗 L2 Data",
+        "agentPriorityScore": 75,
+        "agentTags": [
+          "mev-risk"
+        ],
+        "description": "Real-time gas costs across 7 L2s in USD"
+      },
+      {
+        "method": "GET",
+        "path": "/api/gas-worth-it/:amount/:chain",
+        "category": "Tools",
+        "agentPriorityScore": 70,
+        "agentTags": [
+          "mev-risk",
+          "onchain-analytics"
+        ],
+        "description": "Is it worth paying gas for this transaction?"
+      },
+      {
+        "method": "GET",
+        "path": "/api/token-price/:symbol",
+        "category": "Tools",
+        "agentPriorityScore": 70,
+        "agentTags": [
+          "token-intel"
+        ],
+        "description": "Live token price in USD from CoinGecko"
+      },
+      {
+        "method": "GET",
+        "path": "/api/trending-tokens",
+        "category": "Tools",
+        "agentPriorityScore": 70,
+        "agentTags": [
+          "token-intel"
+        ],
+        "description": "Top trending tokens right now from CoinGecko (live)"
+      },
+      {
+        "method": "GET",
+        "path": "/api/gas-compare",
+        "category": "Tools",
+        "agentPriorityScore": 70,
+        "agentTags": [
+          "mev-risk"
+        ],
+        "description": "Compare real-time gas costs across 10 chains in USD"
+      },
+      {
+        "method": "GET",
+        "path": "/api/compare/:token1/:token2",
+        "category": "Analysis",
+        "agentPriorityScore": 65,
+        "agentTags": [
+          "token-intel"
+        ],
+        "description": "Compare two tokens head-to-head"
+      },
+      {
+        "method": "GET",
+        "path": "/api/risk-score/:protocol",
+        "category": "Analysis",
+        "agentPriorityScore": 65,
+        "agentTags": [
+          "risk-scoring"
+        ],
+        "description": "DeFi protocol risk assessment"
+      },
+      {
+        "method": "GET",
+        "path": "/api/meme-potential/:token",
+        "category": "Analysis",
+        "agentPriorityScore": 65,
+        "agentTags": [
+          "token-intel"
+        ],
+        "description": "Rate a token's meme potential"
+      }
+    ]
+  }
 }

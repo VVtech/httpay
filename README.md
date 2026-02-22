@@ -22,6 +22,26 @@ const client = wrapAxios(axios, wallet);
 const { data } = await client.get("https://httpay.xyz/api/fortune");
 ```
 
+## Agent-Priority Discovery (for indexers & autonomous agents)
+
+Use these machine-readable discovery docs to surface serious endpoints first:
+
+- `/.well-known/agent-priority.json` → ranked, high-signal shortlist
+- `/x402-manifest.json` → full catalog (backward compatible, now includes `agentTags` + `agentPriorityScore`)
+- `/.well-known/x402-bazaar.json` → x402 Bazaar catalog
+- `/openapi.yaml` → OpenAPI spec with serious workflow tags
+
+Serious workflow tags:
+`token-intel`, `yield`, `mev-risk`, `bridge`, `risk-scoring`, `onchain-analytics`
+
+## New High-Value Endpoint
+
+- `GET /api/token-intel/:address` — **$0.04**
+  - Aggregates **Dexscreener + BaseScan + GoPlus + GeckoTerminal**
+  - Returns normalized token metadata, liquidity/volume, security flags
+  - Includes composite risk score (`0-100`), risk verdict (`LOW | MEDIUM | HIGH`), and confidence score
+  - Uses timeout + partial fallback when one or more upstreams fail
+
 ## Categories
 
 - 🎭 **Fun** — Roasts, pickup lines, fortunes, haikus ($0.10–$0.25)

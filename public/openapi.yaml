@@ -62,6 +62,18 @@ tags:
     description: General utility APIs for agents
   - name: system
     description: Free system and discovery endpoints
+  - name: token-intel
+    description: Token discovery, pricing intelligence, and scanner signals
+  - name: yield
+    description: Yield opportunities, protocol TVL, and DeFi position intelligence
+  - name: mev-risk
+    description: Gas volatility, execution risk, and MEV-aware routing context
+  - name: bridge
+    description: Cross-chain bridge route, fee, and settlement comparisons
+  - name: risk-scoring
+    description: Wallet, protocol, token, and contract risk assessment endpoints
+  - name: onchain-analytics
+    description: Live onchain telemetry, wallet behavior, and transaction analytics
 
 components:
   schemas:
@@ -811,6 +823,25 @@ paths:
           required: true
           schema:
             type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+
+  /api/token-intel/{address}:
+    get:
+      summary: Aggregated token intelligence + composite risk score (Dexscreener + BaseScan + GoPlus + GeckoTerminal)
+      description: Returns normalized token metadata, liquidity/volume metrics, security flags, risk verdict, confidence, and upstream partial-fallback status.
+      tags: [agent-decision]
+      x-price: "$0.040"
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "0x4200000000000000000000000000000000000006"
       responses:
         '200':
           $ref: '#/components/responses/OK'

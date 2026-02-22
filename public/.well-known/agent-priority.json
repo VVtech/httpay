@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "name": "httpay.xyz agent-priority discovery",
+  "description": "High-signal endpoint shortlist for serious agent workflows. Full catalog remains available in /x402-manifest.json.",
+  "sourceManifest": "https://httpay.xyz/x402-manifest.json",
+  "requiredTags": [
+    "token-intel",
+    "yield",
+    "mev-risk",
+    "bridge",
+    "risk-scoring",
+    "onchain-analytics"
+  ],
+  "rankingLogic": {
+    "positiveSignals": [
+      "Boost agent-decision, agent-tools, agent-essentials, proprietary, analysis, and L2 data categories",
+      "Boost endpoints with requested semantic tags (token-intel, yield, mev-risk, bridge, risk-scoring, onchain-analytics)",
+      "Boost live/real-time/on-chain data endpoints",
+      "Extra boost for compound high-value endpoints (x402-index, token-scanner, wallet-profiler, bridge-rates)"
+    ],
+    "negativeSignals": [
+      "De-prioritize entertainment-first categories: Fun, Games, Novelty, Social, Predictions",
+      "Slightly penalize explicitly simulated/satirical endpoints for serious agent workflows"
+    ]
+  },
+  "top": [
+    {
+      "method": "GET",
+      "path": "/api/token-scanner/:address",
+      "category": "🍯 Agent Tools",
+      "agentPriorityScore": 240,
+      "agentTags": [
+        "token-intel",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "description": "Token safety scanner — honeypot detection, contract analysis, LP check, and safety score for any Base token address (live on-chain data)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet-profiler/:address",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 230,
+      "agentTags": [
+        "token-intel",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "description": "Comprehensive wallet profile: token holdings, recent activity, PnL estimate, risk score. Live on-chain + CoinGecko data."
+    },
+    {
+      "method": "GET",
+      "path": "/api/gas-optimizer",
+      "category": "🍯 Agent Tools",
+      "agentPriorityScore": 190,
+      "agentTags": [
+        "mev-risk",
+        "onchain-analytics"
+      ],
+      "description": "Gas optimizer for Base — current gas price, cost estimates for common operations, and optimal timing recommendation (live on-chain data)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/contract-audit/:address",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 180,
+      "agentTags": [
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "description": "Automated smart contract security scan: vulnerabilities, verified status, proxy detection, owner analysis. Live BaseScan data."
+    },
+    {
+      "method": "GET",
+      "path": "/api/defi-positions/:address",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 180,
+      "agentTags": [
+        "yield",
+        "onchain-analytics"
+      ],
+      "description": "All DeFi positions for a wallet on Base: Aave, Morpho, Aerodrome LP, and more. Live on-chain data."
+    },
+    {
+      "method": "GET",
+      "path": "/api/protocol-tvl/:protocol",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 180,
+      "agentTags": [
+        "yield",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "description": "TVL, yield, and risk metrics for Base protocols via DeFiLlama. Supports Aave, Morpho, Aerodrome, and 2000+ protocols."
+    },
+    {
+      "method": "GET",
+      "path": "/api/bridge-rates",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 170,
+      "agentTags": [
+        "bridge"
+      ],
+      "description": "Compare bridge rates, fees, and speeds across major Base bridges (LI.FI, Stargate, Across, Hop, etc.)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dex-price/:token",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 160,
+      "agentTags": [
+        "token-intel"
+      ],
+      "description": "Real-time token price from multiple DEXes on Base (Aerodrome, UniV3, BaseSwap) via GeckoTerminal. Best route included."
+    },
+    {
+      "method": "GET",
+      "path": "/api/whale-alert-base",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 160,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Latest large transactions on Base (>$10K) in the last hour. Real on-chain USDC/WETH transfer data via BaseScan."
+    },
+    {
+      "method": "GET",
+      "path": "/api/airdrop-checker/:address",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 160,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Check if a wallet is eligible for known upcoming airdrops. Checks on-chain activity against known protocol criteria."
+    },
+    {
+      "method": "GET",
+      "path": "/api/trending-tokens-base",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 160,
+      "agentTags": [
+        "token-intel"
+      ],
+      "description": "Top trending tokens on Base by volume, liquidity, and price movement via GeckoTerminal. Real-time data."
+    },
+    {
+      "method": "GET",
+      "path": "/api/agent-directory",
+      "category": "🍯 Agent Tools",
+      "agentPriorityScore": 150,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "AI agent directory — discover x402-enabled agents and services by capability. Query param: ?q=search_term&category=category"
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-index",
+      "category": "🏆 Proprietary",
+      "agentPriorityScore": 120,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Complete x402 ecosystem index — all known services, endpoints, prices, facilitators, and price comparisons. THE discovery endpoint for AI agents."
+    },
+    {
+      "method": "GET",
+      "path": "/api/nft-floor/:collection",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 120,
+      "agentTags": [],
+      "description": "NFT collection floor price, volume, and stats on Base via Reservoir Protocol API."
+    },
+    {
+      "method": "GET",
+      "path": "/api/erc8004-lookup/:agentId",
+      "category": "🏆 Proprietary",
+      "agentPriorityScore": 110,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Look up ERC-8004 registered agent details from the Base registry contract. On-chain data."
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet-risk/:address",
+      "category": "Tools",
+      "agentPriorityScore": 90,
+      "agentTags": [
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "description": "Wallet risk score — checks tx count, balance, code via Base RPC (live data)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-stats",
+      "category": "🏆 Proprietary",
+      "agentPriorityScore": 90,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Aggregated x402 ecosystem stats — total services, volume estimates, growth metrics. EXCLUSIVE to httpay.xyz."
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-services",
+      "category": "🏆 Proprietary",
+      "agentPriorityScore": 90,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Complete directory of all known x402-enabled services with pricing, categories, and status. Curated by httpay.xyz."
+    },
+    {
+      "method": "GET",
+      "path": "/api/x402-recent-txns",
+      "category": "Analysis",
+      "agentPriorityScore": 85,
+      "agentTags": [
+        "onchain-analytics"
+      ],
+      "description": "Real-time x402 transaction monitor — fetches recent USDC transfers facilitated by known x402 facilitators on Base"
+    },
+    {
+      "method": "GET",
+      "path": "/api/email-validate",
+      "category": "🔥 Agent Essentials",
+      "agentPriorityScore": 80,
+      "agentTags": [],
+      "description": "Validate an email address: format check, MX record lookup, disposable domain detection. Pass ?email= query param."
+    }
+  ]
+}

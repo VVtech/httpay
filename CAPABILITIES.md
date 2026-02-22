@@ -5,6 +5,17 @@
 
 ---
 
+## Agent Discovery Priority (Serious Endpoints)
+
+For agents and distribution/indexing sites, start here:
+
+- `https://httpay.xyz/.well-known/agent-priority.json` — ranked high-value endpoint shortlist
+- `https://httpay.xyz/x402-manifest.json` — full catalog with `agentTags` and `agentPriorityScore`
+- `https://httpay.xyz/.well-known/x402-bazaar.json` — Bazaar-compatible discovery
+- `https://httpay.xyz/openapi.yaml` — OpenAPI tags include: `token-intel`, `yield`, `mev-risk`, `bridge`, `risk-scoring`, `onchain-analytics`
+
+Entertainment endpoints remain available but are intentionally de-emphasized in the agent-priority view.
+
 ## Identity
 
 | Field | Value |
