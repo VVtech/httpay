@@ -15296,6 +15296,492 @@ reg("get", "/api/bridge-intel", "$0.02", "🌉 Bridge Tools",
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 🏦 DEFI INTELLIGENCE — High-value data for DeFi agents
+// Liquidation scanning, DEX volumes, stablecoin monitoring
+// ═══════════════════════════════════════════════════════════════
+
+// Helper: fetch with explicit timeout (reuses pattern from rest of file)
+async function _fetchT(url, opts = {}, ms = 15000) {
+  const { signal: _sig, ...rest } = opts;
+  return fetch(url, { ...rest, signal: AbortSignal.timeout(ms) });
+}
+
+// ─── 1. GET /api/liquidation-scanner ($0.02) ─────────────────────────────────
+reg("get", "/api/liquidation-scanner", "$0.02", "💰 DeFi Intelligence",
+  "Scan Aave V3 + Moonwell on Base for positions with health factor < 1.5. Returns accounts, collateral/debt, estimated liquidation bonus. Essential for liquidation bots.",
+  async (req) => {
+    const maxHf  = Math.min(parseFloat(req.query.maxHf  || "1.5"), 2.0);
+    const limit  = Math.min(parseInt(req.query.limit    || "50"),  200);
+
+    const aavePositions    = [];
+    const moonwellPositions = [];
+    const errors = {};
+
+    // ── Aave V3 on Base via hosted subgraph ─────────────────────
+    // Try multiple public endpoints (no API key required on these free tiers)
+    const AAVE_ENDPOINTS = [
+      "https://subgraph.satsuma-prod.com/2f3e9f33bc29/aavelending/protocol-v3-base/api",
+      "https://api.goldsky.com/api/public/project_clk74pd7lueg738tw9sjh79d6/subgraphs/protocol-v3-base/1.0.0/gn",
+    ];
+    const AAVE_QUERY = `{
+      users(
+        first: ${limit}
+        where: { borrowedReservesCount_gt: 0 }
+        orderBy: healthFactor
+        orderDirection: asc
+      ) {
+        id
+        healthFactor
+        totalCollateralUSD
+        totalDebtUSD
+        borrowedReservesCount
+        reserves(where: { currentTotalDebt_gt: 0 }) {
+          reserve { symbol liquidationThreshold liquidationBonus decimals }
+          currentATokenBalance
+          currentVariableDebt
+          currentStableDebt
+          usageAsCollateralEnabled
+        }
+      }
+    }`;
+
+    let aaveOk = false;
+    for (const url of AAVE_ENDPOINTS) {
+      try {
+        const r = await _fetchT(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: AAVE_QUERY }),
+        }, 12000);
+        if (!r.ok) continue;
+        const { data, errors: gqlErrors } = await r.json();
+        if (gqlErrors?.length) { errors.aaveV3Gql = gqlErrors[0].message; continue; }
+        for (const u of (data?.users || [])) {
+          const hf = u.healthFactor != null ? Number(u.healthFactor) / 1e18 : null;
+          if (hf != null && hf > maxHf) break; // already sorted asc
+          const collateral = (u.reserves || [])
+            .filter(rv => rv.usageAsCollateralEnabled && Number(rv.currentATokenBalance) > 0)
+            .map(rv => ({
+              asset: rv.reserve.symbol,
+              balance: (Number(rv.currentATokenBalance) / 10 ** rv.reserve.decimals).toFixed(6),
+              liquidationThreshold: (Number(rv.reserve.liquidationThreshold) / 1e4).toFixed(4),
+              liquidationBonusPct: `${((Number(rv.reserve.liquidationBonus) / 1e4 - 1) * 100).toFixed(1)}%`,
+            }));
+          const debt = (u.reserves || [])
+            .filter(rv => Number(rv.currentVariableDebt) > 0 || Number(rv.currentStableDebt) > 0)
+            .map(rv => ({
+              asset: rv.reserve.symbol,
+              variableDebt: (Number(rv.currentVariableDebt) / 10 ** rv.reserve.decimals).toFixed(6),
+              stableDebt:   (Number(rv.currentStableDebt)   / 10 ** rv.reserve.decimals).toFixed(6),
+            }));
+          const maxBonus = Math.max(0, ...collateral.map(c => parseFloat(c.liquidationBonusPct)));
+          aavePositions.push({
+            account: u.id,
+            healthFactor: hf != null ? parseFloat(hf.toFixed(4)) : null,
+            totalCollateralUSD: parseFloat(parseFloat(u.totalCollateralUSD).toFixed(2)),
+            totalDebtUSD: parseFloat(parseFloat(u.totalDebtUSD).toFixed(2)),
+            estimatedLiquidationBonus: `${maxBonus.toFixed(1)}%`,
+            riskLevel: hf < 1.05 ? "🔴 CRITICAL" : hf < 1.1 ? "🟠 HIGH" : hf < 1.25 ? "🟡 MEDIUM" : "🟢 LOW",
+            collateral,
+            debt,
+            protocol: "Aave V3",
+            chain: "Base",
+            liquidationTx: "Pool.liquidationCall() at 0xA238Dd80C259a72e81d7e4664a9801593F98d1c5",
+          });
+        }
+        aaveOk = true;
+        break;
+      } catch (e) {
+        errors.aaveV3 = e.message;
+      }
+    }
+    if (!aaveOk && !errors.aaveV3) errors.aaveV3 = "All Aave subgraph endpoints failed";
+
+    // ── Moonwell on Base ─────────────────────────────────────────
+    // Try Moonwell REST API first, then their subgraph
+    try {
+      // Moonwell API returns market + account data
+      const mwRes = await _fetchT(
+        "https://api.moonwell.fi/v1/accounts?network=base&status=risky&limit=100",
+        {}, 12000
+      );
+      if (mwRes.ok) {
+        const mwData = await mwRes.json();
+        const accounts = Array.isArray(mwData) ? mwData : (mwData.accounts || mwData.data || []);
+        for (const a of accounts) {
+          const hf = parseFloat(a.healthFactor || a.health_factor || a.health || 999);
+          if (hf > maxHf) continue;
+          moonwellPositions.push({
+            account: a.address || a.account || a.id,
+            healthFactor: parseFloat(hf.toFixed(4)),
+            totalCollateralUSD: parseFloat((a.totalCollateralUSD || a.collateralValueUSD || 0).toFixed(2)),
+            totalDebtUSD: parseFloat((a.totalDebtUSD || a.borrowValueUSD || 0).toFixed(2)),
+            estimatedLiquidationBonus: "~8%",
+            riskLevel: hf < 1.05 ? "🔴 CRITICAL" : hf < 1.1 ? "🟠 HIGH" : hf < 1.25 ? "🟡 MEDIUM" : "🟢 LOW",
+            liquidatable: a.liquidatable || hf < 1.0,
+            protocol: "Moonwell",
+            chain: "Base",
+            liquidationTx: "mToken.liquidateBorrow() — see https://moonwell.fi/discover",
+          });
+        }
+      } else {
+        // Fallback: Moonwell GraphQL subgraph
+        const MW_GQL = "https://api.goldsky.com/api/public/project_clkz2qxk800ax38uhwxq31bsh/subgraphs/moonwell-base/production/gn";
+        const mwQuery = `{
+          accounts(
+            first: ${limit}
+            where: { hasBorrowed: true }
+            orderBy: health
+            orderDirection: asc
+          ) {
+            id
+            health
+            totalBorrowValueInUSD
+            totalCollateralValueInUSD
+            tokens(where: { storedBorrowBalance_gt: 0 }) {
+              market { underlyingSymbol collateralFactor liquidationIncentive }
+              storedBorrowBalance
+              cTokenBalance
+              enteredMarket
+            }
+          }
+        }`;
+        const mwGql = await _fetchT(MW_GQL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: mwQuery }),
+        }, 12000);
+        if (mwGql.ok) {
+          const { data: mwGqlData } = await mwGql.json();
+          for (const a of (mwGqlData?.accounts || [])) {
+            const hf = parseFloat(a.health || 999);
+            if (hf > maxHf) break;
+            const debtTokens = (a.tokens || []).filter(t => parseFloat(t.storedBorrowBalance) > 0);
+            moonwellPositions.push({
+              account: a.id,
+              healthFactor: parseFloat(hf.toFixed(4)),
+              totalCollateralUSD: parseFloat(parseFloat(a.totalCollateralValueInUSD || 0).toFixed(2)),
+              totalDebtUSD: parseFloat(parseFloat(a.totalBorrowValueInUSD || 0).toFixed(2)),
+              estimatedLiquidationBonus: `${((parseFloat(debtTokens[0]?.market?.liquidationIncentive || 1.08) - 1) * 100).toFixed(1)}%`,
+              riskLevel: hf < 1.05 ? "🔴 CRITICAL" : hf < 1.1 ? "🟠 HIGH" : hf < 1.25 ? "🟡 MEDIUM" : "🟢 LOW",
+              liquidatable: hf < 1.0,
+              debt: debtTokens.map(t => ({ asset: t.market.underlyingSymbol, balance: parseFloat(t.storedBorrowBalance).toFixed(6) })),
+              protocol: "Moonwell",
+              chain: "Base",
+            });
+          }
+        }
+      }
+    } catch (e) {
+      errors.moonwell = e.message;
+    }
+
+    const all = [...aavePositions, ...moonwellPositions]
+      .sort((a, b) => (a.healthFactor ?? 999) - (b.healthFactor ?? 999))
+      .slice(0, limit);
+
+    const critical = all.filter(p => (p.healthFactor ?? 999) < 1.05).length;
+    const high     = all.filter(p => (p.healthFactor ?? 999) >= 1.05 && (p.healthFactor ?? 999) < 1.1).length;
+    const medium   = all.filter(p => (p.healthFactor ?? 999) >= 1.1  && (p.healthFactor ?? 999) < 1.25).length;
+
+    return {
+      scannedAt: new Date().toISOString(),
+      chain: "Base",
+      filter: { maxHealthFactor: maxHf, limit },
+      summary: {
+        totalAtRisk: all.length,
+        critical,
+        high,
+        medium,
+        totalDebtAtRisk: `$${all.reduce((s, p) => s + (p.totalDebtUSD || 0), 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+        byProtocol: { aaveV3: aavePositions.length, moonwell: moonwellPositions.length },
+      },
+      positions: all,
+      protocolAddresses: {
+        aaveV3Pool: "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5",
+        moonwellComptroller: "0xfBb21d0380beE3312B33c4353c8936a0F13EF26C",
+      },
+      tip: "Filter by ?maxHf=1.1 for critical-only positions. ?limit=200 for full scan.",
+      ...(Object.keys(errors).length > 0 ? { dataSourceErrors: errors } : {}),
+    };
+  }
+);
+
+// ─── 2. GET /api/dex-volume ($0.01) ──────────────────────────────────────────
+reg("get", "/api/dex-volume", "$0.01", "💰 DeFi Intelligence",
+  "Real-time DEX volume comparison on Base: UniswapV3, Aerodrome, BaseSwap, SushiSwap. Returns 24h volume per DEX, top pairs by volume, volume trends. Data from DeFiLlama + DexScreener.",
+  async (req) => {
+    const errors = {};
+    let dexBreakdown = [];
+    let totalVolume24h = 0;
+    let totalVolume7d = 0;
+    let change24h = null;
+    const topPairs = [];
+
+    // ── DeFiLlama DEX API for Base ───────────────────────────────
+    try {
+      const llamaRes = await _fetchT(
+        "https://api.llama.fi/overview/dexs/base?excludeTotalDataChart=false&excludeTotalDataChartBreakdown=false&dataType=dailyVolume",
+        {}, 15000
+      );
+      if (llamaRes.ok) {
+        const d = await llamaRes.json();
+        totalVolume24h = d.total24h || 0;
+        totalVolume7d  = d.total7d  || 0;
+        change24h      = d.change_1d ?? null;
+
+        const SLUG_MAP = {
+          "uniswap-v3":    "UniswapV3",
+          "uniswap-v2":    "UniswapV2",
+          "aerodrome":     "Aerodrome",
+          "aerodrome-v1":  "Aerodrome",
+          "baseswap":      "BaseSwap",
+          "basex":         "BaseSwap",
+          "sushiswap":     "SushiSwap",
+          "pancakeswap":   "PancakeSwap",
+          "pancakeswap-v3":"PancakeSwap",
+          "curve":         "Curve",
+          "balancer-v2":   "Balancer",
+          "balancer":      "Balancer",
+          "velodrome":     "Velodrome",
+          "morpho":        "Morpho",
+          "synthswap":     "SynthSwap",
+          "alienbase":     "AlienBase",
+          "dackie":        "Dackie",
+          "swapbased":     "SwapBased",
+          "horizondex":    "HorizonDex",
+        };
+
+        dexBreakdown = ((d.protocols || []).slice(0, 20)).map(p => {
+          const name = SLUG_MAP[p.slug?.toLowerCase()] || p.displayName || p.name || p.slug;
+          const vol24 = p.dailyVolume || p.total24h || 0;
+          const vol7d  = p.total7d || 0;
+          const chg1d  = p.change_1d ?? null;
+          const share  = totalVolume24h > 0 ? ((vol24 / totalVolume24h) * 100).toFixed(1) : null;
+          return {
+            name,
+            slug: p.slug,
+            volume24h: `$${Math.round(vol24).toLocaleString()}`,
+            volume24hRaw: vol24,
+            volume7d: vol7d > 0 ? `$${Math.round(vol7d).toLocaleString()}` : null,
+            change24h: chg1d != null ? `${chg1d > 0 ? "+" : ""}${parseFloat(chg1d).toFixed(1)}%` : null,
+            marketShare: share ? `${share}%` : null,
+            trend: chg1d > 10 ? "🔥 Surging" : chg1d > 0 ? "📈 Up" : chg1d < -10 ? "📉 Falling" : chg1d != null ? "📊 Stable" : null,
+          };
+        }).sort((a, b) => b.volume24hRaw - a.volume24hRaw);
+      }
+    } catch (e) {
+      errors.defillama = e.message;
+    }
+
+    // ── DexScreener: top pairs for key DEXes ─────────────────────
+    try {
+      // Fetch top pairs for WETH and USDC — most liquid pairs on Base
+      const WETH  = "0x4200000000000000000000000000000000000006";
+      const USDC  = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+      const dsRes = await _fetchT(
+        `https://api.dexscreener.com/tokens/v1/base/${WETH},${USDC}`,
+        { headers: { "Accept": "application/json" } },
+        10000
+      );
+      if (dsRes.ok) {
+        const dsData = await dsRes.json();
+        const pairs  = Array.isArray(dsData) ? dsData : (dsData.pairs || []);
+        const dexOrder = ["uniswapv3", "aerodrome", "baseswap", "sushiswap", "pancakeswap", "curve"];
+        const sorted = pairs
+          .filter(p => p.chainId === "base" && (p.volume?.h24 || 0) > 0)
+          .sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0));
+        for (const p of sorted.slice(0, 25)) {
+          topPairs.push({
+            pair:          `${p.baseToken?.symbol || "?"}/${p.quoteToken?.symbol || "?"}`,
+            dex:           p.dexId,
+            volume24h:     `$${Math.round(p.volume?.h24 || 0).toLocaleString()}`,
+            volume24hRaw:  p.volume?.h24 || 0,
+            priceUsd:      p.priceUsd ? `$${parseFloat(p.priceUsd).toFixed(6)}` : null,
+            priceChange24h: p.priceChange?.h24 != null ? `${p.priceChange.h24 > 0 ? "+" : ""}${p.priceChange.h24.toFixed(2)}%` : null,
+            liquidityUsd:  p.liquidity?.usd ? `$${Math.round(p.liquidity.usd).toLocaleString()}` : null,
+            txCount24h:    ((p.txns?.h24?.buys || 0) + (p.txns?.h24?.sells || 0)) || null,
+            pairAddress:   p.pairAddress,
+          });
+        }
+      }
+    } catch (e) {
+      errors.dexscreener = e.message;
+    }
+
+    const fmt = v => v > 0 ? `$${Math.round(v).toLocaleString()}` : "N/A";
+
+    return {
+      chain:       "Base",
+      updatedAt:   new Date().toISOString(),
+      summary: {
+        totalVolume24h: fmt(totalVolume24h),
+        totalVolume7d:  fmt(totalVolume7d),
+        change24h:      change24h != null ? `${change24h > 0 ? "+" : ""}${parseFloat(change24h).toFixed(1)}%` : null,
+        topDex:         dexBreakdown[0]?.name || "N/A",
+        topDexShare:    dexBreakdown[0]?.marketShare || "N/A",
+        activeDexes:    dexBreakdown.length,
+        volumeTrend:    change24h > 5 ? "🔥 Rising" : change24h < -5 ? "📉 Falling" : "📊 Stable",
+      },
+      dexBreakdown,
+      topPairsByVolume: topPairs.slice(0, 15),
+      focusDexes: ["UniswapV3", "Aerodrome", "BaseSwap", "SushiSwap"],
+      sources:    ["DeFiLlama DEX API", "DexScreener"],
+      ...(Object.keys(errors).length > 0 ? { dataSourceErrors: errors } : {}),
+    };
+  }
+);
+
+// ─── 3. GET /api/stablecoin-monitor ($0.01) ───────────────────────────────────
+reg("get", "/api/stablecoin-monitor", "$0.01", "💰 DeFi Intelligence",
+  "Monitor stablecoin prices vs peg, 24h supply flows, and depeg alerts on Base. Covers USDC, USDT, DAI, EURC, USDbC. Uses CoinGecko + DeFiLlama.",
+  async (req) => {
+    const STABLES = [
+      { id: "usd-coin",                symbol: "USDC",  address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", peg: 1.0, pegCcy: "USD" },
+      { id: "tether",                  symbol: "USDT",  address: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", peg: 1.0, pegCcy: "USD" },
+      { id: "dai",                     symbol: "DAI",   address: "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb", peg: 1.0, pegCcy: "USD" },
+      { id: "euro-coin",               symbol: "EURC",  address: "0x60a3e35cc302bfa44cb288bc5a4f316fdb1adb42", peg: 1.0, pegCcy: "EUR" },
+      { id: "usd-base-coin",           symbol: "USDbC", address: "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA", peg: 1.0, pegCcy: "USD" },
+    ];
+    const DEPEG_THRESHOLD = parseFloat(req.query.depegThreshold || "0.005"); // 0.5% default
+
+    const errors = {};
+    let prices    = {};
+    let supplyMap = {};
+
+    // ── CoinGecko prices ─────────────────────────────────────────
+    try {
+      const ids = STABLES.map(s => s.id).join(",");
+      const cgRes = await _fetchT(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd,eur&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`,
+        {}, 10000
+      );
+      if (cgRes.ok) prices = await cgRes.json();
+    } catch (e) {
+      errors.prices = e.message;
+    }
+
+    // ── DeFiLlama stablecoin supply & chain breakdowns ───────────
+    try {
+      const llamaRes = await _fetchT("https://stablecoins.llama.fi/stablecoins?includePrices=true", {}, 15000);
+      if (llamaRes.ok) {
+        const { peggedAssets = [] } = await llamaRes.json();
+        const targetSyms = new Set(STABLES.map(s => s.symbol.toUpperCase()));
+        for (const asset of peggedAssets) {
+          if (!targetSyms.has((asset.symbol || "").toUpperCase())) continue;
+          const baseChain = asset.chainCirculating?.Base || {};
+          supplyMap[asset.symbol.toUpperCase()] = {
+            name:          asset.name,
+            pegType:       asset.pegType,
+            pegMechanism:  asset.pegMechanism,
+            totalUSD:      asset.circulating?.peggedUSD || 0,
+            baseUSD:       baseChain.current?.peggedUSD || 0,
+            basePrev:      baseChain.circulatingPrevDay?.peggedUSD || baseChain.current?.peggedUSD || 0,
+            chains:        Object.keys(asset.chainCirculating || {}),
+            price:         asset.price || null,
+          };
+        }
+      }
+    } catch (e) {
+      errors.supply = e.message;
+    }
+
+    // EUR/USD for EURC peg calculation
+    let eurUsd = 1.09;
+    try {
+      const fxRes = await _fetchT("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=eur", {}, 5000);
+      if (fxRes.ok) {
+        const fxData = await fxRes.json();
+        // 1 USDT ≈ 1 USD, so USD/EUR = EUR price of USDT
+        if (fxData.tether?.eur) eurUsd = 1 / fxData.tether.eur;
+      }
+    } catch (_) { /* use fallback */ }
+
+    const depegAlerts = [];
+
+    const stablecoins = STABLES.map(s => {
+      const pg  = prices[s.id] || {};
+      const sup = supplyMap[s.symbol.toUpperCase()] || {};
+
+      // Price vs peg
+      let priceUsd   = pg.usd    ?? null;
+      let priceVsPeg = null;
+      let depegPct   = null;
+
+      if (priceUsd != null) {
+        if (s.pegCcy === "EUR") {
+          // EURC target = 1 EUR; compare via EUR/USD
+          priceVsPeg = priceUsd / eurUsd;
+        } else {
+          priceVsPeg = priceUsd;
+        }
+        depegPct = ((priceVsPeg - s.peg) / s.peg) * 100;
+      }
+
+      const isDepegged = depegPct != null && Math.abs(depegPct) > DEPEG_THRESHOLD * 100;
+      if (isDepegged) {
+        depegAlerts.push({
+          symbol:    s.symbol,
+          deviation: `${depegPct > 0 ? "+" : ""}${depegPct.toFixed(3)}%`,
+          severity:  Math.abs(depegPct) > 2 ? "🔴 SEVERE" : Math.abs(depegPct) > 0.5 ? "🟠 HIGH" : "🟡 MINOR",
+        });
+      }
+
+      // Supply flows
+      const baseSupply  = sup.baseUSD  || 0;
+      const basePrev    = sup.basePrev  || baseSupply;
+      const flowUsd     = baseSupply - basePrev;
+      const flowPct     = basePrev > 0 ? (flowUsd / basePrev) * 100 : 0;
+
+      return {
+        symbol:      s.symbol,
+        address:     s.address,
+        peg:         `${s.peg} ${s.pegCcy}`,
+        currentPriceUsd:   priceUsd    != null ? `$${priceUsd.toFixed(6)}`    : "N/A",
+        priceVsPeg:  priceVsPeg != null ? `${priceVsPeg.toFixed(6)} ${s.pegCcy}` : "N/A",
+        depegPct:    depegPct   != null ? `${depegPct > 0 ? "+" : ""}${depegPct.toFixed(4)}%` : null,
+        pegStatus:   isDepegged
+          ? `⚠️ DEPEGGED ${Math.abs(depegPct).toFixed(3)}%`
+          : (depegPct != null ? "✅ On-peg" : "❓ No price data"),
+        change24h:   pg.usd_24h_change != null
+          ? `${pg.usd_24h_change > 0 ? "+" : ""}${pg.usd_24h_change.toFixed(4)}%`
+          : null,
+        marketCap:   pg.usd_market_cap  ? `$${Math.round(pg.usd_market_cap).toLocaleString()}`  : null,
+        volume24h:   pg.usd_24h_vol     ? `$${Math.round(pg.usd_24h_vol).toLocaleString()}`     : null,
+        supply: {
+          totalCirculating: sup.totalUSD ? `$${Math.round(sup.totalUSD).toLocaleString()}` : "N/A",
+          onBase:           baseSupply   ? `$${Math.round(baseSupply).toLocaleString()}`   : "N/A",
+          flow24h:          baseSupply   ? `${flowUsd > 0 ? "+" : ""}$${Math.round(Math.abs(flowUsd)).toLocaleString()} (${flowPct > 0 ? "+" : ""}${flowPct.toFixed(2)}%)` : "N/A",
+          flowDirection:    flowUsd > 100000 ? "📈 Inflow" : flowUsd < -100000 ? "📉 Outflow" : "↔️ Stable",
+          chains:           sup.chains || [],
+          pegMechanism:     sup.pegMechanism || "unknown",
+        },
+      };
+    });
+
+    return {
+      monitoredAt:   new Date().toISOString(),
+      chain:         "Base",
+      depegThreshold: `${(DEPEG_THRESHOLD * 100).toFixed(2)}%`,
+      summary: {
+        totalMonitored:  stablecoins.length,
+        onPeg:           stablecoins.length - depegAlerts.length,
+        depegged:        depegAlerts.length,
+        overallHealth:   depegAlerts.length === 0
+          ? "✅ All stablecoins on-peg"
+          : `⚠️ ${depegAlerts.length} stablecoin(s) depegged!`,
+        depegAlerts,
+      },
+      stablecoins,
+      eurUsdRate:    parseFloat(eurUsd.toFixed(4)),
+      sources:       ["CoinGecko", "DeFiLlama Stablecoin API"],
+      tip:           "Use ?depegThreshold=0.001 for stricter 0.1% monitoring",
+      ...(Object.keys(errors).length > 0 ? { dataSourceErrors: errors } : {}),
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
