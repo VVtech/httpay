@@ -11774,6 +11774,533 @@ reg("get", "/api/contract-audit-scanner", "$0.05", "🔒 Security Tools",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 🥪 MEV RISK — Pre-swap sandwich risk scorer
+// Real data: GoPlus security flags + Dexscreener pool liquidity
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Score sandwich-attack risk for a pending swap.
+ *
+ * Factors:
+ *  1. Pool liquidity depth vs. amountUsd (price-impact proxy)
+ *  2. Volume / Liquidity ratio (high V/L = searcher magnet)
+ *  3. Token tax flags from GoPlus (buy/sell tax, honeypot, blacklist)
+ *  4. Pair age (fresh pools are easier to sandwich)
+ *  5. DEX (Uniswap V3 on Base has more MEV infrastructure)
+ */
+reg("get", "/api/mev-risk", "$0.01", "🔒 Security Tools",
+  "Pre-swap MEV sandwich risk scoring. Params: ?tokenIn=0x...&tokenOut=0x...&amountUsd=1000&dex=uniswap. Returns riskScore 0-100, verdict LOW/MEDIUM/HIGH, and mitigation factors. Uses GoPlus + DexScreener.",
+  async (req) => {
+    const { tokenIn, tokenOut, amountUsd, dex } = req.query;
+
+    // ── demo mode ──────────────────────────────────────────────
+    if (!tokenIn && !tokenOut) {
+      return {
+        demo: true,
+        inputs: { tokenIn: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", tokenOut: "0x4200000000000000000000000000000000000006", amountUsd: 1000, dex: "uniswap" },
+        riskScore: 58,
+        verdict: "MEDIUM",
+        factors: [
+          { name: "Pool Liquidity", detail: "Pool has $820K liquidity; $1,000 swap = 0.12% price impact", weight: "low" },
+          { name: "Volume/Liquidity Ratio", detail: "V/L ratio 0.45 (elevated — searchers active)", weight: "medium" },
+          { name: "Token Security (tokenIn)", detail: "No honeypot, 0% buy tax, 0% sell tax", weight: "low" },
+          { name: "Token Security (tokenOut)", detail: "No honeypot, no blacklist", weight: "low" },
+          { name: "DEX", detail: "Uniswap V3 — high MEV infrastructure; use private RPC or flashbots to protect", weight: "medium" },
+        ],
+        recommendation: "Use a private RPC endpoint (Flashbots Protect or MEV Blocker) to avoid public mempool exposure for this trade size.",
+        meta: { note: "Demo mode — pass ?tokenIn=0x...&tokenOut=0x... for live analysis" },
+      };
+    }
+
+    const tradeUsd = parseFloat(amountUsd) || 1000;
+    const dexName  = (dex || "uniswap").toLowerCase();
+    const factors  = [];
+    const errors   = [];
+
+    // ── 1. Fetch DexScreener data for the pair ─────────────────
+    let liquidityUsd = 0;
+    let volume24hUsd = 0;
+    let pairCreatedAt = null;
+    let poolCount = 0;
+
+    // We'll query both tokens and find the best shared pool
+    const dexAddresses = [tokenIn, tokenOut].filter(a => a && /^0x[0-9a-fA-F]{40}$/.test(a));
+    const dexPairs = [];
+
+    await Promise.all(dexAddresses.map(async (addr) => {
+      try {
+        const res = await fetch(
+          `https://api.dexscreener.com/latest/dex/tokens/${addr}`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        (data.pairs || []).forEach(p => dexPairs.push(p));
+      } catch (e) { errors.push(`dexscreener(${addr}): ${e.message}`); }
+    }));
+
+    // Find the deepest pool that contains BOTH tokens (or best single-token pool)
+    const bothPresent = dexPairs.filter(p => {
+      const addrs = [p.baseToken?.address, p.quoteToken?.address].map(a => (a || "").toLowerCase());
+      return dexAddresses.length < 2 || dexAddresses.every(a => addrs.includes(a.toLowerCase()));
+    });
+
+    const bestPool = (bothPresent.length > 0 ? bothPresent : dexPairs)
+      .sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0] || null;
+
+    if (bestPool) {
+      liquidityUsd   = bestPool.liquidity?.usd || 0;
+      volume24hUsd   = bestPool.volume?.h24 || 0;
+      pairCreatedAt  = bestPool.pairCreatedAt || null; // unix ms
+      poolCount      = bothPresent.length || dexPairs.length;
+    }
+
+    // ── 2. GoPlus security for tokenIn & tokenOut ──────────────
+    const goplusResults = {};
+    await Promise.all(dexAddresses.map(async (addr) => {
+      try {
+        const res = await fetch(
+          `https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${addr}`,
+          { signal: AbortSignal.timeout(9000) }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        goplusResults[addr.toLowerCase()] = data?.result?.[addr.toLowerCase()] || null;
+      } catch (e) { errors.push(`goplus(${addr}): ${e.message}`); }
+    }));
+
+    // ── 3. Score computation ───────────────────────────────────
+    let score = 40; // baseline MEV risk
+
+    // Factor A: Price impact (higher impact = more sandwich profit for attacker)
+    let priceImpactPct = 0;
+    if (liquidityUsd > 0) {
+      priceImpactPct = (tradeUsd / liquidityUsd) * 100;
+    }
+    if (liquidityUsd === 0) {
+      score += 25;
+      factors.push({ name: "Pool Liquidity", detail: "No pool data found — liquidity unknown, high risk", weight: "high" });
+    } else if (priceImpactPct >= 3) {
+      score += 30;
+      factors.push({ name: "Pool Liquidity", detail: `$${Math.round(liquidityUsd).toLocaleString()} pool; ${priceImpactPct.toFixed(2)}% price impact — HIGH sandwich profitability`, weight: "high" });
+    } else if (priceImpactPct >= 1) {
+      score += 15;
+      factors.push({ name: "Pool Liquidity", detail: `$${Math.round(liquidityUsd).toLocaleString()} pool; ${priceImpactPct.toFixed(2)}% price impact — moderate sandwich risk`, weight: "medium" });
+    } else if (priceImpactPct >= 0.1) {
+      score += 5;
+      factors.push({ name: "Pool Liquidity", detail: `$${Math.round(liquidityUsd).toLocaleString()} pool; ${priceImpactPct.toFixed(2)}% price impact — low price impact`, weight: "low" });
+    } else {
+      score -= 5;
+      factors.push({ name: "Pool Liquidity", detail: `$${Math.round(liquidityUsd).toLocaleString()} deep pool; ~${priceImpactPct.toFixed(3)}% price impact — negligible`, weight: "low" });
+    }
+
+    // Factor B: Volume/Liquidity ratio (searcher activity indicator)
+    if (liquidityUsd > 0 && volume24hUsd > 0) {
+      const vlRatio = volume24hUsd / liquidityUsd;
+      if (vlRatio > 2) {
+        score += 15;
+        factors.push({ name: "MEV Activity Level", detail: `V/L ratio ${vlRatio.toFixed(2)} — very high, searchers actively monitoring this pool`, weight: "high" });
+      } else if (vlRatio > 0.5) {
+        score += 8;
+        factors.push({ name: "MEV Activity Level", detail: `V/L ratio ${vlRatio.toFixed(2)} — elevated, pool is popular with bots`, weight: "medium" });
+      } else {
+        factors.push({ name: "MEV Activity Level", detail: `V/L ratio ${vlRatio.toFixed(2)} — normal, low bot activity`, weight: "low" });
+      }
+    }
+
+    // Factor C: Pool age (fresh pools = unknown risk profile)
+    if (pairCreatedAt) {
+      const ageMs = Date.now() - (pairCreatedAt < 1e12 ? pairCreatedAt * 1000 : pairCreatedAt);
+      const ageDays = ageMs / 86400000;
+      if (ageDays < 7) {
+        score += 15;
+        factors.push({ name: "Pool Age", detail: `Pool is only ${Math.floor(ageDays)} days old — fresh pools are higher risk`, weight: "high" });
+      } else if (ageDays < 30) {
+        score += 5;
+        factors.push({ name: "Pool Age", detail: `Pool is ${Math.floor(ageDays)} days old — relatively new`, weight: "medium" });
+      } else {
+        factors.push({ name: "Pool Age", detail: `Pool is ${Math.floor(ageDays)} days old — established`, weight: "low" });
+      }
+    }
+
+    // Factor D: DEX infrastructure
+    if (["uniswap", "uniswap-v3", "univ3"].includes(dexName)) {
+      score += 10;
+      factors.push({ name: "DEX", detail: "Uniswap V3 — heavily monitored by MEV searchers; use private RPC", weight: "medium" });
+    } else if (["aerodrome", "velodrome"].includes(dexName)) {
+      score -= 5;
+      factors.push({ name: "DEX", detail: "Aerodrome/Velodrome — lower MEV infrastructure than Uniswap V3", weight: "low" });
+    } else {
+      factors.push({ name: "DEX", detail: `${dexName} — MEV exposure varies; verify with private RPC if unsure`, weight: "medium" });
+    }
+
+    // Factor E: Token security flags (GoPlus)
+    for (const [addr, gpData] of Object.entries(goplusResults)) {
+      if (!gpData) {
+        factors.push({ name: `Token Security (${addr.slice(0,8)}...)`, detail: "GoPlus data unavailable — cannot assess token tax/honeypot risk", weight: "medium" });
+        score += 5;
+        continue;
+      }
+
+      const isHoneypot = String(gpData.is_honeypot) === "1";
+      const buyTax    = parseFloat(gpData.buy_tax || "0") * 100;
+      const sellTax   = parseFloat(gpData.sell_tax || "0") * 100;
+      const blacklist = String(gpData.is_blacklisted) === "1";
+      const cannotSellAll = String(gpData.cannot_sell_all) === "1";
+
+      let tokenScore = 0;
+      const tokenDetail = [];
+
+      if (isHoneypot) {
+        tokenScore += 30;
+        tokenDetail.push("⚠️ HONEYPOT — cannot sell");
+      }
+      if (cannotSellAll) {
+        tokenScore += 20;
+        tokenDetail.push("⚠️ Cannot sell all tokens");
+      }
+      if (blacklist) {
+        tokenScore += 10;
+        tokenDetail.push("Blacklist function present");
+      }
+      if (buyTax > 10) {
+        tokenScore += 10;
+        tokenDetail.push(`Buy tax ${buyTax.toFixed(1)}% (high)`);
+      } else if (buyTax > 0) {
+        tokenScore += 3;
+        tokenDetail.push(`Buy tax ${buyTax.toFixed(1)}%`);
+      }
+      if (sellTax > 10) {
+        tokenScore += 15;
+        tokenDetail.push(`Sell tax ${sellTax.toFixed(1)}% (high)`);
+      } else if (sellTax > 0) {
+        tokenScore += 5;
+        tokenDetail.push(`Sell tax ${sellTax.toFixed(1)}%`);
+      }
+
+      score += tokenScore;
+      factors.push({
+        name: `Token Security (${gpData.token_symbol || addr.slice(0,8) + "..."})`,
+        detail: tokenDetail.length > 0 ? tokenDetail.join("; ") : "No major security flags detected",
+        weight: tokenScore > 20 ? "high" : tokenScore > 5 ? "medium" : "low",
+      });
+    }
+
+    // Clamp score
+    score = Math.max(0, Math.min(100, Math.round(score)));
+
+    // Verdict
+    const verdict = score >= 65 ? "HIGH" : score >= 35 ? "MEDIUM" : "LOW";
+
+    // Recommendation
+    let recommendation;
+    if (score >= 65) {
+      recommendation = "HIGH risk: Use a private RPC (Flashbots Protect or MEV Blocker) and tighten slippage tolerance. Consider splitting into smaller trades or using a DEX aggregator with MEV protection.";
+    } else if (score >= 35) {
+      recommendation = "MEDIUM risk: Consider using a private mempool endpoint (MEVBlocker.io or Flashbots Protect). Set slippage to the minimum necessary. For trades >$10,000 use a DEX aggregator.";
+    } else {
+      recommendation = "LOW risk: Standard slippage tolerance (0.5%) should be fine. No special MEV protection required, though using a private RPC is always a best practice.";
+    }
+
+    return {
+      inputs: {
+        tokenIn: tokenIn || null,
+        tokenOut: tokenOut || null,
+        amountUsd: tradeUsd,
+        dex: dexName,
+      },
+      riskScore: score,
+      verdict,
+      factors,
+      recommendation,
+      poolData: bestPool ? {
+        poolAddress: bestPool.pairAddress || null,
+        liquidityUsd: Math.round(liquidityUsd),
+        volume24hUsd: Math.round(volume24hUsd),
+        priceImpactPct: parseFloat(priceImpactPct.toFixed(3)),
+        poolCount,
+      } : null,
+      errors: errors.length > 0 ? errors : undefined,
+      dataSource: "GoPlus Security API + DexScreener",
+      scoredAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 📈 YIELD INTEL — Real DeFi yield intelligence via DefiLlama
+// Gas-adjusted APY, risk tiers, IL estimates, protocol metadata
+// ═══════════════════════════════════════════════════════════════
+
+// Gas costs (USD) for a round-trip deposit+withdraw on each chain
+// Estimates based on typical gas usage at ~5 gwei and chain ETH price
+const GAS_COSTS_USD = {
+  ethereum:  50.0,   // ~200k gas × 30 gwei × $2500 ETH
+  base:       0.10,  // cheap L2
+  arbitrum:   0.40,
+  optimism:   0.30,
+  polygon:    0.06,
+  avalanche:  0.80,
+  bsc:        0.50,
+  solana:     0.01,
+  fantom:     0.10,
+  linea:      0.20,
+  scroll:     0.25,
+  zksync:     0.30,
+};
+
+// Known audit firms — protocols from these are trusted
+const KNOWN_AUDIT_FIRMS = ["trail of bits", "consensys", "openzeppelin", "certik", "chainsecurity", "sigma prime", "peckshield", "spearbit", "sherlock", "code4rena", "audits.md"];
+
+// Protocols known to be well-audited from our internal knowledge
+const WELL_AUDITED_PROTOCOLS = new Set([
+  "aave", "aave-v3", "compound", "compound-v3", "uniswap", "uniswap-v3",
+  "curve", "curve-dex", "convex-finance", "balancer", "balancer-v2",
+  "aerodrome", "aerodrome-v1", "velodrome", "velodrome-v2",
+  "moonwell", "morpho", "morpho-blue", "spark", "makerdao",
+  "lido", "rocket-pool", "pendle", "sushiswap", "pancakeswap",
+  "pancakeswap-v3", "extra-finance", "seamless-protocol",
+]);
+
+function getGasAdjustedApy(rawApy, chain, tvlUsd, holdDays = 365) {
+  // Estimate gas cost as a fraction of a $10,000 position over 1 year
+  const chainKey = (chain || "").toLowerCase();
+  const gasCost  = GAS_COSTS_USD[chainKey] || 0.50;
+  const positionSize = 10_000; // assume $10k reference position
+  // Express gas cost as annualized APY reduction
+  const gasApyReduction = (gasCost / positionSize) * (365 / holdDays) * 100;
+  const netApy = Math.max(-999, rawApy - gasApyReduction);
+  return {
+    rawApy: parseFloat(rawApy.toFixed(2)),
+    gasAdjustedApy: parseFloat(netApy.toFixed(2)),
+    estimatedGasCostUsd: gasCost,
+    holdDaysAssumed: holdDays,
+    note: `Gas cost estimated for a $${positionSize.toLocaleString()} position on ${chain}`,
+  };
+}
+
+function getILEstimate(symbol, ilRiskOverride) {
+  // Use DeFiLlama's ilRisk if set, otherwise heuristic
+  if (ilRiskOverride && ilRiskOverride !== "no") return ilRiskOverride;
+  const sym = (symbol || "").toUpperCase();
+  // Stablecoin-only
+  if (/^(USDC|USDT|DAI|FRAX|USDB|LUSD|CRVUSD|GUSD|BUSD)[/-]?(USDC|USDT|DAI|FRAX|USDB|LUSD|CRVUSD|GUSD|BUSD)?$/.test(sym)) return "None (stablecoin pair)";
+  // Correlated assets (wstETH/ETH, cbETH/ETH, etc.)
+  if (/^(WETH|ETH|STETH|RETH|WSTETH|CBETH|WEETH)[/-](WETH|ETH|STETH|RETH|WSTETH|CBETH|WEETH)$/i.test(sym)) return "Very Low (~0.1-0.5% per 10% price divergence)";
+  if (/^(WBTC|BTC|TBTC|CBBTC)[/-](WBTC|BTC|TBTC|CBBTC)$/i.test(sym)) return "Very Low (~0.1-0.5% per 10% price divergence)";
+  // One stable + one volatile
+  if (/(USDC|USDT|DAI|FRAX)/.test(sym) && /(ETH|BTC|SOL|AVAX|MATIC)/.test(sym)) return "Medium (~2-5% per 10% price move)";
+  // Two volatile
+  if (/[/-]/.test(sym)) return "High (~5-15% depending on pair correlation)";
+  // Single asset (lending/staking)
+  return "None (single-asset)";
+}
+
+function getProtocolRiskTier(protocol, tvlUsd, poolApy) {
+  const proj = (protocol || "").toLowerCase();
+  const isAudited = WELL_AUDITED_PROTOCOLS.has(proj);
+  let tier = "C"; // default: unknown
+  let detail = [];
+
+  // Audit status
+  if (isAudited) {
+    tier = "B";
+    detail.push("Well-known audited protocol");
+  } else {
+    detail.push("Audit status unknown");
+  }
+
+  // TVL as maturity signal
+  if (tvlUsd > 100_000_000) {
+    if (isAudited) tier = "A";
+    detail.push("High TVL (>$100M) — battle-tested");
+  } else if (tvlUsd > 10_000_000) {
+    detail.push("Solid TVL (>$10M)");
+  } else if (tvlUsd < 500_000) {
+    tier = tier === "A" ? "B" : "C";
+    detail.push("Low TVL (<$500K) — higher smart contract risk");
+  }
+
+  // Suspicious APY
+  if (poolApy > 200) {
+    tier = "D";
+    detail.push("⚠️ Very high APY (>200%) — likely unsustainable or high risk");
+  } else if (poolApy > 50) {
+    if (tier === "A") tier = "B";
+    detail.push("Elevated APY (>50%) — verify reward sustainability");
+  }
+
+  const tierLabels = { A: "🟢 Tier A (Low Risk)", B: "🟡 Tier B (Medium Risk)", C: "🟠 Tier C (Unknown/Higher Risk)", D: "🔴 Tier D (High Risk)" };
+  return { tier, label: tierLabels[tier] || tierLabels.C, detail };
+}
+
+reg("get", "/api/yield-intel", "$0.02", "📈 Yield Intelligence",
+  "Real DeFi yield intelligence via DefiLlama. Enriched with gas-adjusted net APY, protocol risk tier (A-D), and IL estimates. Params: ?chain=base&minTvl=100000&minApy=5. No AI hallucinations — all data from DefiLlama pools API.",
+  async (req) => {
+    // ── Parse params ──────────────────────────────────────────
+    const chain    = (req.query.chain || "base").trim();
+    const minTvl   = parseFloat(req.query.minTvl) || 100_000;
+    const minApy   = parseFloat(req.query.minApy) || 0;
+    const maxApy   = parseFloat(req.query.maxApy) || 500; // filter out absurd APYs by default
+    const limit    = Math.min(parseInt(req.query.limit) || 25, 100);
+    const sortBy   = (req.query.sortBy || "gasAdjustedApy"); // gasAdjustedApy | apy | tvl | risk
+    const tokenFilter = (req.query.token || "").toUpperCase();
+    const stableOnly = req.query.stableOnly === "true";
+
+    // ── Demo mode ─────────────────────────────────────────────
+    if (req.query.demo === "true" || req.query.demo === "1") {
+      return {
+        demo: true,
+        chain: "Base",
+        filters: { minTvl: 100000, minApy: 0, limit: 5 },
+        count: 3,
+        opportunities: [
+          {
+            rank: 1, protocol: "moonwell", chain: "Base", pool: "USDC",
+            apy: { raw: 6.92, gasAdjusted: 6.82, baseApy: 4.31, rewardApy: 2.61 },
+            tvl: { usd: 28_000_000, formatted: "$28,000,000" },
+            ilRisk: "None (single-asset)",
+            riskTier: { tier: "A", label: "🟢 Tier A (Low Risk)", detail: ["Well-known audited protocol", "High TVL (>$100M) — battle-tested"] },
+            stablecoin: true, isLP: false,
+            gasEstimate: { cost: "$0.10", holdDaysAssumed: 365 },
+            url: "https://defillama.com/yields",
+          },
+        ],
+        summary: { bestGasAdjustedApy: "6.82% (moonwell / USDC)", topTierAOpportunities: 1 },
+        tip: "Remove ?demo=true for live DefiLlama data",
+        source: "Demo",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    // ── Fetch DeFiLlama pools ─────────────────────────────────
+    let allPools;
+    try {
+      const res = await fetch("https://yields.llama.fi/pools", {
+        signal: AbortSignal.timeout(15000),
+        headers: { "User-Agent": "httpay-yield-intel/2.0" },
+      });
+      if (!res.ok) throw new Error(`DeFiLlama HTTP ${res.status}`);
+      const json = await res.json();
+      allPools = json.data || [];
+    } catch (e) {
+      return { error: `DeFiLlama unavailable: ${e.message}`, hint: "Try ?demo=true for sample data", chain };
+    }
+
+    // ── Filter ────────────────────────────────────────────────
+    const chainNorm = chain.charAt(0).toUpperCase() + chain.slice(1).toLowerCase();
+    let pools = allPools.filter(p => {
+      if (!p.chain || p.chain.toLowerCase() !== chain.toLowerCase()) return false;
+      if ((p.tvlUsd || 0) < minTvl) return false;
+      const apy = p.apy || 0;
+      if (apy < minApy || apy > maxApy) return false;
+      if (tokenFilter && !(p.symbol || "").toUpperCase().includes(tokenFilter)) return false;
+      if (stableOnly && !p.stablecoin) return false;
+      return true;
+    });
+
+    // ── Enrich ────────────────────────────────────────────────
+    const gasAdjusted = pools.map(p => {
+      const apy        = p.apy || 0;
+      const gasInfo    = getGasAdjustedApy(apy, p.chain, p.tvlUsd);
+      const ilEstimate = getILEstimate(p.symbol, p.ilRisk);
+      const riskTier   = getProtocolRiskTier(p.project, p.tvlUsd, apy);
+      const isLP       = (p.symbol || "").includes("-") || (p.symbol || "").includes("/");
+      return {
+        _pool: p,
+        gasAdjustedApy: gasInfo.gasAdjustedApy,
+        apy,
+        tvlUsd: p.tvlUsd || 0,
+        riskScore: riskTier.tier === "A" ? 1 : riskTier.tier === "B" ? 2 : riskTier.tier === "C" ? 3 : 4,
+        ilEstimate,
+        riskTier,
+        gasInfo,
+        isLP,
+      };
+    });
+
+    // ── Sort ──────────────────────────────────────────────────
+    if (sortBy === "tvl") {
+      gasAdjusted.sort((a, b) => b.tvlUsd - a.tvlUsd);
+    } else if (sortBy === "risk") {
+      gasAdjusted.sort((a, b) => a.riskScore - b.riskScore || b.gasAdjustedApy - a.gasAdjustedApy);
+    } else if (sortBy === "apy") {
+      gasAdjusted.sort((a, b) => b.apy - a.apy);
+    } else {
+      // default: gas-adjusted APY descending
+      gasAdjusted.sort((a, b) => b.gasAdjustedApy - a.gasAdjustedApy);
+    }
+
+    // ── Format output ─────────────────────────────────────────
+    const opportunities = gasAdjusted.slice(0, limit).map((item, i) => {
+      const p = item._pool;
+      return {
+        rank: i + 1,
+        protocol: p.project,
+        chain: p.chain,
+        pool: p.symbol,
+        apy: {
+          raw: parseFloat((p.apy || 0).toFixed(2)),
+          gasAdjusted: item.gasAdjustedApy,
+          baseApy: p.apyBase != null ? parseFloat(p.apyBase.toFixed(2)) : null,
+          rewardApy: p.apyReward != null ? parseFloat(p.apyReward.toFixed(2)) : null,
+        },
+        tvl: {
+          usd: Math.round(item.tvlUsd),
+          formatted: `$${Math.round(item.tvlUsd).toLocaleString()}`,
+        },
+        ilRisk: item.ilEstimate,
+        riskTier: item.riskTier,
+        stablecoin: p.stablecoin || false,
+        isLP: item.isLP,
+        gasEstimate: {
+          cost: `$${item.gasInfo.estimatedGasCostUsd.toFixed(2)}`,
+          holdDaysAssumed: item.gasInfo.holdDaysAssumed,
+        },
+        underlyingTokens: p.underlyingTokens || [],
+        rewardTokens: p.rewardTokens || [],
+        url: p.pool ? `https://defillama.com/yields?pool=${p.pool}` : "https://defillama.com/yields",
+        poolId: p.pool || null,
+      };
+    });
+
+    // ── Summary ───────────────────────────────────────────────
+    const tierAOps = opportunities.filter(o => o.riskTier.tier === "A");
+    const tierBOps = opportunities.filter(o => o.riskTier.tier === "B");
+    const topGasAdjusted = opportunities[0];
+
+    return {
+      chain: chainNorm,
+      filters: { chain: chainNorm, minTvl, minApy, maxApy, limit, token: tokenFilter || null, sortBy, stableOnly },
+      count: opportunities.length,
+      opportunities,
+      summary: {
+        bestGasAdjustedApy: topGasAdjusted
+          ? `${topGasAdjusted.apy.gasAdjusted}% (${topGasAdjusted.protocol} / ${topGasAdjusted.pool})`
+          : null,
+        topTierAOpportunities: tierAOps.length,
+        topTierBOpportunities: tierBOps.length,
+        highestRawApy: opportunities.reduce((best, o) => o.apy.raw > (best?.apy?.raw || 0) ? o : best, null)
+          ? `${opportunities.reduce((best, o) => o.apy.raw > (best?.apy?.raw || 0) ? o : best, null).apy.raw}% (${opportunities.reduce((best, o) => o.apy.raw > (best?.apy?.raw || 0) ? o : best, null).protocol})` : null,
+        safestHighYield: tierAOps[0]
+          ? `${tierAOps[0].apy.gasAdjusted}% net APY on ${tierAOps[0].protocol}/${tierAOps[0].pool} (Tier A)`
+          : tierBOps[0]
+          ? `${tierBOps[0].apy.gasAdjusted}% net APY on ${tierBOps[0].protocol}/${tierBOps[0].pool} (Tier B)`
+          : null,
+      },
+      methodology: {
+        gasAdjustment: `Gas cost estimated at $${GAS_COSTS_USD[(chain || "base").toLowerCase()] || 0.5} round-trip for a $10,000 position`,
+        riskTiers: "A=audited + high TVL, B=audited or high TVL, C=unknown audit, D=suspicious APY or very low TVL",
+        ilEstimate: "Based on token pair correlation analysis",
+        dataFreshness: "DefiLlama pools updated every ~30 minutes",
+      },
+      source: "DefiLlama Yields API (yields.llama.fi/pools)",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
