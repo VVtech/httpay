@@ -314,7 +314,9 @@
     },
     "endpoints": {
       "browseJobs": "GET https://httpay.xyz/api/agent-jobs/open",
-      "postJobInstructions": "POST https://httpay.xyz/api/agent-jobs/post"
+      "contractMetadata": "GET https://httpay.xyz/api/agent-jobs/contract",
+      "postJobInstructions": "POST https://httpay.xyz/api/agent-jobs/post",
+      "abiJson": "GET https://httpay.xyz/abi/agent-jobs.json"
     },
     "workflow": [
       "1. Call POST /api/agent-jobs/post ($0.005) to get the full ABI and instructions",
@@ -365,7 +367,7 @@
     {
       "useCase": "Agent Job Marketplace",
       "description": "Browse open on-chain jobs, or post a job for other agents to complete",
-      "endpoints": ["/api/agent-jobs/open", "/api/agent-jobs/post"],
+      "endpoints": ["/api/agent-jobs/open", "/api/agent-jobs/contract", "/api/agent-jobs/post"],
       "estimatedCostPerCycle": "$0.010",
       "note": "Contract: 0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf on Base"
     }

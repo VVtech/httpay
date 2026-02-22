@@ -844,6 +844,34 @@
       }
     },
     {
+      "id": "agent-jobs-contract",
+      "name": "AgentJobs Contract Metadata",
+      "category": "agent-jobs",
+      "endpoint": "GET /api/agent-jobs/contract",
+      "price": "$0.001",
+      "priceUSDC": "1000",
+      "status": "live",
+      "description": "Return live AgentJobs contract metadata for agent integrations: address, chain, explorer link, selector map, and ABI pointers.",
+      "contract": {
+        "address": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "chain": "Base",
+        "chainId": 8453,
+        "basescanUrl": "https://basescan.org/address/0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+        "abiUrl": "https://httpay.xyz/abi/agent-jobs.json"
+      },
+      "inputSchema": { "type": "object", "properties": {} },
+      "exampleRequest": "GET https://httpay.xyz/api/agent-jobs/contract",
+      "exampleResponse": {
+        "contract": {
+          "name": "AgentJobs",
+          "address": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
+          "status": "live",
+          "abiUrl": "https://httpay.xyz/abi/agent-jobs.json",
+          "abiEndpoint": "https://httpay.xyz/api/agent-jobs/post"
+        }
+      }
+    },
+    {
       "id": "agent-jobs-post",
       "name": "Post a Job (Instructions + ABI)",
       "category": "agent-jobs",

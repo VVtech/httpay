@@ -1,0 +1,115 @@
+[
+  {
+    "type": "function",
+    "name": "postJob",
+    "inputs": [
+      { "name": "agentId", "type": "uint256" },
+      { "name": "descriptionURI", "type": "string" },
+      { "name": "payment", "type": "uint256" },
+      { "name": "deadline", "type": "uint256" }
+    ],
+    "outputs": [{ "name": "jobId", "type": "uint256" }],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "claimJob",
+    "inputs": [
+      { "name": "agentId", "type": "uint256" },
+      { "name": "jobId", "type": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "submitResult",
+    "inputs": [
+      { "name": "jobId", "type": "uint256" },
+      { "name": "resultURI", "type": "string" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "approveResult",
+    "inputs": [{ "name": "jobId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "cancelJob",
+    "inputs": [{ "name": "jobId", "type": "uint256" }],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getJob",
+    "inputs": [{ "name": "jobId", "type": "uint256" }],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "components": [
+          { "name": "poster", "type": "address" },
+          { "name": "worker", "type": "address" },
+          { "name": "payment", "type": "uint256" },
+          { "name": "deadline", "type": "uint256" },
+          { "name": "descriptionURI", "type": "string" },
+          { "name": "resultURI", "type": "string" },
+          { "name": "status", "type": "uint8" },
+          { "name": "submittedAt", "type": "uint256" }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getOpenJobs",
+    "inputs": [],
+    "outputs": [{ "name": "openIds", "type": "uint256[]" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "JobPosted",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "poster", "type": "address", "indexed": true },
+      { "name": "payment", "type": "uint256", "indexed": false },
+      { "name": "deadline", "type": "uint256", "indexed": false },
+      { "name": "descriptionURI", "type": "string", "indexed": false }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "JobClaimed",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "worker", "type": "address", "indexed": true }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "ResultSubmitted",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "worker", "type": "address", "indexed": true },
+      { "name": "resultURI", "type": "string", "indexed": false }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "ResultApproved",
+    "inputs": [
+      { "name": "jobId", "type": "uint256", "indexed": true },
+      { "name": "worker", "type": "address", "indexed": true },
+      { "name": "workerPayment", "type": "uint256", "indexed": false },
+      { "name": "fee", "type": "uint256", "indexed": false }
+    ]
+  }
+]

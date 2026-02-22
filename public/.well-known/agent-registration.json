@@ -126,9 +126,11 @@
       "basescanUrl": "https://basescan.org/address/0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
       "endpoints": [
         "/api/agent-jobs/open",
+        "/api/agent-jobs/contract",
         "/api/agent-jobs/post"
       ],
-      "priceRange": "$0.005"
+      "abiUrl": "https://httpay.xyz/abi/agent-jobs.json",
+      "priceRange": "$0.001–$0.005"
     }
   ],
   "pricing": {
@@ -189,5 +191,5 @@
   "x402Support": true,
   "active": true,
   "supportedTrust": ["reputation", "x402-payment"],
-  "lastUpdated": "2026-02-23"
+  "lastUpdated": "2026-02-22"
 }

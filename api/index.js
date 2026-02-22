@@ -445,8 +445,9 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
         "contract": "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
         "chain": "Base (eip155:8453)",
         "basescanUrl": "https://basescan.org/address/0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf",
-        "endpoints": ["/api/agent-jobs/open", "/api/agent-jobs/post"],
-        "priceRange": "$0.005"
+        "endpoints": ["/api/agent-jobs/open", "/api/agent-jobs/contract", "/api/agent-jobs/post"],
+        "abiUrl": "https://httpay.xyz/abi/agent-jobs.json",
+        "priceRange": "$0.000–$0.005"
       }
     ],
     "x402Support": true,
@@ -458,7 +459,7 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
       }
     ],
     "supportedTrust": ["reputation", "x402-payment"],
-    "lastUpdated": "2026-02-23"
+    "lastUpdated": "2026-02-22"
   });
 });
 
@@ -13344,6 +13345,7 @@ reg("get", "/api/agent-profile/:agentId", "$0.005", "🤖 Agent Ecosystem",
 // Contract: 0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf on Base mainnet
 // ────────────────────────────────────────────────────────
 const AGENT_JOBS_CONTRACT = process.env.AGENT_JOBS_CONTRACT || "0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf";
+const AGENT_JOBS_ABI_URL = `${BASE_URL}/abi/agent-jobs.json`;
 
 // ABI selectors for AgentJobs contract
 const AGENT_JOBS_ABI = {
@@ -13508,6 +13510,56 @@ reg("get", "/api/agent-jobs/open", "$0.005", "🤖 Agent Ecosystem",
 );
 
 // ────────────────────────────────────────────────────────
+// GET /api/agent-jobs/contract — AgentJobs contract metadata + ABI pointers
+// ────────────────────────────────────────────────────────
+app.get("/api/agent-jobs/contract", async (_req, res) => {
+  let nextJobId = null;
+  let feeBps = null;
+  let openJobs = null;
+  try {
+    const [nextIdRaw, feeBpsRaw, openRaw] = await Promise.all([
+      rpcCall(BASE_RPC_URL, "eth_call", [{ to: AGENT_JOBS_CONTRACT, data: AGENT_JOBS_ABI.nextJobId }, "latest"]).catch(() => null),
+      rpcCall(BASE_RPC_URL, "eth_call", [{ to: AGENT_JOBS_CONTRACT, data: "0xbf333f2c" }, "latest"]).catch(() => null),
+      rpcCall(BASE_RPC_URL, "eth_call", [{ to: AGENT_JOBS_CONTRACT, data: AGENT_JOBS_ABI.getOpenJobs }, "latest"]).catch(() => null),
+    ]);
+    if (nextIdRaw) nextJobId = decodeAbiUint256(nextIdRaw);
+    if (feeBpsRaw) feeBps = decodeAbiUint256(feeBpsRaw);
+    if (openRaw) openJobs = decodeUint256Array(openRaw).length;
+  } catch {}
+
+  return res.json({
+    contract: {
+      name: "AgentJobs",
+      address: AGENT_JOBS_CONTRACT,
+      status: "live",
+      chain: "Base",
+      chainId: 8453,
+      network: "eip155:8453",
+      basescanUrl: `https://basescan.org/address/${AGENT_JOBS_CONTRACT}`,
+      abiUrl: AGENT_JOBS_ABI_URL,
+      abiEndpoint: `${BASE_URL}/api/agent-jobs/post`,
+      selectors: AGENT_JOBS_ABI,
+    },
+    liveState: {
+      nextJobId: nextJobId ?? "unknown",
+      feeBps: feeBps ?? "unknown",
+      feePercent: feeBps != null ? `${(feeBps / 100).toFixed(2)}%` : "unknown",
+      openJobs: openJobs ?? "unknown",
+    },
+    updatedAt: new Date().toISOString(),
+  });
+});
+
+ENDPOINTS.push({
+  method: "get",
+  path: "/api/agent-jobs/contract",
+  price: "$0.000",
+  category: "🤖 Agent Ecosystem",
+  description: "AgentJobs contract metadata + ABI pointers for agent integrations.",
+  free: true,
+});
+
+// ────────────────────────────────────────────────────────
 // POST /api/agent-jobs/post — Get ABI + instructions for posting a job ($0.005)
 // Returns the contract ABI, address, and step-by-step instructions
 // ────────────────────────────────────────────────────────
@@ -13628,6 +13680,11 @@ const AGENT_JOBS_POST_ABI = [
     ]
   }
 ];
+
+// Public ABI JSON pointer for agent integrations (no payment required)
+app.get("/abi/agent-jobs.json", (_req, res) => {
+  res.json(AGENT_JOBS_POST_ABI);
+});
 
 // Register POST /api/agent-jobs/post via app.post (same pattern as /api/code-run)
 (function registerAgentJobsPost() {
