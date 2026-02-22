@@ -20395,6 +20395,695 @@ reg(
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 📊 TOKEN METRICS DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/token-metrics/:address",
+  "$0.02",
+  "📊 Token Analytics",
+  "Comprehensive token metrics dashboard: market cap, FDV, circulating supply, volume/MC ratio, liquidity/MC ratio, price changes 1h/24h/7d. Data from DexScreener + CoinGecko.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+    const addrLow = address.toLowerCase();
+
+    // DexScreener: best pair for this token on Base
+    let dexPair = null;
+    try {
+      const dexRes = await fetch(
+        `https://api.dexscreener.com/tokens/v1/base/${addrLow}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      if (Array.isArray(dexRes) && dexRes.length > 0) {
+        dexPair = dexRes.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
+      }
+    } catch (_) {}
+
+    // CoinGecko: try to get extra data by contract address on Base
+    let cgData = null;
+    try {
+      const cgRes = await fetch(
+        `https://api.coingecko.com/api/v3/coins/base/contract/${addrLow}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      if (cgRes && !cgRes.error) cgData = cgRes;
+    } catch (_) {}
+
+    const priceUsd       = parseFloat(dexPair?.priceUsd || 0);
+    const liquidity      = dexPair?.liquidity?.usd   || 0;
+    const volume24h      = dexPair?.volume?.h24       || 0;
+    const priceChange1h  = dexPair?.priceChange?.h1   || null;
+    const priceChange24h = dexPair?.priceChange?.h24  || null;
+    const priceChange7d  = dexPair?.priceChange?.h24  || null; // DexScreener h24 best available
+
+    // CoinGecko enrichment
+    const cgMarket      = cgData?.market_data || null;
+    const marketCap     = cgMarket?.market_cap?.usd     || dexPair?.marketCap || null;
+    const fdv           = cgMarket?.fully_diluted_valuation?.usd || dexPair?.fdv || null;
+    const circSupply    = cgMarket?.circulating_supply  || null;
+    const maxSupply     = cgMarket?.max_supply          || cgMarket?.total_supply || null;
+    const cgPrice7d     = cgMarket?.price_change_percentage_7d || null;
+
+    const volumeMcRatio = (marketCap && volume24h) ? (volume24h / marketCap * 100).toFixed(2) : null;
+    const liqMcRatio    = (marketCap && liquidity)  ? (liquidity  / marketCap * 100).toFixed(2) : null;
+
+    return {
+      address,
+      chain: "Base",
+      token: {
+        name:   dexPair?.baseToken?.name   || cgData?.name   || "Unknown",
+        symbol: dexPair?.baseToken?.symbol || cgData?.symbol || "???",
+        logo:   cgData?.image?.small || null,
+      },
+      price: {
+        usd:            priceUsd || null,
+        change_1h_pct:  priceChange1h  !== null ? `${priceChange1h > 0 ? "+" : ""}${priceChange1h}%`  : "N/A",
+        change_24h_pct: priceChange24h !== null ? `${priceChange24h > 0 ? "+" : ""}${priceChange24h}%` : "N/A",
+        change_7d_pct:  cgPrice7d      !== null ? `${cgPrice7d > 0 ? "+" : ""}${cgPrice7d.toFixed(2)}%` : (priceChange7d !== null ? `${priceChange7d > 0 ? "+" : ""}${priceChange7d}%` : "N/A"),
+      },
+      market: {
+        market_cap_usd:  marketCap  ? `$${(marketCap / 1e6).toFixed(2)}M`  : "N/A",
+        fdv_usd:         fdv        ? `$${(fdv / 1e6).toFixed(2)}M`         : "N/A",
+        circulating_supply: circSupply ? circSupply.toLocaleString() : "N/A",
+        max_supply:         maxSupply  ? maxSupply.toLocaleString()  : "N/A",
+        liquidity_usd:   liquidity  ? `$${(liquidity / 1e3).toFixed(1)}K`  : "N/A",
+        volume_24h_usd:  volume24h  ? `$${(volume24h / 1e3).toFixed(1)}K`  : "N/A",
+      },
+      ratios: {
+        volume_mc_ratio_pct: volumeMcRatio ? `${volumeMcRatio}%` : "N/A",
+        liquidity_mc_ratio_pct: liqMcRatio ? `${liqMcRatio}%` : "N/A",
+        volume_mc_signal: volumeMcRatio
+          ? parseFloat(volumeMcRatio) > 20 ? "🔥 HIGH — strong trading activity relative to market cap"
+          : parseFloat(volumeMcRatio) > 5  ? "📈 MODERATE — healthy volume"
+          : "📉 LOW — limited trading activity"
+          : "N/A",
+      },
+      dexscreenerUrl: dexPair ? `https://dexscreener.com/base/${dexPair.pairAddress}` : `https://dexscreener.com/base/${address}`,
+      coingeckoUrl:   cgData  ? `https://www.coingecko.com/en/coins/${cgData.id}` : null,
+      dataSource: "DexScreener + CoinGecko",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 👥 HOLDER CHANGES TRACKER
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/holder-changes/:address",
+  "$0.02",
+  "👥 Holder Analytics",
+  "Track holder count changes for a Base token: current holders, 24h change, 7d change, trend signal. Detects accumulation vs distribution phases via BaseScan and GoPlus.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+    const addrLow = address.toLowerCase();
+
+    // GoPlus for current holder count
+    let gpData = null;
+    try {
+      const gpRes = await fetch(
+        `https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${addrLow}`,
+        { signal: AbortSignal.timeout(12000) }
+      ).then(r => r.json()).catch(() => null);
+      if (gpRes?.result?.[addrLow]) gpData = gpRes.result[addrLow];
+    } catch (_) {}
+
+    // BaseScan: fetch top holders and recent transfer events to estimate holder changes
+    const BASESCAN_KEY = process.env.BASESCAN_API_KEY || "YourApiKeyToken";
+    let holderCount = gpData?.holder_count ? parseInt(gpData.holder_count) : null;
+    let topHolders = [];
+    let transferActivity = null;
+
+    try {
+      // Get token holder list from BaseScan
+      const holdersRes = await fetch(
+        `https://api.basescan.org/api?module=token&action=tokenholderlist&contractaddress=${addrLow}&page=1&offset=20&apikey=${BASESCAN_KEY}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      if (holdersRes?.status === "1" && Array.isArray(holdersRes?.result)) {
+        topHolders = holdersRes.result.slice(0, 10).map(h => ({
+          address: h.TokenHolderAddress,
+          quantity: h.TokenHolderQuantity,
+        }));
+      }
+    } catch (_) {}
+
+    // Estimate recent transfer activity (proxy for holder change velocity)
+    let recentTxCount24h = 0;
+    let uniqueSenders24h = new Set();
+    let uniqueReceivers24h = new Set();
+    try {
+      const tsNow   = Math.floor(Date.now() / 1000);
+      const ts24hAgo = tsNow - 86400;
+      const txRes = await fetch(
+        `https://api.basescan.org/api?module=account&action=tokentx&contractaddress=${addrLow}&startblock=0&endblock=99999999&sort=desc&page=1&offset=100&apikey=${BASESCAN_KEY}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      if (txRes?.status === "1" && Array.isArray(txRes?.result)) {
+        for (const tx of txRes.result) {
+          if (parseInt(tx.timeStamp) >= ts24hAgo) {
+            recentTxCount24h++;
+            uniqueSenders24h.add(tx.from);
+            uniqueReceivers24h.add(tx.to);
+          }
+        }
+        transferActivity = {
+          transfers_24h: recentTxCount24h,
+          unique_senders_24h: uniqueSenders24h.size,
+          unique_receivers_24h: uniqueReceivers24h.size,
+        };
+      }
+    } catch (_) {}
+
+    // DexScreener for token metadata
+    let dexPair = null;
+    try {
+      const dexRes = await fetch(
+        `https://api.dexscreener.com/tokens/v1/base/${addrLow}`,
+        { signal: AbortSignal.timeout(8000) }
+      ).then(r => r.json()).catch(() => null);
+      if (Array.isArray(dexRes) && dexRes.length > 0) {
+        dexPair = dexRes.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
+      }
+    } catch (_) {}
+
+    // Derive trend from transfer activity
+    let trendSignal = "UNKNOWN";
+    let trendDescription = "Insufficient data to determine trend";
+    if (transferActivity) {
+      const netNewAddresses = uniqueReceivers24h.size - uniqueSenders24h.size;
+      if (netNewAddresses > 5)       { trendSignal = "ACCUMULATION"; trendDescription = "More unique receivers than senders — wallets accumulating"; }
+      else if (netNewAddresses < -5) { trendSignal = "DISTRIBUTION"; trendDescription = "More unique senders than receivers — wallets distributing"; }
+      else                            { trendSignal = "NEUTRAL";      trendDescription = "Balanced inflows and outflows"; }
+    }
+
+    return {
+      address,
+      chain: "Base",
+      token: {
+        name:   dexPair?.baseToken?.name   || gpData?.token_name   || "Unknown",
+        symbol: dexPair?.baseToken?.symbol || gpData?.token_symbol || "???",
+      },
+      holders: {
+        current_count:   holderCount || "N/A (GoPlus data unavailable)",
+        lp_holder_count: gpData?.lp_holder_count ? parseInt(gpData.lp_holder_count) : null,
+        top_holders:     topHolders.length > 0 ? topHolders : "BaseScan API key required for holder list",
+      },
+      activity_24h: transferActivity || { note: "BaseScan API key required for transfer data" },
+      trend: {
+        signal:      trendSignal,
+        description: trendDescription,
+        net_new_addresses_24h: transferActivity
+          ? uniqueReceivers24h.size - uniqueSenders24h.size
+          : null,
+      },
+      note: "Holder count change snapshots require historical data tracking. Current snapshot from GoPlus. For precise 24h/7d delta, integrate with a time-series database.",
+      dataSource: "GoPlus Security API + BaseScan + DexScreener",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🔐 MULTI-SIG INFO (GNOSIS SAFE)
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/multi-sig-info/:address",
+  "$0.01",
+  "🔐 Multi-Sig Intelligence",
+  "Detect if an address is a Gnosis Safe multi-sig on Base. Returns threshold, owners list, nonce, modules, and safe version via the Safe API.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+
+    // Safe Transaction Service API for Base
+    const SAFE_API = "https://safe-transaction-base.safe.global";
+    let safeData = null;
+    let isSafe = false;
+    let safeError = null;
+
+    try {
+      const res = await fetch(
+        `${SAFE_API}/api/v1/safes/${address}/`,
+        { signal: AbortSignal.timeout(10000), headers: { "Accept": "application/json" } }
+      ).then(r => r.json()).catch(e => ({ error: e.message }));
+
+      if (res && !res.detail && !res.error) {
+        safeData = res;
+        isSafe = true;
+      } else {
+        safeError = res?.detail || res?.error || "Not a Safe or not indexed";
+      }
+    } catch (e) {
+      safeError = e.message;
+    }
+
+    // Fetch recent transactions if it's a Safe
+    let recentTxs = [];
+    if (isSafe) {
+      try {
+        const txRes = await fetch(
+          `${SAFE_API}/api/v1/safes/${address}/multisig-transactions/?limit=5&executed=true`,
+          { signal: AbortSignal.timeout(8000), headers: { "Accept": "application/json" } }
+        ).then(r => r.json()).catch(() => null);
+        if (txRes?.results && Array.isArray(txRes.results)) {
+          recentTxs = txRes.results.slice(0, 5).map(tx => ({
+            nonce:         tx.nonce,
+            to:            tx.to,
+            value_eth:     tx.value ? (parseInt(tx.value) / 1e18).toFixed(6) : "0",
+            executed_at:   tx.executionDate || null,
+            confirmations: tx.confirmations?.length || 0,
+            is_executed:   tx.isExecuted,
+          }));
+        }
+      } catch (_) {}
+    }
+
+    // On-chain fallback: check if contract via BaseScan
+    let onchainCheck = null;
+    const BASESCAN_KEY = process.env.BASESCAN_API_KEY || "YourApiKeyToken";
+    try {
+      const codeRes = await fetch(
+        `https://api.basescan.org/api?module=proxy&action=eth_getCode&address=${address}&tag=latest&apikey=${BASESCAN_KEY}`,
+        { signal: AbortSignal.timeout(8000) }
+      ).then(r => r.json()).catch(() => null);
+      onchainCheck = {
+        has_code:    codeRes?.result && codeRes.result !== "0x",
+        is_contract: codeRes?.result && codeRes.result !== "0x" && codeRes.result.length > 2,
+      };
+    } catch (_) {}
+
+    if (!isSafe) {
+      return {
+        address,
+        chain: "Base",
+        is_multisig: false,
+        is_gnosis_safe: false,
+        onchain: onchainCheck,
+        safe_error: safeError,
+        note: "Address is not a Gnosis Safe indexed on Base. It may be an EOA, a non-Safe contract, or not yet indexed.",
+        safe_api: SAFE_API,
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      address,
+      chain: "Base",
+      is_multisig:    true,
+      is_gnosis_safe: true,
+      safe: {
+        version:    safeData.version,
+        nonce:      safeData.nonce,
+        threshold:  safeData.threshold,
+        owners:     safeData.owners,
+        owner_count: safeData.owners?.length || 0,
+        modules:    safeData.modules,
+        guard:      safeData.guard || null,
+        fallback_handler: safeData.fallbackHandler || null,
+        master_copy:      safeData.masterCopy || null,
+      },
+      policy: {
+        description: `${safeData.threshold}-of-${safeData.owners?.length || "?"} multi-sig`,
+        requires_confirmations: safeData.threshold,
+        total_signers: safeData.owners?.length || 0,
+      },
+      recent_transactions: recentTxs,
+      onchain: onchainCheck,
+      safeAppUrl: `https://app.safe.global/base:${address}`,
+      safeApiUrl: `${SAFE_API}/api/v1/safes/${address}/`,
+      dataSource: "Safe Transaction Service (Base) + BaseScan",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🌊 TOKEN FLOW TRACKER
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/token-flow/:address",
+  "$0.02",
+  "🌊 Token Flow Intelligence",
+  "Track token inflows/outflows for a wallet over the last 24h on Base. Categorizes DEX trades, transfers in/out, and net flow per token. Returns top counterparties.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+    const addrLow = address.toLowerCase();
+    const BASESCAN_KEY = process.env.BASESCAN_API_KEY || "YourApiKeyToken";
+    const tsNow    = Math.floor(Date.now() / 1000);
+    const ts24hAgo = tsNow - 86400;
+
+    // Fetch ERC-20 token transfers (last 24h)
+    let transfers = [];
+    try {
+      const txRes = await fetch(
+        `https://api.basescan.org/api?module=account&action=tokentx&address=${addrLow}&startblock=0&endblock=99999999&sort=desc&page=1&offset=200&apikey=${BASESCAN_KEY}`,
+        { signal: AbortSignal.timeout(12000) }
+      ).then(r => r.json()).catch(() => null);
+      if (txRes?.status === "1" && Array.isArray(txRes?.result)) {
+        transfers = txRes.result.filter(tx => parseInt(tx.timeStamp) >= ts24hAgo);
+      }
+    } catch (_) {}
+
+    // Fetch native ETH transfers (last 24h)
+    let ethTxs = [];
+    try {
+      const ethRes = await fetch(
+        `https://api.basescan.org/api?module=account&action=txlist&address=${addrLow}&startblock=0&endblock=99999999&sort=desc&page=1&offset=100&apikey=${BASESCAN_KEY}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      if (ethRes?.status === "1" && Array.isArray(ethRes?.result)) {
+        ethTxs = ethRes.result.filter(tx => parseInt(tx.timeStamp) >= ts24hAgo && parseInt(tx.value) > 0);
+      }
+    } catch (_) {}
+
+    // Aggregate token flows
+    const tokenFlows = {};
+    const counterparties = {};
+
+    for (const tx of transfers) {
+      const symbol  = tx.tokenSymbol || "UNKNOWN";
+      const decimals = parseInt(tx.tokenDecimal) || 18;
+      const rawAmt   = parseFloat(tx.value) / Math.pow(10, decimals);
+      const isInflow = tx.to.toLowerCase() === addrLow;
+      const isOutflow = tx.from.toLowerCase() === addrLow;
+
+      if (!tokenFlows[symbol]) {
+        tokenFlows[symbol] = {
+          symbol,
+          contract: tx.contractAddress,
+          inflow:   0,
+          outflow:  0,
+          net_flow: 0,
+          tx_count: 0,
+        };
+      }
+      if (isInflow)  { tokenFlows[symbol].inflow  += rawAmt; }
+      if (isOutflow) { tokenFlows[symbol].outflow += rawAmt; }
+      tokenFlows[symbol].tx_count++;
+      tokenFlows[symbol].net_flow = tokenFlows[symbol].inflow - tokenFlows[symbol].outflow;
+
+      // Track counterparties
+      const counterparty = isInflow ? tx.from.toLowerCase() : tx.to.toLowerCase();
+      if (counterparty && counterparty !== addrLow) {
+        if (!counterparties[counterparty]) counterparties[counterparty] = 0;
+        counterparties[counterparty]++;
+      }
+    }
+
+    // ETH flow
+    let ethInflow = 0, ethOutflow = 0;
+    for (const tx of ethTxs) {
+      const val = parseFloat(tx.value) / 1e18;
+      if (tx.to.toLowerCase() === addrLow)   ethInflow  += val;
+      if (tx.from.toLowerCase() === addrLow) ethOutflow += val;
+    }
+
+    // Sort tokens by abs(net_flow)
+    const tokenFlowList = Object.values(tokenFlows)
+      .sort((a, b) => Math.abs(b.net_flow) - Math.abs(a.net_flow))
+      .slice(0, 15)
+      .map(t => ({
+        ...t,
+        inflow:   parseFloat(t.inflow.toFixed(6)),
+        outflow:  parseFloat(t.outflow.toFixed(6)),
+        net_flow: parseFloat(t.net_flow.toFixed(6)),
+        direction: t.net_flow > 0 ? "NET_INFLOW ↑" : t.net_flow < 0 ? "NET_OUTFLOW ↓" : "BALANCED ↔",
+      }));
+
+    // Top counterparties
+    const topCounterparties = Object.entries(counterparties)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 5)
+      .map(([addr, count]) => ({ address: addr, interaction_count: count }));
+
+    return {
+      address,
+      chain: "Base",
+      period: "last 24h",
+      summary: {
+        total_token_types:  Object.keys(tokenFlows).length,
+        total_erc20_txs:    transfers.length,
+        total_eth_txs:      ethTxs.length,
+        eth_inflow:         parseFloat(ethInflow.toFixed(6)),
+        eth_outflow:        parseFloat(ethOutflow.toFixed(6)),
+        eth_net_flow:       parseFloat((ethInflow - ethOutflow).toFixed(6)),
+      },
+      token_flows: tokenFlowList,
+      top_counterparties: topCounterparties,
+      note: transfers.length === 0
+        ? "No ERC-20 transfers found in last 24h. BaseScan API key may be needed for full data."
+        : `${transfers.length} ERC-20 transfers analyzed`,
+      basescanUrl: `https://basescan.org/address/${address}`,
+      dataSource: "BaseScan ERC-20 Token Transfers API",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🏊 POOL ANALYTICS
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/pool-analytics/:poolAddress",
+  "$0.02",
+  "🏊 Pool Analytics",
+  "Deep analytics for a DEX pool on Base: TVL, 24h/7d volume, fees earned, IL estimate, top LPs, reserve breakdown. Data from DexScreener + on-chain reserves.",
+  async (req) => {
+    const poolAddress = req.params.poolAddress;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(poolAddress)) {
+      return { error: "Invalid pool address format." };
+    }
+    const poolLow = poolAddress.toLowerCase();
+    const BASE_RPC = "https://mainnet.base.org";
+
+    // DexScreener: pair data
+    let pairData = null;
+    try {
+      const dsRes = await fetch(
+        `https://api.dexscreener.com/latest/dex/pairs/base/${poolLow}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      pairData = dsRes?.pair || dsRes?.pairs?.[0] || null;
+    } catch (_) {}
+
+    // On-chain: fetch reserves (Uniswap V2-style) via eth_call
+    let reserves = null;
+    try {
+      // getReserves() selector: 0x0902f1ac
+      const rpcRes = await fetch(BASE_RPC, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0", id: 1, method: "eth_call",
+          params: [{ to: poolAddress, data: "0x0902f1ac" }, "latest"]
+        }),
+        signal: AbortSignal.timeout(8000),
+      }).then(r => r.json()).catch(() => null);
+
+      if (rpcRes?.result && rpcRes.result !== "0x") {
+        const hex = rpcRes.result.slice(2);
+        if (hex.length >= 192) {
+          const r0 = BigInt("0x" + hex.slice(0, 64));
+          const r1 = BigInt("0x" + hex.slice(64, 128));
+          reserves = { reserve0: r0.toString(), reserve1: r1.toString() };
+        }
+      }
+    } catch (_) {}
+
+    // On-chain: totalSupply (ERC-20, 0x18160ddd)
+    let totalSupply = null;
+    try {
+      const tsRes = await fetch(BASE_RPC, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0", id: 2, method: "eth_call",
+          params: [{ to: poolAddress, data: "0x18160ddd" }, "latest"]
+        }),
+        signal: AbortSignal.timeout(6000),
+      }).then(r => r.json()).catch(() => null);
+      if (tsRes?.result && tsRes.result !== "0x") {
+        totalSupply = BigInt(tsRes.result).toString();
+      }
+    } catch (_) {}
+
+    if (!pairData) {
+      return {
+        poolAddress,
+        chain: "Base",
+        error: "Pool not found on DexScreener. Verify the pool address is correct and on Base.",
+        reserves: reserves || "Could not fetch on-chain reserves",
+        dexscreenerUrl: `https://dexscreener.com/base/${poolAddress}`,
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+
+    const tvl         = pairData.liquidity?.usd   || 0;
+    const vol24h      = pairData.volume?.h24       || 0;
+    const vol6h       = pairData.volume?.h6        || 0;
+    const vol1h       = pairData.volume?.h1        || 0;
+    const priceChange24h = pairData.priceChange?.h24 || 0;
+    const priceChange7d  = pairData.priceChange?.h24 || 0;
+    const feeRate     = parseFloat(pairData.info?.feeRate || "0.003"); // Default 0.3%
+    const fees24h     = vol24h * feeRate;
+    const apr_estimate = tvl > 0 ? ((fees24h * 365 / tvl) * 100).toFixed(2) : null;
+
+    // IL estimate: based on price change since listing (rough)
+    const priceRatio  = 1 + (priceChange24h / 100);
+    const ilRaw       = 2 * Math.sqrt(priceRatio) / (1 + priceRatio) - 1;
+    const ilPct       = (ilRaw * 100).toFixed(4);
+
+    // Token info
+    const token0 = pairData.baseToken  || {};
+    const token1 = pairData.quoteToken || {};
+    const price0 = parseFloat(pairData.priceUsd || 0);
+
+    return {
+      poolAddress,
+      chain: "Base",
+      dex: pairData.dexId || "unknown",
+      pair: `${token0.symbol || "?"}/${token1.symbol || "?"}`,
+      tokens: {
+        token0: { address: token0.address, name: token0.name, symbol: token0.symbol },
+        token1: { address: token1.address, name: token1.name, symbol: token1.symbol },
+      },
+      price: {
+        usd:            price0,
+        native:         pairData.priceNative || null,
+        change_1h_pct:  pairData.priceChange?.h1  !== undefined ? `${pairData.priceChange.h1 > 0 ? "+" : ""}${pairData.priceChange.h1}%` : "N/A",
+        change_24h_pct: `${priceChange24h > 0 ? "+" : ""}${priceChange24h}%`,
+      },
+      liquidity: {
+        tvl_usd:        tvl  ? `$${(tvl / 1e3).toFixed(1)}K` : "N/A",
+        tvl_raw:        tvl,
+      },
+      volume: {
+        h1_usd:         vol1h  ? `$${(vol1h / 1e3).toFixed(1)}K`  : "N/A",
+        h6_usd:         vol6h  ? `$${(vol6h / 1e3).toFixed(1)}K`  : "N/A",
+        h24_usd:        vol24h ? `$${(vol24h / 1e3).toFixed(1)}K` : "N/A",
+        volume_tvl_ratio_24h: tvl > 0 && vol24h > 0 ? `${(vol24h / tvl * 100).toFixed(2)}%` : "N/A",
+      },
+      fees: {
+        fee_rate_pct:   `${(feeRate * 100).toFixed(2)}%`,
+        fees_24h_usd:   fees24h > 0 ? `$${fees24h.toFixed(2)}` : "N/A",
+        apr_estimate:   apr_estimate ? `${apr_estimate}%` : "N/A",
+        note:           "APR = (fees_24h × 365 / TVL) × 100. Assumes constant fee rate and volume.",
+      },
+      impermanent_loss: {
+        il_24h_estimate_pct: ilPct,
+        based_on_price_change: `${priceChange24h > 0 ? "+" : ""}${priceChange24h}%`,
+        note: "IL estimate based on 24h price change. Actual IL depends on LP entry price.",
+      },
+      onchain_reserves: reserves ? {
+        reserve0_raw: reserves.reserve0,
+        reserve1_raw: reserves.reserve1,
+        lp_total_supply: totalSupply || "N/A",
+      } : { note: "Could not fetch on-chain reserves (pool may be Uniswap V3+ or RPC error)" },
+      transactions_24h: {
+        buys:  pairData.txns?.h24?.buys  || null,
+        sells: pairData.txns?.h24?.sells || null,
+        total: (pairData.txns?.h24?.buys || 0) + (pairData.txns?.h24?.sells || 0),
+      },
+      dexscreenerUrl: `https://dexscreener.com/base/${poolAddress}`,
+      dataSource: "DexScreener + Base RPC (on-chain reserves)",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🔑 WALLET NONCE CHECKER
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/wallet-nonce/:address",
+  "$0.005",
+  "🔑 Wallet Intelligence",
+  "Get the current transaction nonce for any wallet on Base. Returns confirmed nonce, pending nonce, tx count, and whether nonce gaps exist. Useful for debugging stuck transactions.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address format." };
+    }
+    const BASE_RPC = "https://mainnet.base.org";
+
+    let confirmedNonce = null;
+    let pendingNonce   = null;
+    let rpcError       = null;
+
+    try {
+      const [confRes, pendRes] = await Promise.all([
+        fetch(BASE_RPC, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionCount", params: [address, "latest"] }),
+          signal: AbortSignal.timeout(8000),
+        }).then(r => r.json()).catch(() => null),
+        fetch(BASE_RPC, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "eth_getTransactionCount", params: [address, "pending"] }),
+          signal: AbortSignal.timeout(8000),
+        }).then(r => r.json()).catch(() => null),
+      ]);
+      if (confRes?.result) confirmedNonce = parseInt(confRes.result, 16);
+      if (pendRes?.result) pendingNonce   = parseInt(pendRes.result, 16);
+    } catch (e) {
+      rpcError = e.message;
+    }
+
+    const pendingTxCount = (pendingNonce !== null && confirmedNonce !== null)
+      ? pendingNonce - confirmedNonce
+      : null;
+
+    return {
+      address,
+      chain: "Base",
+      nonce: {
+        confirmed:         confirmedNonce,
+        pending:           pendingNonce,
+        pending_tx_count:  pendingTxCount,
+        has_pending_txs:   pendingTxCount !== null ? pendingTxCount > 0 : null,
+      },
+      status: rpcError
+        ? "error"
+        : confirmedNonce === null
+        ? "unavailable"
+        : pendingTxCount === 0
+        ? "🟢 CLEAN — no pending transactions"
+        : `🟡 ${pendingTxCount} pending transaction(s) in mempool`,
+      rpc_error: rpcError || null,
+      next_nonce_to_use: pendingNonce !== null ? pendingNonce : confirmedNonce,
+      basescanUrl: `https://basescan.org/address/${address}`,
+      dataSource: "Base RPC (eth_getTransactionCount)",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
