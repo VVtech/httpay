@@ -12301,6 +12301,569 @@ reg("get", "/api/yield-intel", "$0.02", "📈 Yield Intelligence",
 );
 
 // ═══════════════════════════════════════════════════════════════
+// 🚀 HIGH-VALUE INTELLIGENCE ENDPOINTS — Wave 3
+// Token launch quality scoring + Nansen-lite smart-money analysis
+// ═══════════════════════════════════════════════════════════════
+
+// ── Shared caches ─────────────────────────────────────────────
+const tokenLaunchCache = { data: null, ts: 0 };
+const TOKEN_LAUNCH_CACHE_TTL = 120_000; // 2-minute cache
+
+// Extra protocol/contract labels for smart-money endpoint
+// (merged into existing KNOWN_LABELS which is declared earlier in this file)
+const SM_EXTRA_LABELS = {
+  "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24": "Uniswap V2 Router (Base)",
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e": "Aerodrome Router",
+  "0x420dd381b31aef6683db6b902084cb0ffece40da": "Aerodrome Factory",
+  "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb": "Morpho Blue",
+  "0x628ff693426583d9a7fb391e54366292f509d457": "Moonwell Comptroller",
+  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC (Base)",
+  "0x4200000000000000000000000000000000000006": "WETH (Base)",
+  "0x327df1e6de05895d2ab08513aadd9313fe505d86": "BaseSwap Router",
+  "0x33128a8fc17869897dce68ed026d694621f6fdfd": "Uniswap V3 Factory (Base)",
+  "0xb125e6687d4313864e53df431d5425969c15eb2f": "Compound v3 (Base)",
+};
+// Combined label lookup (existing KNOWN_LABELS + extras above)
+const SM_LABELS = { ...KNOWN_LABELS, ...SM_EXTRA_LABELS };
+
+// ── Endpoint 1: GET /api/token-launches ───────────────────────
+// New token launch feed with pre-computed quality scores
+reg(
+  "get",
+  "/api/token-launches",
+  "$0.02",
+  "🚀 Launch Intelligence",
+  "New token launch feed with pre-computed quality scores. Fetches trending/boosted tokens from Dexscreener + GoPlus security. Scored on liquidity, verification, taxes, social presence.",
+  async (req) => {
+    const chain       = (req.query.chain       || "base").toLowerCase();
+    const maxAge      = parseInt(req.query.maxAge     || "3600");   // seconds since pool creation
+    const minLiquidity = parseFloat(req.query.minLiquidity || "1000");
+    const limit       = Math.min(parseInt(req.query.limit || "20"), 50);
+
+    const now = Date.now();
+    // Return cached if fresh enough
+    if (tokenLaunchCache.data && now - tokenLaunchCache.ts < TOKEN_LAUNCH_CACHE_TTL) {
+      const cached = applyLaunchFilters(tokenLaunchCache.data, { maxAge, minLiquidity, limit, now });
+      return buildLaunchResponse(cached, { chain, maxAge, minLiquidity, limit, fromCache: true, cacheTs: tokenLaunchCache.ts });
+    }
+
+    // ── 1. Fetch from Dexscreener ────────────────────────────
+    const dexHeaders = { "User-Agent": "x402-agent/1.0 (httpay.xyz)" };
+    const chainMap   = { base: "base", ethereum: "ethereum", bsc: "bsc", polygon: "polygon", arbitrum: "arbitrum", solana: "solana" };
+    const dexChain   = chainMap[chain] || "base";
+
+    // Hit both boosts (trending) + latest pools endpoints in parallel
+    const [boostsRes, latestRes, profilesRes] = await Promise.allSettled([
+      fetchJsonWithTimeout(`https://api.dexscreener.com/token-boosts/latest/v1`, { timeoutMs: 8000, headers: dexHeaders }),
+      fetchJsonWithTimeout(`https://api.dexscreener.com/latest/dex/search?q=&${dexChain}`, { timeoutMs: 8000, headers: dexHeaders }),
+      fetchJsonWithTimeout(`https://api.dexscreener.com/token-profiles/latest/v1`, { timeoutMs: 8000, headers: dexHeaders }),
+    ]);
+
+    const unwrap = (s) => s.status === "fulfilled" ? s.value : { ok: false };
+
+    // Collect candidate tokens from boosts feed
+    const boostedTokens = [];
+    const boosts = unwrap(boostsRes);
+    if (boosts.ok && Array.isArray(boosts.data)) {
+      for (const item of boosts.data) {
+        if (!item?.tokenAddress) continue;
+        if (dexChain !== "base" || (item.chainId || "").toLowerCase() === dexChain) {
+          boostedTokens.push({
+            address: (item.tokenAddress || "").toLowerCase(),
+            chainId: (item.chainId || dexChain).toLowerCase(),
+            boostAmount: safeNum(item.amount),
+            totalBoost: safeNum(item.totalAmount),
+            source: "boost",
+          });
+        }
+      }
+    }
+
+    // Also collect from profiles feed (slightly different shape)
+    const profiles = unwrap(profilesRes);
+    if (profiles.ok && Array.isArray(profiles.data)) {
+      for (const item of profiles.data) {
+        if (!item?.tokenAddress) continue;
+        if ((item.chainId || "").toLowerCase() === dexChain || dexChain === "base") {
+          const addr = (item.tokenAddress || "").toLowerCase();
+          if (!boostedTokens.find(t => t.address === addr)) {
+            boostedTokens.push({
+              address: addr,
+              chainId: (item.chainId || dexChain).toLowerCase(),
+              boostAmount: safeNum(item.amount),
+              totalBoost: safeNum(item.totalAmount),
+              source: "profile",
+              links: item.links || [],
+              description: item.description || null,
+              icon: item.icon || null,
+            });
+          }
+        }
+      }
+    }
+
+    // Deduplicate by address
+    const uniqueByAddr = new Map();
+    for (const t of boostedTokens) {
+      if (!uniqueByAddr.has(t.address) || uniqueByAddr.get(t.address).boostAmount < t.boostAmount) {
+        uniqueByAddr.set(t.address, t);
+      }
+    }
+    const candidates = [...uniqueByAddr.values()].slice(0, 80); // cap to avoid excessive downstream calls
+
+    if (candidates.length === 0) {
+      return { tokens: [], count: 0, chain, note: "Dexscreener returned no boosted/trending tokens right now. Try again shortly.", updatedAt: new Date().toISOString() };
+    }
+
+    // ── 2. Fetch Dexscreener pair data + GoPlus security in batches ──
+    // Dexscreener: up to 30 addresses per call
+    const BATCH = 30;
+    const pairResults = [];
+    for (let i = 0; i < candidates.length; i += BATCH) {
+      const batch = candidates.slice(i, i + BATCH).map(c => c.address).join(",");
+      const r = await fetchJsonWithTimeout(`https://api.dexscreener.com/latest/dex/tokens/${batch}`, { timeoutMs: 10000, headers: dexHeaders });
+      if (r.ok && Array.isArray(r.data?.pairs)) pairResults.push(...r.data.pairs);
+      if (pairResults.length > 200) break; // safety cap
+    }
+
+    // GoPlus: security check for all candidates (batch up to 50)
+    const goplusMap = {};
+    const goplusChainId = chain === "base" ? "8453" : chain === "ethereum" ? "1" : chain === "bsc" ? "56" : "8453";
+    for (let i = 0; i < candidates.length; i += 50) {
+      const batch = candidates.slice(i, i + 50).map(c => c.address).join(",");
+      const gp = await fetchJsonWithTimeout(
+        `https://api.gopluslabs.io/api/v1/token_security/${goplusChainId}?contract_addresses=${batch}`,
+        { timeoutMs: 9000 }
+      );
+      if (gp.ok && gp.data?.result) {
+        for (const [addr, data] of Object.entries(gp.data.result)) {
+          goplusMap[addr.toLowerCase()] = data;
+        }
+      }
+    }
+
+    // ── 3. Build enriched token list ─────────────────────────
+    // Group pairs by base token address
+    const pairsByToken = new Map();
+    for (const pair of pairResults) {
+      const addr = (pair.baseToken?.address || "").toLowerCase();
+      if (!addr) continue;
+      if (!pairsByToken.has(addr)) pairsByToken.set(addr, []);
+      pairsByToken.get(addr).push(pair);
+    }
+
+    const enriched = [];
+    for (const cand of candidates) {
+      const pairs = pairsByToken.get(cand.address) || [];
+      // Best pair = highest liquidity
+      const bestPair = pairs.sort((a, b) => safeNum(b.liquidity?.usd) - safeNum(a.liquidity?.usd))[0] || null;
+      const gp = goplusMap[cand.address] || null;
+
+      // Compute pair age if we have pairCreatedAt
+      const pairCreatedAt = bestPair?.pairCreatedAt ? safeNum(bestPair.pairCreatedAt) : null;
+      const pairAgeSeconds = pairCreatedAt ? Math.floor((now - pairCreatedAt) / 1000) : null;
+
+      const liquidityUsd = safeNum(bestPair?.liquidity?.usd);
+      const volume24h   = safeNum(bestPair?.volume?.h24);
+      const txns24h     = safeNum(bestPair?.txns?.h24?.buys) + safeNum(bestPair?.txns?.h24?.sells);
+      const priceUsd    = safeNum(bestPair?.priceUsd);
+      const priceChange = safeNum(bestPair?.priceChange?.h24);
+      const fdv         = safeNum(bestPair?.fdv);
+
+      // Social presence from boost/profile data
+      const links = cand.links || [];
+      const hasSocials = links.length > 0 || !!(bestPair?.info?.socials?.length);
+      const hasWebsite = links.some(l => l.type === "website") || !!(bestPair?.info?.websites?.length);
+      const hasTwitter = links.some(l => l.type === "twitter") || false;
+
+      // GoPlus flags
+      const isHoneypot      = String(gp?.is_honeypot       || "0") === "1";
+      const isOpenSource    = String(gp?.is_open_source    || "0") === "1";
+      const isMintable      = String(gp?.is_mintable       || "0") === "1";
+      const hasHiddenOwner  = String(gp?.hidden_owner      || "0") === "1";
+      const cannotSellAll   = String(gp?.cannot_sell_all   || "0") === "1";
+      const isBlacklisted   = String(gp?.is_blacklisted    || "0") === "1";
+      const buyTaxPct       = gp?.buy_tax  != null ? parseFloat(gp.buy_tax)  : null;
+      const sellTaxPct      = gp?.sell_tax != null ? parseFloat(gp.sell_tax) : null;
+      const holderCount     = gp?.holder_count ? parseInt(gp.holder_count) : null;
+
+      // ── Quality score (0–100) ────────────────────────────
+      let score = 50;
+
+      // Liquidity (max ±25)
+      if      (liquidityUsd >= 500_000) score += 25;
+      else if (liquidityUsd >= 100_000) score += 18;
+      else if (liquidityUsd >= 50_000)  score += 12;
+      else if (liquidityUsd >= 10_000)  score += 5;
+      else if (liquidityUsd <  2_000)   score -= 15;
+      else                              score -= 5;
+
+      // Contract verification (max +10)
+      if (isOpenSource) score += 10;
+      else              score -= 8;
+
+      // Honeypot & critical flags (heavy penalties)
+      if (isHoneypot)     score -= 35;
+      if (cannotSellAll)  score -= 20;
+      if (isBlacklisted)  score -= 15;
+      if (hasHiddenOwner) score -= 12;
+      if (isMintable)     score -= 8;
+
+      // Tax (max ±10)
+      const maxTax = Math.max(buyTaxPct || 0, sellTaxPct || 0);
+      if      (maxTax === 0)     score += 10;
+      else if (maxTax <= 1)      score += 5;
+      else if (maxTax <= 5)      score += 2;
+      else if (maxTax <= 10)     score -= 5;
+      else if (maxTax <= 20)     score -= 12;
+      else if (maxTax >  20)     score -= 20;
+
+      // Holder distribution (max ±8)
+      if      (holderCount == null) score -= 2;
+      else if (holderCount >= 1000) score += 8;
+      else if (holderCount >= 300)  score += 4;
+      else if (holderCount < 50)    score -= 8;
+
+      // Social presence (max +7)
+      if (hasSocials) score += 4;
+      if (hasWebsite) score += 2;
+      if (hasTwitter) score += 1;
+
+      // Boost signal (max +5)
+      if (cand.boostAmount > 0)  score += 3;
+      if (cand.totalBoost > 100) score += 2;
+
+      // Volume / activity (max +5)
+      if      (volume24h >= 100_000) score += 5;
+      else if (volume24h >= 10_000)  score += 2;
+      else if (volume24h < 1_000)    score -= 3;
+
+      score = Math.max(0, Math.min(100, Math.round(score)));
+
+      const flags = [];
+      if (isHoneypot)     flags.push("HONEYPOT");
+      if (cannotSellAll)  flags.push("CANNOT_SELL_ALL");
+      if (isBlacklisted)  flags.push("BLACKLISTED");
+      if (hasHiddenOwner) flags.push("HIDDEN_OWNER");
+      if (isMintable)     flags.push("MINTABLE");
+      if (!isOpenSource)  flags.push("UNVERIFIED");
+      if (maxTax > 10)    flags.push(`HIGH_TAX_${Math.round(maxTax)}PCT`);
+
+      const verdict = score >= 70 ? "🟢 GOOD" : score >= 45 ? "🟡 CAUTION" : "🔴 RISKY";
+
+      enriched.push({
+        address: cand.address,
+        chain: bestPair?.chainId || cand.chainId || chain,
+        symbol: bestPair?.baseToken?.symbol || gp?.token_symbol || null,
+        name:   bestPair?.baseToken?.name   || gp?.token_name   || null,
+        score,
+        verdict,
+        flags,
+        pairAge: pairAgeSeconds != null ? { seconds: pairAgeSeconds, label: pairAgeSeconds < 3600 ? `${Math.round(pairAgeSeconds / 60)}m` : `${(pairAgeSeconds / 3600).toFixed(1)}h` } : null,
+        pairCreatedAt: pairCreatedAt ? new Date(pairCreatedAt).toISOString() : null,
+        metrics: {
+          liquidityUsd:   liquidityUsd || null,
+          volume24hUsd:   volume24h    || null,
+          priceUsd:       priceUsd     || null,
+          priceChange24h: priceChange  || null,
+          fdv:            fdv          || null,
+          txns24h:        txns24h      || null,
+        },
+        security: {
+          isOpenSource,
+          isHoneypot,
+          isMintable,
+          hasHiddenOwner,
+          cannotSellAll,
+          isBlacklisted,
+          buyTaxPct,
+          sellTaxPct,
+          holderCount,
+          goplusAvailable: gp !== null,
+        },
+        social: {
+          hasSocials,
+          hasWebsite,
+          hasTwitter,
+          links: links.slice(0, 5),
+        },
+        boost: {
+          amount: cand.boostAmount || 0,
+          total:  cand.totalBoost  || 0,
+        },
+        dexUrl: bestPair?.url || null,
+        pairAddress: bestPair?.pairAddress || null,
+        dex: bestPair?.dexId || null,
+      });
+    }
+
+    // Store enriched in cache (before filtering)
+    tokenLaunchCache.data = enriched;
+    tokenLaunchCache.ts   = now;
+
+    const filtered = applyLaunchFilters(enriched, { maxAge, minLiquidity, limit, now });
+    return buildLaunchResponse(filtered, { chain, maxAge, minLiquidity, limit, fromCache: false, cacheTs: now });
+  }
+);
+
+function applyLaunchFilters(tokens, { maxAge, minLiquidity, limit, now }) {
+  return tokens
+    .filter(t => {
+      if (minLiquidity > 0 && (t.metrics?.liquidityUsd || 0) < minLiquidity) return false;
+      if (maxAge > 0 && t.pairAge?.seconds != null && t.pairAge.seconds > maxAge) return false;
+      return true;
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
+function buildLaunchResponse(tokens, { chain, maxAge, minLiquidity, limit, fromCache, cacheTs }) {
+  return {
+    chain,
+    filters: { maxAgeSeconds: maxAge, minLiquidityUsd: minLiquidity, limit },
+    count: tokens.length,
+    tokens,
+    summary: tokens.length > 0
+      ? `Top launch: ${tokens[0].symbol || tokens[0].address.slice(0, 8)} — score ${tokens[0].score}/100 (${tokens[0].verdict})`
+      : "No tokens matched the current filters",
+    fromCache,
+    cachedAt: fromCache ? new Date(cacheTs).toISOString() : null,
+    updatedAt: new Date().toISOString(),
+    dataSource: "Dexscreener Boosts + GoPlus Security",
+  };
+}
+
+// ── Endpoint 2: GET /api/smart-money/:address ─────────────────
+// Nansen-lite wallet intelligence
+reg(
+  "get",
+  "/api/smart-money/:address",
+  "$0.03",
+  "🚀 Launch Intelligence",
+  "Nansen-lite smart-money wallet intelligence: recent txns, token holdings, DEX trading patterns, NFT count, wallet age, known-label check, and composite score.",
+  async (req) => {
+    const addr = req.params.address?.toLowerCase();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid Ethereum address", address: addr };
+    }
+
+    const apiKey  = process.env.BASESCAN_API_KEY || "";
+    const base    = "https://api.basescan.org/api";
+
+    // ── Parallel data fetches ────────────────────────────────
+    const [
+      balHex, nonceHex, codeHex,
+      txRes, tokenTxRes, nftTxRes, internalRes,
+    ] = await Promise.all([
+      rpcCall(BASE_RPC_URL, "eth_getBalance",         [addr, "latest"]).catch(() => "0x0"),
+      rpcCall(BASE_RPC_URL, "eth_getTransactionCount",[addr, "latest"]).catch(() => "0x0"),
+      rpcCall(BASE_RPC_URL, "eth_getCode",            [addr, "latest"]).catch(() => "0x"),
+      fetch(`${base}?module=account&action=txlist&address=${addr}&page=1&offset=50&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=tokentx&address=${addr}&page=1&offset=100&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=tokennfttx&address=${addr}&page=1&offset=50&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch(`${base}?module=account&action=txlistinternal&address=${addr}&page=1&offset=50&sort=desc&apikey=${apiKey}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const balanceETH = Number(BigInt(balHex  || "0x0")) / 1e18;
+    const txCount    = Number(BigInt(nonceHex || "0x0"));
+    const isContract = (codeHex || "0x") !== "0x";
+
+    // ── ETH price ─────────────────────────────────────────────
+    let ethUsd = 2000;
+    try {
+      const pr = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd", { signal: AbortSignal.timeout(5000) });
+      ethUsd = (await pr.json()).ethereum?.usd || 2000;
+    } catch {}
+
+    // ── Known label ───────────────────────────────────────────
+    const knownLabel = SM_LABELS[addr] || null;
+
+    // ── Transaction analysis ──────────────────────────────────
+    const txns    = txRes?.result    || [];
+    const tokenTxns = tokenTxRes?.result || [];
+    const nftTxns  = nftTxRes?.result  || [];
+
+    // Wallet age — first ever tx
+    const allTxsSorted = [...txns].sort((a, b) => parseInt(a.timeStamp) - parseInt(b.timeStamp));
+    const firstTxTs    = allTxsSorted.length > 0 ? parseInt(allTxsSorted[allTxsSorted.length - 1].timeStamp) : null;
+    const lastTxTs     = txns.length > 0 ? parseInt(txns[0].timeStamp) : null;
+    const walletAgeDays = firstTxTs ? Math.floor((Date.now() - firstTxTs * 1000) / 86400000) : null;
+
+    // ── Token holdings (net flow from ERC-20 transfers) ───────
+    const tokenNetFlow = {};
+    for (const tx of tokenTxns) {
+      const key = (tx.contractAddress || "").toLowerCase();
+      if (!key) continue;
+      if (!tokenNetFlow[key]) {
+        tokenNetFlow[key] = {
+          symbol:   tx.tokenSymbol   || "?",
+          name:     tx.tokenName     || "?",
+          decimals: parseInt(tx.tokenDecimal || "18"),
+          net:      BigInt(0),
+          transfers: 0,
+        };
+      }
+      const val = BigInt(tx.value || "0");
+      tokenNetFlow[key].transfers++;
+      if ((tx.to || "").toLowerCase() === addr) tokenNetFlow[key].net += val;
+      else                                       tokenNetFlow[key].net -= val;
+    }
+
+    const holdings = Object.entries(tokenNetFlow)
+      .map(([contract, t]) => {
+        const netHuman = Number(t.net) / 10 ** t.decimals;
+        return { contract, symbol: t.symbol, name: t.name, netBalance: parseFloat(netHuman.toFixed(6)), transfers: t.transfers };
+      })
+      .filter(h => h.netBalance > 0.0001)
+      .sort((a, b) => b.transfers - a.transfers)
+      .slice(0, 15);
+
+    // ── NFT holdings count ─────────────────────────────────────
+    const nftNetCount = {};
+    for (const tx of nftTxns) {
+      const key = `${(tx.contractAddress || "").toLowerCase()}:${tx.tokenID}`;
+      if (!nftNetCount[key]) nftNetCount[key] = 0;
+      if ((tx.to || "").toLowerCase() === addr)   nftNetCount[key]++;
+      else                                         nftNetCount[key]--;
+    }
+    const nftHoldingCount = Object.values(nftNetCount).filter(v => v > 0).length;
+
+    // ── DEX trading patterns ───────────────────────────────────
+    // DEX interactions = txns to known DEX contracts
+    const DEX_ROUTERS = new Set([
+      "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad", // Uniswap Universal Router
+      "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", // Uniswap V2 (Base)
+      "0x2626664c2603336e57b271c5c0b26f421741e481", // Uniswap V3 (Base)
+      "0xcf77a3ba9a5ca399b7c97c74d54e5b1357880b3e", // Aerodrome
+      "0x327df1e6de05895d2ab08513aadd9313fe505d86", // BaseSwap
+    ]);
+    const dexTxns = txns.filter(tx => DEX_ROUTERS.has((tx.to || "").toLowerCase()) && tx.isError === "0");
+    const totalDexTxns = dexTxns.length;
+
+    // Average tx value for DEX txns (ETH sent)
+    const dexEthValues = dexTxns.map(tx => Number(tx.value || "0") / 1e18).filter(v => v > 0);
+    const avgDexSizeEth = dexEthValues.length > 0
+      ? dexEthValues.reduce((s, v) => s + v, 0) / dexEthValues.length
+      : 0;
+    const avgDexSizeUsd = avgDexSizeEth * ethUsd;
+
+    // Trading frequency: unique days with DEX activity
+    const dexActiveDays = new Set(dexTxns.map(tx => tx.timeStamp ? new Date(parseInt(tx.timeStamp) * 1000).toISOString().slice(0, 10) : null).filter(Boolean)).size;
+
+    // PnL estimate (ETH net flow of last 50 txns)
+    const inFlow  = txns.filter(tx => (tx.to || "").toLowerCase() === addr && tx.isError === "0").reduce((s, tx) => s + Number(tx.value || "0") / 1e18, 0);
+    const outFlow = txns.filter(tx => (tx.from || "").toLowerCase() === addr && tx.isError === "0").reduce((s, tx) => s + Number(tx.value || "0") / 1e18, 0);
+    const ethNetFlow = inFlow - outFlow;
+    const pnlEstimateUsd = ethNetFlow * ethUsd;
+
+    // Failed tx rate
+    const failedTxns = txns.filter(tx => tx.isError === "1").length;
+    const failedRate = txns.length > 0 ? ((failedTxns / txns.length) * 100).toFixed(1) : "0.0";
+
+    // Unique contracts interacted with
+    const uniqueContracts = new Set(txns.map(tx => (tx.to || "").toLowerCase()).filter(Boolean));
+
+    // ── Risk flags ─────────────────────────────────────────────
+    const riskFlags = [];
+    if (txCount === 0)               riskFlags.push("INACTIVE_WALLET");
+    if (walletAgeDays != null && walletAgeDays < 7) riskFlags.push("NEW_WALLET");
+    if (balanceETH < 0.001 && txCount > 10)         riskFlags.push("LOW_BALANCE_ACTIVE");
+    if (parseFloat(failedRate) > 20)  riskFlags.push("HIGH_FAILED_TX_RATE");
+    if (isContract)                   riskFlags.push("CONTRACT_ACCOUNT");
+    if (knownLabel)                   riskFlags.push("KNOWN_PROTOCOL");
+    if (totalDexTxns > 30)           riskFlags.push("HIGH_DEX_ACTIVITY");
+    if (nftHoldingCount > 20)        riskFlags.push("NFT_COLLECTOR");
+
+    // ── Smart-money composite score (0–100) ───────────────────
+    // Higher = more "smart money" characteristics
+    let smScore = 20;
+
+    // Activity & age
+    if (walletAgeDays != null) {
+      if      (walletAgeDays >= 365) smScore += 15;
+      else if (walletAgeDays >= 90)  smScore += 10;
+      else if (walletAgeDays >= 30)  smScore += 5;
+    }
+    // Tx volume (proxy for experience)
+    if      (txCount >= 500) smScore += 15;
+    else if (txCount >= 100) smScore += 10;
+    else if (txCount >= 30)  smScore += 5;
+    else if (txCount < 5)    smScore -= 5;
+
+    // DEX sophistication
+    if      (totalDexTxns >= 50) smScore += 15;
+    else if (totalDexTxns >= 10) smScore += 8;
+    else if (totalDexTxns >= 3)  smScore += 3;
+
+    // Balance signals
+    const balUsd = balanceETH * ethUsd;
+    if      (balUsd >= 100_000) smScore += 15;
+    else if (balUsd >= 10_000)  smScore += 10;
+    else if (balUsd >= 1_000)   smScore += 5;
+
+    // Diversity: unique contracts
+    if (uniqueContracts.size >= 30) smScore += 10;
+    else if (uniqueContracts.size >= 10) smScore += 5;
+
+    // Penalty: new wallet or inactive
+    if (riskFlags.includes("NEW_WALLET"))     smScore -= 10;
+    if (riskFlags.includes("INACTIVE_WALLET")) smScore -= 10;
+    if (parseFloat(failedRate) > 30)          smScore -= 8;
+
+    smScore = Math.max(0, Math.min(100, smScore));
+
+    const smLabel = smScore >= 75 ? "🐳 Whale / Smart Money"
+                  : smScore >= 55 ? "🦈 Active Trader"
+                  : smScore >= 35 ? "🐬 Regular User"
+                  : "🐟 Retail / New Wallet";
+
+    return {
+      address: addr,
+      chain: "Base",
+      knownLabel,
+      isContract,
+      profile: {
+        walletType: isContract ? "Smart Contract" : "EOA",
+        walletAgeDays,
+        firstTxAt:   firstTxTs  ? new Date(firstTxTs  * 1000).toISOString() : null,
+        lastTxAt:    lastTxTs   ? new Date(lastTxTs   * 1000).toISOString() : null,
+        txCountOnChain: txCount,
+        balanceETH:  balanceETH.toFixed(8),
+        balanceUSD:  `$${(balanceETH * ethUsd).toFixed(2)}`,
+      },
+      holdings: {
+        ethBalance:    balanceETH.toFixed(8),
+        ethBalanceUsd: `$${(balanceETH * ethUsd).toFixed(2)}`,
+        tokens:        holdings,
+        nftHoldingCount,
+        tokenDiversity: holdings.length,
+      },
+      tradingStats: {
+        totalDexSwaps:     totalDexTxns,
+        dexActiveDays,
+        avgSwapSizeEth:    avgDexSizeEth > 0 ? parseFloat(avgDexSizeEth.toFixed(6)) : null,
+        avgSwapSizeUsd:    avgDexSizeUsd > 0 ? `$${avgDexSizeUsd.toFixed(2)}` : null,
+        uniqueContractsInteracted: uniqueContracts.size,
+        failedTxRate:      `${failedRate}%`,
+        pnlEstimate: {
+          note:      "Estimated from last 50 txns — not a precise PnL",
+          ethNetFlow: parseFloat(ethNetFlow.toFixed(6)),
+          usdEstimate: `$${pnlEstimateUsd.toFixed(2)}`,
+        },
+      },
+      riskFlags,
+      walletAge: walletAgeDays != null
+        ? `${walletAgeDays} days (first seen: ${new Date(firstTxTs * 1000).toISOString().slice(0, 10)})`
+        : "No on-chain history",
+      score:    smScore,
+      label:    smLabel,
+      dataSource: "Base RPC + BaseScan + CoinGecko",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
 // 🛡️ ADMIN ROUTES — Protected by API key
 // ═══════════════════════════════════════════════════════════════
 
