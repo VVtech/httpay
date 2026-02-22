@@ -477,6 +477,17 @@ app.get("/.well-known/x402", (req, res) => {
   });
 });
 
+// Serve agent-capabilities.json — loaded from disk at startup (more reliable than sendFile on Vercel)
+{
+  const capFile = path.join(__dirname, '..', 'public', '.well-known', 'agent-capabilities.json');
+  let agentCapabilitiesData = null;
+  try { agentCapabilitiesData = JSON.parse(fs.readFileSync(capFile, 'utf8')); } catch (e) {}
+  app.get('/.well-known/agent-capabilities.json', (req, res) => {
+    if (agentCapabilitiesData) return res.json(agentCapabilitiesData);
+    res.status(404).json({ error: 'agent-capabilities.json not available', path: capFile });
+  });
+}
+
 // Official Bazaar extension from @x402/extensions
 const { declareDiscoveryExtension, bazaarResourceServerExtension } = require("@x402/extensions/bazaar");
 
@@ -5948,12 +5959,8 @@ app.get('/agent-quickstart.json', (req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
-app.get('/.well-known/agent-capabilities.json', (req, res) => {
-  res.type('application/json');
-  const p = path.join(__dirname, '..', 'public', '.well-known', 'agent-capabilities.json');
-  if (fs.existsSync(p)) return res.sendFile(p);
-  res.status(404).json({ error: 'Not found' });
-});
+// Note: agent-capabilities.json is served by the handler defined near the other .well-known routes
+
 
 app.get('/', (req, res) => {
   const p = path.join(__dirname, '..', 'public', 'index.html');
