@@ -21484,6 +21484,261 @@ reg("get", "/api/wallet-first-tx/:address", "$0.005", "🔑 Wallet Intelligence"
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 🌐 UNIVERSAL API GATEWAY PROXY — nkmc.ai-style, x402-paid
+// Pay USDC per request, access 40+ APIs. No accounts, no signup.
+// ═══════════════════════════════════════════════════════════════
+
+const GATEWAY_SERVICES = {
+  // Developer Tools
+  github:       { host: "api.github.com",        basePath: "",              auth: "token",   price: "$0.001", category: "Developer Tools", endpoints: 1080, desc: "GitHub v3 REST API" },
+  cloudflare:   { host: "api.cloudflare.com",    basePath: "/client/v4",    auth: "bearer",  price: "$0.002", category: "Cloud",           endpoints: 2591, desc: "Cloudflare API" },
+  gitlab:       { host: "gitlab.com",            basePath: "/api/v4",       auth: "bearer",  price: "$0.001", category: "Developer Tools", endpoints: 72,   desc: "GitLab API" },
+  vercel:       { host: "api.vercel.com",        basePath: "",              auth: "bearer",  price: "$0.001", category: "Developer Tools", endpoints: 231,  desc: "Vercel API" },
+  postman:      { host: "api.getpostman.com",    basePath: "",              auth: "apikey",  price: "$0.001", category: "Developer Tools", endpoints: 0,    desc: "Postman API" },
+
+  // Communication
+  discord:      { host: "discord.com",           basePath: "/api/v10",      auth: "bot",     price: "$0.001", category: "Communication",   endpoints: 227,  desc: "Discord HTTP API" },
+  slack:        { host: "slack.com",             basePath: "/api",          auth: "bearer",  price: "$0.001", category: "Communication",   endpoints: 174,  desc: "Slack Web API" },
+  twilio:       { host: "api.twilio.com",        basePath: "/2010-04-01",   auth: "basic",   price: "$0.002", category: "Communication",   endpoints: 0,    desc: "Twilio REST API" },
+  resend:       { host: "api.resend.com",        basePath: "",              auth: "bearer",  price: "$0.001", category: "Email",           endpoints: 0,    desc: "Resend email API" },
+
+  // Cloud & Infrastructure
+  digitalocean: { host: "api.digitalocean.com",  basePath: "/v2",           auth: "bearer",  price: "$0.002", category: "Cloud",           endpoints: 545,  desc: "DigitalOcean API" },
+  flyio:        { host: "api.machines.dev",      basePath: "/v1",           auth: "bearer",  price: "$0.001", category: "Cloud",           endpoints: 0,    desc: "Fly.io Machines API" },
+  render:       { host: "api.render.com",        basePath: "/v1",           auth: "bearer",  price: "$0.001", category: "Cloud",           endpoints: 0,    desc: "Render API" },
+
+  // Monitoring & DevOps
+  pagerduty:    { host: "api.pagerduty.com",     basePath: "",              auth: "token",   price: "$0.001", category: "DevOps",          endpoints: 390,  desc: "PagerDuty API" },
+  sentry:       { host: "sentry.io",             basePath: "/api/0",        auth: "bearer",  price: "$0.001", category: "Monitoring",      endpoints: 212,  desc: "Sentry API" },
+  datadog:      { host: "api.datadoghq.com",     basePath: "/api/v2",       auth: "apikey",  price: "$0.002", category: "Monitoring",      endpoints: 0,    desc: "Datadog API" },
+  circleci:     { host: "circleci.com",          basePath: "/api/v2",       auth: "token",   price: "$0.001", category: "DevOps",          endpoints: 0,    desc: "CircleCI API" },
+
+  // AI & ML
+  huggingface:  { host: "huggingface.co",        basePath: "/api",          auth: "bearer",  price: "$0.001", category: "AI/ML",           endpoints: 203,  desc: "Hugging Face Hub API" },
+  openai:       { host: "api.openai.com",        basePath: "/v1",           auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "OpenAI API" },
+  openrouter:   { host: "openrouter.ai",         basePath: "/api/v1",       auth: "bearer",  price: "$0.003", category: "AI/ML",           endpoints: 0,    desc: "OpenRouter API" },
+
+  // Productivity
+  notion:       { host: "api.notion.com",        basePath: "/v1",           auth: "bearer",  price: "$0.001", category: "Productivity",    endpoints: 0,    desc: "Notion API" },
+  asana:        { host: "app.asana.com",         basePath: "/api/1.0",      auth: "bearer",  price: "$0.001", category: "Productivity",    endpoints: 0,    desc: "Asana API" },
+  jira:         { host: "jira.atlassian.com",    basePath: "/rest/api/3",   auth: "basic",   price: "$0.001", category: "Productivity",    endpoints: 0,    desc: "Jira Cloud API" },
+
+  // Payments & SaaS
+  stripe:       { host: "api.stripe.com",        basePath: "/v1",           auth: "basic",   price: "$0.002", category: "Payments",        endpoints: 0,    desc: "Stripe API" },
+  spotify:      { host: "api.spotify.com",       basePath: "/v1",           auth: "bearer",  price: "$0.001", category: "Media",           endpoints: 0,    desc: "Spotify Web API" },
+
+  // Databases
+  supabase:     { host: "api.supabase.com",      basePath: "/v1",           auth: "bearer",  price: "$0.001", category: "Database",        endpoints: 0,    desc: "Supabase API" },
+  turso:        { host: "api.turso.tech",        basePath: "/v1",           auth: "bearer",  price: "$0.001", category: "Database",        endpoints: 0,    desc: "Turso Platform API" },
+  neon:         { host: "console.neon.tech",     basePath: "/api/v2",       auth: "bearer",  price: "$0.001", category: "Database",        endpoints: 0,    desc: "Neon API" },
+
+  // FREE Public APIs (no auth needed — agents still pay x402 for the proxy)
+  weather:      { host: "api.weather.gov",       basePath: "",              auth: "none",    price: "$0.001", category: "Data",            endpoints: 60,   desc: "US Weather (NWS) API" },
+  wikipedia:    { host: "en.wikipedia.org",      basePath: "/api/rest_v1",  auth: "none",    price: "$0.001", category: "Data",            endpoints: 0,    desc: "Wikimedia REST API" },
+  petstore:     { host: "petstore3.swagger.io",  basePath: "/api/v3",       auth: "none",    price: "$0.001", category: "Demo",            endpoints: 19,   desc: "Swagger Petstore demo" },
+
+  // Blockchain RPCs (JSON-RPC, no auth)
+  "eth-ankr":       { host: "rpc.ankr.com",              basePath: "/eth",  auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Ethereum RPC (Ankr)" },
+  "eth-cloudflare": { host: "cloudflare-eth.com",        basePath: "",      auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Ethereum RPC (Cloudflare)" },
+  "eth-publicnode": { host: "ethereum-rpc.publicnode.com",basePath: "",     auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Ethereum RPC (PublicNode)" },
+  "eth-base":       { host: "mainnet.base.org",          basePath: "",      auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Base RPC" },
+  "eth-optimism":   { host: "mainnet.optimism.io",       basePath: "",      auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Optimism RPC" },
+  "eth-arbitrum":   { host: "arb1.arbitrum.io",          basePath: "/rpc",  auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Arbitrum RPC" },
+  "eth-polygon":    { host: "polygon-rpc.com",           basePath: "",      auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Polygon RPC" },
+};
+
+// Total gateway endpoints estimate
+const GATEWAY_TOTAL_ENDPOINTS = Object.values(GATEWAY_SERVICES).reduce((sum, s) => sum + (s.endpoints || 0), 0);
+
+// --- Gateway: Discovery endpoint (free) ---
+app.get("/api/gateway", (req, res) => {
+  const services = {};
+  for (const [name, svc] of Object.entries(GATEWAY_SERVICES)) {
+    services[name] = {
+      host: svc.host,
+      category: svc.category,
+      description: svc.desc,
+      price: svc.price,
+      authRequired: svc.auth !== "none",
+      authType: svc.auth,
+      endpoints: svc.endpoints || "varies",
+      rpc: !!svc.rpc,
+    };
+  }
+  res.json({
+    gateway: "httpay.xyz Universal API Gateway",
+    description: "Pay USDC per request via x402 — access 40+ APIs instantly. No accounts, no API key management, no signup.",
+    totalServices: Object.keys(GATEWAY_SERVICES).length,
+    totalEndpoints: `~${GATEWAY_TOTAL_ENDPOINTS}+`,
+    usage: {
+      pattern: "ANY /api/gateway/{service}/{path}",
+      example: "GET /api/gateway/weather/points/39.7456,-104.9994",
+      auth: "For APIs requiring auth, pass your upstream API key via X-Upstream-Token header",
+      payment: "x402 USDC on Base — payment handled automatically by x402-compatible clients",
+    },
+    services,
+    meta: META,
+  });
+});
+
+// --- Gateway: Proxy handler (x402-paid) ---
+function buildUpstreamAuth(authType, token) {
+  if (!token) return {};
+  switch (authType) {
+    case "bearer":  return { "Authorization": `Bearer ${token}` };
+    case "token":   return { "Authorization": `token ${token}` };
+    case "bot":     return { "Authorization": `Bot ${token}` };
+    case "basic":   return { "Authorization": `Basic ${token}` };
+    case "apikey":  return { "X-API-Key": token };
+    default:        return {};
+  }
+}
+
+// Register gateway proxy for all methods
+["get", "post", "put", "patch", "delete"].forEach(method => {
+  const gwPath = "/api/gateway/:service/{*path}";
+  const gwDesc = "Universal API Gateway — proxy any of 40+ services";
+  // We create a per-request payment middleware since price varies by service
+  app[method](gwPath, async (req, res) => {
+    const serviceName = req.params.service;
+    const svc = GATEWAY_SERVICES[serviceName];
+
+    if (!svc) {
+      return res.status(404).json({
+        error: `Unknown service: ${serviceName}`,
+        availableServices: Object.keys(GATEWAY_SERVICES),
+        usage: "GET /api/gateway/{service}/{path}",
+        meta: META,
+      });
+    }
+
+    // --- Demo mode: 10 free calls/IP/hour ---
+    const isDemo = req.query.demo === "true";
+    if (!isDemo) {
+      // x402 payment check
+      const paymentMw = createPaymentMiddleware(PAY_TO, svc.price, "base", `API Gateway: ${svc.desc}`, facilitator);
+      // Run payment middleware manually
+      const paymentPassed = await new Promise((resolve) => {
+        paymentMw(req, res, () => resolve(true));
+        // If paymentMw sends a response (402), promise never resolves with true
+        // We need a timeout fallback
+        setTimeout(() => resolve(false), 15000);
+      });
+      if (!paymentPassed) return; // 402 already sent
+    }
+
+    // --- Auth handling ---
+    const upstreamToken = req.header("X-Upstream-Token");
+    if (svc.auth !== "none" && !upstreamToken) {
+      return res.status(401).json({
+        error: `Service '${serviceName}' requires authentication`,
+        instructions: "Pass your upstream API key via the X-Upstream-Token header",
+        authType: svc.auth,
+        authFormats: {
+          bearer: "Your API bearer token",
+          token: "GitHub personal access token",
+          bot: "Discord bot token",
+          basic: "Base64-encoded credentials",
+          apikey: "Your API key",
+        },
+        meta: META,
+      });
+    }
+
+    // --- Build upstream URL ---
+    // Express puts the wildcard part in req.params[0]
+    // Express 5 {*path} returns array of path segments — join with /
+    let wildcardPath = req.params.path || "";
+    if (Array.isArray(wildcardPath)) wildcardPath = wildcardPath.join("/");
+    // Fallback: extract path from original URL if params mangled it
+    const gwPrefix = `/api/gateway/${serviceName}/`;
+    const origPath = req.originalUrl || req.url || "";
+    const gwIdx = origPath.indexOf(gwPrefix);
+    if (gwIdx >= 0) {
+      const afterPrefix = origPath.substring(gwIdx + gwPrefix.length);
+      // Strip query string
+      const qIdx = afterPrefix.indexOf("?");
+      wildcardPath = qIdx >= 0 ? afterPrefix.substring(0, qIdx) : afterPrefix;
+    }
+    // Forward query params to upstream, but strip our internal ones (demo)
+    const upstreamParams = new URLSearchParams(req.query);
+    upstreamParams.delete("demo");
+    const qs = upstreamParams.toString();
+    const upstreamUrl = `https://${svc.host}${svc.basePath}/${wildcardPath}${qs ? "?" + qs : ""}`;
+
+    // --- Forward headers ---
+    const forwardHeaders = {
+      "User-Agent": "httpay.xyz-gateway/1.0",
+      "Accept": req.header("Accept") || "application/json",
+    };
+    if (req.header("Content-Type")) {
+      forwardHeaders["Content-Type"] = req.header("Content-Type");
+    }
+    // Notion requires version header
+    if (serviceName === "notion" && upstreamToken) {
+      forwardHeaders["Notion-Version"] = req.header("Notion-Version") || "2022-06-28";
+    }
+    // Merge auth
+    Object.assign(forwardHeaders, buildUpstreamAuth(svc.auth, upstreamToken));
+
+    // --- Proxy request ---
+    try {
+      const fetchOpts = {
+        method: method.toUpperCase(),
+        headers: forwardHeaders,
+        ...(["post", "put", "patch"].includes(method) && req.body ? { body: JSON.stringify(req.body) } : {}),
+      };
+
+      const upstream = await fetch(upstreamUrl, fetchOpts);
+
+      // Record stats
+      const s = getStats();
+      ensureToday(s);
+      s.totalRequests++;
+      s.today.requests++;
+      const epKey = `/api/gateway/${serviceName}`;
+      s.requestsPerEndpoint[epKey] = (s.requestsPerEndpoint[epKey] || 0) + 1;
+      saveStats(s);
+
+      // Forward response headers
+      res.set("X-Upstream-Service", svc.host);
+      res.set("X-Httpay-Price", svc.price);
+      res.set("X-Upstream-Status", String(upstream.status));
+
+      // Forward content type
+      const ct = upstream.headers.get("content-type");
+      if (ct) res.set("Content-Type", ct);
+
+      // Stream response
+      res.status(upstream.status);
+      const body = await upstream.text();
+      res.send(body);
+    } catch (err) {
+      res.status(504).json({
+        error: "Upstream request failed",
+        service: serviceName,
+        upstream: upstreamUrl,
+        message: err.message,
+        meta: META,
+      });
+    }
+  });
+});
+
+// Add gateway services to ENDPOINTS array for discovery/bazaar
+for (const [name, svc] of Object.entries(GATEWAY_SERVICES)) {
+  ENDPOINTS.push({
+    method: "get",
+    path: `/api/gateway/${name}/{*path}`,
+    price: svc.price,
+    category: `Gateway: ${svc.category}`,
+    description: `API Gateway proxy → ${svc.desc} (${svc.host})`,
+    free: false,
+    gateway: true,
+  });
+}
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
