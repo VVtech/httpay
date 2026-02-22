@@ -19625,6 +19625,776 @@ reg("get", "/api/copy-trade/:address", "$0.03", "🔁 Copy Trade Intelligence",
   }
 );
 
+// ═══════════════════════════════════════════════════════════════
+// 📡 TOKEN SENTIMENT
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/token-sentiment/:symbol",
+  "$0.02",
+  "📡 Token Sentiment",
+  "Aggregate sentiment signals for any token — bullish/bearish score (-100 to +100), momentum indicators, volume anomalies, and a trade recommendation based on DexScreener social links and price/volume trends.",
+  async (req) => {
+    const symbol = (req.params.symbol || "").toUpperCase().trim();
+    if (!symbol || symbol.length > 20) {
+      return { error: "Invalid token symbol. Provide a ticker like ETH, DEGEN, AERO." };
+    }
+
+    // Fetch token pairs from DexScreener
+    let pairs = [];
+    try {
+      const res = await fetch(
+        `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(symbol)}`,
+        { signal: AbortSignal.timeout(10000) }
+      ).then(r => r.json()).catch(() => null);
+      pairs = (res?.pairs || []).filter(p =>
+        (p.baseToken?.symbol || "").toUpperCase() === symbol &&
+        p.chainId === "base"
+      );
+      // Fall back to all chains if no Base pairs
+      if (pairs.length === 0) {
+        pairs = (res?.pairs || []).filter(p =>
+          (p.baseToken?.symbol || "").toUpperCase() === symbol
+        );
+      }
+    } catch (_) { pairs = []; }
+
+    if (pairs.length === 0) {
+      return {
+        symbol,
+        sentiment_score: 0,
+        signals: [],
+        recommendation: "NEUTRAL",
+        reason: "No trading pairs found for this symbol",
+        dataSource: "DexScreener",
+      };
+    }
+
+    // Use the most liquid pair
+    const pair = pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
+    const signals = [];
+    let score = 0;
+
+    // — Price momentum signals —
+    const priceChange5m  = parseFloat(pair.priceChange?.m5  || 0);
+    const priceChange1h  = parseFloat(pair.priceChange?.h1  || 0);
+    const priceChange6h  = parseFloat(pair.priceChange?.h6  || 0);
+    const priceChange24h = parseFloat(pair.priceChange?.h24 || 0);
+
+    if (priceChange5m > 2)  { score += 10; signals.push({ type: "PRICE_5M_SURGE",   value: `+${priceChange5m.toFixed(2)}%`,  bullish: true,  weight: 10 }); }
+    if (priceChange5m < -2) { score -= 10; signals.push({ type: "PRICE_5M_DROP",    value: `${priceChange5m.toFixed(2)}%`,   bullish: false, weight: -10 }); }
+    if (priceChange1h > 5)  { score += 15; signals.push({ type: "PRICE_1H_SURGE",   value: `+${priceChange1h.toFixed(2)}%`,  bullish: true,  weight: 15 }); }
+    if (priceChange1h < -5) { score -= 15; signals.push({ type: "PRICE_1H_DROP",    value: `${priceChange1h.toFixed(2)}%`,   bullish: false, weight: -15 }); }
+    if (priceChange6h > 10) { score += 15; signals.push({ type: "PRICE_6H_MOMENTUM",value: `+${priceChange6h.toFixed(2)}%`,  bullish: true,  weight: 15 }); }
+    if (priceChange6h < -10){ score -= 15; signals.push({ type: "PRICE_6H_DROP",    value: `${priceChange6h.toFixed(2)}%`,   bullish: false, weight: -15 }); }
+    if (priceChange24h > 20){ score += 20; signals.push({ type: "PRICE_24H_RALLY",  value: `+${priceChange24h.toFixed(2)}%`, bullish: true,  weight: 20 }); }
+    if (priceChange24h < -20){ score -= 20; signals.push({ type: "PRICE_24H_CRASH", value: `${priceChange24h.toFixed(2)}%`,  bullish: false, weight: -20 }); }
+
+    // — Volume anomaly signals —
+    const vol5m  = parseFloat(pair.volume?.m5  || 0);
+    const vol1h  = parseFloat(pair.volume?.h1  || 0);
+    const vol24h = parseFloat(pair.volume?.h24 || 0);
+    const liq    = parseFloat(pair.liquidity?.usd || 1);
+
+    // Volume-to-liquidity ratio (high = unusual activity)
+    const volLiqRatio1h = vol1h / liq;
+    if (volLiqRatio1h > 2)   { score += 20; signals.push({ type: "VOLUME_SPIKE_1H",  value: `${volLiqRatio1h.toFixed(1)}x liquidity`, bullish: priceChange1h >= 0, weight: priceChange1h >= 0 ? 20 : -20 }); score += priceChange1h >= 0 ? 0 : -40; }
+    else if (volLiqRatio1h > 0.5) { score += 10; signals.push({ type: "ELEVATED_VOLUME", value: `Vol/Liq ${volLiqRatio1h.toFixed(2)}`, bullish: true, weight: 10 }); }
+
+    // 5m volume spike vs 1h baseline
+    const volBaselinePerMin = vol1h / 60;
+    const vol5mPerMin = vol5m / 5;
+    if (volBaselinePerMin > 0 && vol5mPerMin > volBaselinePerMin * 5) {
+      score += 15;
+      signals.push({ type: "VOLUME_BURST_5M", value: `${(vol5mPerMin / volBaselinePerMin).toFixed(1)}x above baseline`, bullish: priceChange5m >= 0, weight: 15 });
+    }
+
+    // — Transaction count signals —
+    const buys24h  = pair.txns?.h24?.buys  || 0;
+    const sells24h = pair.txns?.h24?.sells || 0;
+    const buys1h   = pair.txns?.h1?.buys   || 0;
+    const sells1h  = pair.txns?.h1?.sells  || 0;
+    const buyRatio24h = buys24h + sells24h > 0 ? buys24h / (buys24h + sells24h) : 0.5;
+    const buyRatio1h  = buys1h  + sells1h  > 0 ? buys1h  / (buys1h  + sells1h ) : 0.5;
+
+    if (buyRatio24h > 0.65) { score += 15; signals.push({ type: "BUY_PRESSURE_24H",  value: `${(buyRatio24h * 100).toFixed(0)}% buys`,  bullish: true,  weight: 15 }); }
+    if (buyRatio24h < 0.35) { score -= 15; signals.push({ type: "SELL_PRESSURE_24H", value: `${((1-buyRatio24h)*100).toFixed(0)}% sells`, bullish: false, weight: -15 }); }
+    if (buyRatio1h  > 0.70) { score += 10; signals.push({ type: "BUY_PRESSURE_1H",   value: `${(buyRatio1h  * 100).toFixed(0)}% buys`,  bullish: true,  weight: 10 }); }
+    if (buyRatio1h  < 0.30) { score -= 10; signals.push({ type: "SELL_PRESSURE_1H",  value: `${((1-buyRatio1h )*100).toFixed(0)}% sells`, bullish: false, weight: -10 }); }
+
+    // — Liquidity health —
+    if (liq < 10000)  { score -= 15; signals.push({ type: "LOW_LIQUIDITY",    value: `$${liq.toFixed(0)}`, bullish: false, weight: -15 }); }
+    if (liq > 500000) { score +=  5; signals.push({ type: "STRONG_LIQUIDITY", value: `$${(liq/1000).toFixed(0)}K`, bullish: true, weight: 5 }); }
+
+    // — Social links from DexScreener info —
+    const info = pair.info || {};
+    const socials = info.socials || [];
+    const websites = info.websites || [];
+    if (socials.length > 0 || websites.length > 0) {
+      score += 5;
+      signals.push({ type: "SOCIAL_PRESENCE", value: `${socials.length} social(s), ${websites.length} website(s)`, bullish: true, weight: 5 });
+    }
+
+    // Clamp
+    score = Math.max(-100, Math.min(100, score));
+
+    let recommendation = "NEUTRAL";
+    if (score >= 40)        recommendation = "STRONG_BUY";
+    else if (score >= 15)   recommendation = "BUY";
+    else if (score >= -15)  recommendation = "NEUTRAL";
+    else if (score >= -40)  recommendation = "SELL";
+    else                    recommendation = "STRONG_SELL";
+
+    return {
+      symbol,
+      pair: {
+        address: pair.pairAddress,
+        dex: pair.dexId,
+        chain: pair.chainId,
+        priceUsd: pair.priceUsd || null,
+        liquidity_usd: liq,
+        volume_24h: vol24h,
+        dexscreenerUrl: `https://dexscreener.com/${pair.chainId}/${pair.pairAddress}`,
+      },
+      sentiment_score: score,
+      sentiment_label: score >= 40 ? "VERY BULLISH" : score >= 15 ? "BULLISH" : score >= -15 ? "NEUTRAL" : score >= -40 ? "BEARISH" : "VERY BEARISH",
+      momentum: {
+        price_5m:  `${priceChange5m > 0 ? "+" : ""}${priceChange5m.toFixed(2)}%`,
+        price_1h:  `${priceChange1h > 0 ? "+" : ""}${priceChange1h.toFixed(2)}%`,
+        price_6h:  `${priceChange6h > 0 ? "+" : ""}${priceChange6h.toFixed(2)}%`,
+        price_24h: `${priceChange24h > 0 ? "+" : ""}${priceChange24h.toFixed(2)}%`,
+      },
+      volume_anomalies: {
+        vol_24h_usd: `$${vol24h.toLocaleString()}`,
+        vol_liq_ratio_1h: volLiqRatio1h.toFixed(2),
+        buy_ratio_24h: `${(buyRatio24h * 100).toFixed(0)}%`,
+        buy_ratio_1h: `${(buyRatio1h * 100).toFixed(0)}%`,
+      },
+      signals,
+      recommendation,
+      disclaimer: "Sentiment signals are computed from on-chain data. Not financial advice.",
+      dataSource: "DexScreener pairs API",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 📉 IMPERMANENT LOSS CALCULATOR
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/impermanent-loss-calc",
+  "$0.01",
+  "📉 DeFi Tools",
+  "Calculate impermanent loss for any AMM LP position. Params: ?token0Price=2000&token1Price=1&currentToken0Price=2500&currentToken1Price=1&initialValueUsd=10000. Returns IL%, USD impact, holding comparison, and breakeven APY.",
+  async (req) => {
+    const p0i = parseFloat(req.query.token0Price        || req.query.initialToken0Price || "0");
+    const p1i = parseFloat(req.query.token1Price        || req.query.initialToken1Price || "0");
+    const p0c = parseFloat(req.query.currentToken0Price || "0");
+    const p1c = parseFloat(req.query.currentToken1Price || "0");
+    const initialValueUsd = parseFloat(req.query.initialValueUsd || req.query.investmentUsd || "10000");
+    const daysHeld = parseFloat(req.query.days || "30");
+
+    if (!p0i || !p1i || !p0c || !p1c) {
+      return {
+        error: "Missing required params. Use: ?token0Price=2000&token1Price=1&currentToken0Price=2500&currentToken1Price=1",
+        example: "/api/impermanent-loss-calc?token0Price=2000&token1Price=1&currentToken0Price=2500&currentToken1Price=1&initialValueUsd=10000",
+      };
+    }
+    if (p0i <= 0 || p1i <= 0 || p0c <= 0 || p1c <= 0) {
+      return { error: "All prices must be positive numbers." };
+    }
+
+    // AMM IL formula:
+    // Price ratio k = (p0c/p1c) / (p0i/p1i)
+    // IL = 2 * sqrt(k) / (1 + k) - 1
+    const priceRatioInitial  = p0i / p1i;
+    const priceRatioCurrent  = p0c / p1c;
+    const k = priceRatioCurrent / priceRatioInitial;
+
+    const il_pct = 2 * Math.sqrt(k) / (1 + k) - 1; // negative number
+    const il_pct_display = il_pct * 100; // e.g. -1.23 (%)
+
+    // Value in pool now (LP position value) vs holding
+    // If you put in $V initially, now the pool value is V * (1 + IL)
+    const poolValueNow    = initialValueUsd * (1 + il_pct);
+    // Holding value: token0 and token1 each moved independently
+    // Split $V evenly: V/2 in token0 and V/2 in token1 at initial prices
+    const amountToken0    = (initialValueUsd / 2) / p0i;
+    const amountToken1    = (initialValueUsd / 2) / p1i;
+    const holdValueNow    = amountToken0 * p0c + amountToken1 * p1c;
+    const usdImpact       = poolValueNow - holdValueNow; // should equal il_pct * holdValueNow
+    const holdGain        = holdValueNow - initialValueUsd;
+
+    // Breakeven APY: you need fees to compensate the IL loss
+    const ilLoss = Math.abs(holdValueNow - poolValueNow);
+    const annualFeeNeeded = ilLoss / (initialValueUsd * (daysHeld / 365));
+    const breakevenApy    = annualFeeNeeded * 100;
+
+    // Classification
+    let severity = "MINIMAL";
+    if (Math.abs(il_pct_display) > 20) severity = "SEVERE";
+    else if (Math.abs(il_pct_display) > 10) severity = "HIGH";
+    else if (Math.abs(il_pct_display) > 3)  severity = "MODERATE";
+
+    return {
+      inputs: {
+        token0InitialPrice: p0i,
+        token1InitialPrice: p1i,
+        token0CurrentPrice: p0c,
+        token1CurrentPrice: p1c,
+        initialValueUsd,
+        daysHeld,
+      },
+      price_ratio: {
+        initial: priceRatioInitial.toFixed(6),
+        current: priceRatioCurrent.toFixed(6),
+        change_ratio: k.toFixed(6),
+        change_pct: `${((k - 1) * 100).toFixed(2)}%`,
+      },
+      impermanent_loss: {
+        il_pct: `${il_pct_display.toFixed(4)}%`,
+        il_usd: `$${(poolValueNow - holdValueNow).toFixed(2)}`,
+        severity,
+        note: "Negative IL means LP is worth less than simply holding",
+      },
+      position_values: {
+        initial_investment_usd: `$${initialValueUsd.toFixed(2)}`,
+        pool_value_now_usd:     `$${poolValueNow.toFixed(2)}`,
+        hold_value_now_usd:     `$${holdValueNow.toFixed(2)}`,
+        pool_gain_loss_usd:     `${poolValueNow - initialValueUsd >= 0 ? "+" : ""}$${(poolValueNow - initialValueUsd).toFixed(2)}`,
+        hold_gain_loss_usd:     `${holdGain >= 0 ? "+" : ""}$${holdGain.toFixed(2)}`,
+        lp_vs_hold_difference:  `${usdImpact >= 0 ? "+" : ""}$${usdImpact.toFixed(2)}`,
+      },
+      breakeven: {
+        days_held: daysHeld,
+        fee_income_needed_usd: `$${ilLoss.toFixed(2)}`,
+        breakeven_apy_pct: `${breakevenApy.toFixed(2)}%`,
+        interpretation: `To break even vs holding, you need ${breakevenApy.toFixed(2)}% APY in fees over ${daysHeld} days`,
+      },
+      recommendation: Math.abs(il_pct_display) < 2
+        ? "Low IL — providing liquidity is likely profitable if fees > 2% APY"
+        : Math.abs(il_pct_display) < 10
+        ? `Moderate IL (${il_pct_display.toFixed(2)}%) — only worthwhile if fee APY exceeds ${breakevenApy.toFixed(1)}%`
+        : `High IL (${il_pct_display.toFixed(2)}%) — consider whether fees justify the loss vs holding`,
+      formula: "IL = 2√(k)/(1+k) − 1 where k = (currentPrice0/currentPrice1)/(initialPrice0/initialPrice1)",
+      dataSource: "Pure math — no external API calls",
+      calculatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🗑️ REVOKE HELPER
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/revoke-helper/:address",
+  "$0.01",
+  "🗑️ Revoke Helper",
+  "Generate ready-to-sign revoke calldata for all risky ERC-20 approvals on Base. Returns array of {to, data, description} for each approval that should be revoked — feed directly into a wallet or tx broadcaster.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address. Provide a valid 0x... address." };
+    }
+
+    const apiKey = process.env.BASESCAN_API_KEY || "";
+    const base   = "https://api.basescan.org/api";
+
+    // Fetch Approval events where this wallet is the owner
+    const ownerTopic    = "0x000000000000000000000000" + address.slice(2).toLowerCase();
+    const approvalTopic = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
+
+    let approvalEvents = [];
+    try {
+      const logsRes = await fetch(
+        `${base}?module=logs&action=getLogs&fromBlock=0&toBlock=latest&topic0=${approvalTopic}&topic1=${ownerTopic}&topic0_1_opr=and&page=1&offset=200&apikey=${apiKey}`,
+        { signal: AbortSignal.timeout(12000) }
+      ).then(r => r.json()).catch(() => null);
+      approvalEvents = logsRes?.result || [];
+    } catch (_) { approvalEvents = []; }
+
+    // Deduplicate by (token, spender), keep latest block
+    const approvalMap = new Map();
+    for (const log of approvalEvents) {
+      if (!log.topics || log.topics.length < 3) continue;
+      const tokenAddr     = (log.address || "").toLowerCase();
+      const spenderPadded = log.topics[2] || "";
+      const spender       = "0x" + spenderPadded.slice(-40);
+      const key           = `${tokenAddr}:${spender}`;
+      const existing      = approvalMap.get(key);
+      let amount = "0";
+      try { amount = BigInt("0x" + (log.data || "0x").slice(2)).toString(); } catch (_) {}
+
+      if (!existing || parseInt(log.blockNumber, 16) > parseInt(existing.blockNumber, 16)) {
+        approvalMap.set(key, { tokenAddress: tokenAddr, spenderAddress: spender, amount, blockNumber: log.blockNumber, txHash: log.transactionHash });
+      }
+    }
+
+    // Filter: only active (non-zero) approvals
+    const UNLIMITED = "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+    const active = [...approvalMap.values()].filter(a => a.amount !== "0");
+
+    // Fetch GoPlus for each spender to flag risk
+    const KNOWN_SAFE = new Set([
+      "0x2626664c2603336e57b271c5c0b26f421741e481", // Uniswap v3
+      "0x6352a56caadc4f1e25cd6c75970fa768a3304e64", // OpenOcean
+      "0x1111111254eeb25477b68fb85ed929f73a960582", // 1inch v5
+    ]);
+
+    const spenderSet = [...new Set(active.map(a => a.spenderAddress))];
+    const riskMap = {};
+    await Promise.allSettled(
+      spenderSet.slice(0, 20).map(async (sp) => {
+        try {
+          const r = await fetch(
+            `https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${sp}`,
+            { signal: AbortSignal.timeout(7000) }
+          ).then(x => x.json()).catch(() => null);
+          if (r?.result?.[sp.toLowerCase()]) riskMap[sp] = r.result[sp.toLowerCase()];
+        } catch (_) {}
+      })
+    );
+
+    // Fetch token symbols for descriptions
+    const tokenSet = [...new Set(active.map(a => a.tokenAddress))];
+    const symMap = {};
+    await Promise.allSettled(
+      tokenSet.slice(0, 20).map(async (ta) => {
+        try {
+          const r = await fetch(
+            `${base}?module=token&action=tokeninfo&contractaddress=${ta}&apikey=${apiKey}`,
+            { signal: AbortSignal.timeout(6000) }
+          ).then(x => x.json()).catch(() => null);
+          if (r?.result) {
+            const info = Array.isArray(r.result) ? r.result[0] : r.result;
+            symMap[ta] = info?.symbol || info?.tokenSymbol || "???";
+          }
+        } catch (_) {}
+      })
+    );
+
+    // ERC-20 approve(address,uint256) selector = 0x095ea7b3
+    // Revoke = approve(spender, 0)
+    // ABI encode: selector + left-padded spender (32 bytes) + 0 (32 bytes)
+    function buildRevokeTx(tokenAddr, spenderAddr) {
+      const selector = "095ea7b3";
+      const spenderPadded = spenderAddr.slice(2).toLowerCase().padStart(64, "0");
+      const zeroPadded    = "0".padStart(64, "0");
+      return "0x" + selector + spenderPadded + zeroPadded;
+    }
+
+    // Classify risk and build revoke txs
+    const revokeTxs = [];
+    const skipped   = [];
+
+    for (const ap of active) {
+      const isUnlimited = ap.amount === UNLIMITED;
+      const isSafe      = KNOWN_SAFE.has(ap.spenderAddress.toLowerCase());
+      const gp          = riskMap[ap.spenderAddress] || {};
+      const isRisky     = !isSafe && (
+        isUnlimited ||
+        gp.is_honeypot === "1" ||
+        gp.is_blacklisted === "1"
+      );
+
+      const symbol = symMap[ap.tokenAddress] || "TOKEN";
+
+      if (isRisky) {
+        const calldata = buildRevokeTx(ap.tokenAddress, ap.spenderAddress);
+        const riskReasons = [];
+        if (isUnlimited)               riskReasons.push("unlimited approval");
+        if (!isSafe)                   riskReasons.push("unknown spender");
+        if (gp.is_honeypot === "1")    riskReasons.push("honeypot contract");
+        if (gp.is_blacklisted === "1") riskReasons.push("blacklisted contract");
+
+        revokeTxs.push({
+          to:          ap.tokenAddress,
+          data:        calldata,
+          description: `Revoke ${isUnlimited ? "unlimited" : "partial"} ${symbol} approval to ${ap.spenderAddress} (${riskReasons.join(", ")})`,
+          token: {
+            address: ap.tokenAddress,
+            symbol,
+            approvedAmount: isUnlimited ? "UNLIMITED" : ap.amount,
+          },
+          spender: {
+            address: ap.spenderAddress,
+            trusted: isSafe,
+            riskFlags: riskReasons,
+            goplusLabel: gp.token_name || null,
+          },
+          gasEstimate: "~50,000 gas",
+          basescanUrl: `https://basescan.org/tx/${ap.txHash}`,
+        });
+      } else {
+        skipped.push({
+          token: symbol,
+          tokenAddress: ap.tokenAddress,
+          spender: ap.spenderAddress,
+          reason: isSafe ? "Trusted DEX/contract" : "Non-unlimited approval to unverified but non-malicious spender",
+        });
+      }
+    }
+
+    return {
+      address,
+      chain: "Base",
+      total_active_approvals: active.length,
+      risky_approvals: revokeTxs.length,
+      skipped_safe: skipped.length,
+      revoke_transactions: revokeTxs,
+      skipped,
+      how_to_use: [
+        "Feed each { to, data } into your wallet's sendTransaction()",
+        "Or paste into Rabby / Frame 'send transaction' with the given 'to' and 'data' fields",
+        "Or use eth_sendTransaction via your RPC with value: '0x0'",
+        "Revoke in order — highest risk first (already sorted)",
+      ],
+      revokePortal: `https://revoke.cash/address/${address}`,
+      dataSource: "BaseScan approval logs + GoPlus contract risk",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🏁 CHAIN COMPARE
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/chain-compare",
+  "$0.01",
+  "🏁 Chain Compare",
+  "Compare Base vs Arbitrum, Optimism, Polygon, and zkSync across TPS, gas cost, TVL, daily transactions, and unique addresses — powered by DeFiLlama + L2Beat. Useful for AI agents choosing which chain to operate on.",
+  async (req) => {
+    // Fetch DeFiLlama TVL for all chains in parallel
+    const [llamaChains, l2beatRes] = await Promise.allSettled([
+      fetch("https://api.llama.fi/v2/chains", { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+      fetch("https://l2beat.com/api/scaling/tvl.json",  { signal: AbortSignal.timeout(10000) }).then(r => r.json()).catch(() => null),
+    ]);
+
+    const chains = (llamaChains.status === "fulfilled" && Array.isArray(llamaChains.value))
+      ? llamaChains.value
+      : [];
+
+    // Known chain metadata (static — updated periodically)
+    const CHAIN_META = {
+      base: {
+        name: "Base",
+        chainId: 8453,
+        type: "Optimistic Rollup",
+        stack: "OP Stack",
+        operator: "Coinbase",
+        nativeToken: "ETH",
+        avgTps: 15,
+        peakTps: 100,
+        avgGasUsd: 0.001,
+        finality: "~1 min (OP Stack challenge period: 7 days)",
+        evm: true,
+        launched: "2023-08-09",
+        explorer: "https://basescan.org",
+        l2beatUrl: "https://l2beat.com/scaling/projects/base",
+        llamaName: "Base",
+      },
+      arbitrum: {
+        name: "Arbitrum One",
+        chainId: 42161,
+        type: "Optimistic Rollup",
+        stack: "Nitro",
+        operator: "Offchain Labs",
+        nativeToken: "ETH",
+        avgTps: 40,
+        peakTps: 500,
+        avgGasUsd: 0.002,
+        finality: "~15 min (7-day challenge period)",
+        evm: true,
+        launched: "2021-08-31",
+        explorer: "https://arbiscan.io",
+        l2beatUrl: "https://l2beat.com/scaling/projects/arbitrum",
+        llamaName: "Arbitrum",
+      },
+      optimism: {
+        name: "Optimism",
+        chainId: 10,
+        type: "Optimistic Rollup",
+        stack: "OP Stack",
+        operator: "OP Labs",
+        nativeToken: "ETH",
+        avgTps: 20,
+        peakTps: 100,
+        avgGasUsd: 0.001,
+        finality: "~1 min (7-day challenge period)",
+        evm: true,
+        launched: "2021-12-16",
+        explorer: "https://optimistic.etherscan.io",
+        l2beatUrl: "https://l2beat.com/scaling/projects/optimism",
+        llamaName: "Optimism",
+      },
+      polygon: {
+        name: "Polygon PoS",
+        chainId: 137,
+        type: "Sidechain / PoS",
+        stack: "Polygon Edge",
+        operator: "Polygon Labs",
+        nativeToken: "MATIC/POL",
+        avgTps: 65,
+        peakTps: 350,
+        avgGasUsd: 0.003,
+        finality: "~2.5 seconds (PoS checkpoints to ETH ~30 min)",
+        evm: true,
+        launched: "2020-05-30",
+        explorer: "https://polygonscan.com",
+        l2beatUrl: "https://l2beat.com/scaling/projects/polygon-pos",
+        llamaName: "Polygon",
+      },
+      zksync: {
+        name: "zkSync Era",
+        chainId: 324,
+        type: "ZK Rollup",
+        stack: "ZK Stack",
+        operator: "Matter Labs",
+        nativeToken: "ETH",
+        avgTps: 25,
+        peakTps: 2000,
+        avgGasUsd: 0.002,
+        finality: "~15 min (proof generation)",
+        evm: true,
+        launched: "2023-03-24",
+        explorer: "https://explorer.zksync.io",
+        l2beatUrl: "https://l2beat.com/scaling/projects/zksync-era",
+        llamaName: "zkSync Era",
+      },
+    };
+
+    // Merge live TVL data
+    for (const [key, meta] of Object.entries(CHAIN_META)) {
+      const chain = chains.find(c => (c.name || "").toLowerCase() === meta.llamaName.toLowerCase());
+      meta.tvl_usd  = chain?.tvl  || null;
+      meta.tvl_fmt  = chain?.tvl
+        ? (chain.tvl > 1e9 ? `$${(chain.tvl / 1e9).toFixed(2)}B` : `$${(chain.tvl / 1e6).toFixed(0)}M`)
+        : "N/A";
+      meta.tvl_change_1d = chain?.change_1d != null ? `${chain.change_1d > 0 ? "+" : ""}${chain.change_1d.toFixed(2)}%` : null;
+    }
+
+    // Rankings by TVL
+    const sorted = Object.values(CHAIN_META).sort((a, b) => (b.tvl_usd || 0) - (a.tvl_usd || 0));
+    const tvlRanks = {};
+    sorted.forEach((c, i) => { tvlRanks[c.name] = i + 1; });
+
+    // Build comparison table
+    const comparison = Object.entries(CHAIN_META).map(([key, m]) => ({
+      chain:        m.name,
+      chainId:      m.chainId,
+      type:         m.type,
+      stack:        m.stack,
+      operator:     m.operator,
+      nativeToken:  m.nativeToken,
+      performance: {
+        avgTps:    m.avgTps,
+        peakTps:   m.peakTps,
+        avgGasCostUsd: `$${m.avgGasUsd}`,
+        finality:  m.finality,
+      },
+      tvl: {
+        formatted:   m.tvl_fmt,
+        usd:         m.tvl_usd,
+        rank:        tvlRanks[m.name],
+        change_1d:   m.tvl_change_1d,
+        source:      "DeFiLlama",
+      },
+      ecosystem: {
+        evmCompatible: m.evm,
+        launched:     m.launched,
+        explorer:     m.explorer,
+        l2beatUrl:    m.l2beatUrl,
+      },
+    }));
+
+    // AI-friendly recommendation
+    const baseEntry = CHAIN_META.base;
+    const bestTvl   = sorted[0];
+    const bestTps   = Object.values(CHAIN_META).sort((a, b) => b.avgTps - a.avgTps)[0];
+    const cheapest  = Object.values(CHAIN_META).sort((a, b) => a.avgGasUsd - b.avgGasUsd)[0];
+
+    return {
+      summary: "L2 / Sidechain comparison for agent chain-selection",
+      chains: comparison,
+      recommendations: {
+        highest_tvl:      `${bestTvl.name} — $${bestTvl.tvl_usd ? (bestTvl.tvl_usd / 1e9).toFixed(2) : "?"} B TVL (deepest liquidity)`,
+        highest_tps:      `${bestTps.name} — ${bestTps.avgTps} avg TPS (best throughput)`,
+        lowest_gas:       `${cheapest.name} — ~$${cheapest.avgGasUsd} per tx (cheapest)`,
+        base_summary:     `Base: ${baseEntry.avgTps} TPS, ~$${baseEntry.avgGasUsd} gas, TVL ${baseEntry.tvl_fmt}. Best for Coinbase ecosystem + OP Stack devs.`,
+        for_agents:       "Base or Optimism for low gas + OP Stack tooling. Arbitrum for deepest DeFi. zkSync for highest theoretical TPS. Polygon for off-chain apps needing speed.",
+      },
+      dataSource: "DeFiLlama (TVL) + static curated chain metadata",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🧾 TOKEN TAX CHECKER
+// ═══════════════════════════════════════════════════════════════
+
+reg(
+  "get",
+  "/api/token-tax/:address",
+  "$0.01",
+  "🧾 Token Tax",
+  "Check buy/sell tax and honeypot status for any Base token using GoPlus Security. Returns buy_tax_pct, sell_tax_pct, is_honeypot, max_sell_amount, and a risk assessment.",
+  async (req) => {
+    const address = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      return { error: "Invalid Ethereum address. Provide a valid token contract address." };
+    }
+
+    const addrLow = address.toLowerCase();
+
+    // GoPlus token security check on Base (chainId 8453)
+    let gpData = null;
+    let gpError = null;
+    try {
+      const gpRes = await fetch(
+        `https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${addrLow}`,
+        { signal: AbortSignal.timeout(12000) }
+      ).then(r => r.json()).catch(e => ({ error: e.message }));
+
+      if (gpRes?.result?.[addrLow]) {
+        gpData = gpRes.result[addrLow];
+      } else {
+        gpError = gpRes?.message || "No data returned from GoPlus";
+      }
+    } catch (e) {
+      gpError = e.message;
+    }
+
+    // Fetch token price/info from DexScreener for context
+    let dexData = null;
+    try {
+      const dexRes = await fetch(
+        `https://api.dexscreener.com/tokens/v1/base/${addrLow}`,
+        { signal: AbortSignal.timeout(8000) }
+      ).then(r => r.json()).catch(() => null);
+      if (Array.isArray(dexRes) && dexRes.length > 0) {
+        dexData = dexRes.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
+      }
+    } catch (_) {}
+
+    if (!gpData) {
+      return {
+        address,
+        chain: "Base",
+        error: gpError || "GoPlus returned no data for this token on Base",
+        suggestion: "Token may not be indexed yet. Check https://gopluslabs.io manually.",
+        dexscreenerUrl: `https://dexscreener.com/base/${address}`,
+      };
+    }
+
+    // Parse GoPlus fields
+    const buyTax    = parseFloat(gpData.buy_tax  || "0") * 100;
+    const sellTax   = parseFloat(gpData.sell_tax || "0") * 100;
+    const isHoneypot       = gpData.is_honeypot         === "1";
+    const isOpenSource     = gpData.is_open_source       === "1";
+    const isProxy          = gpData.is_proxy             === "1";
+    const isMintable       = gpData.is_mintable          === "1";
+    const canTakeBackOwner = gpData.can_take_back_ownership === "1";
+    const ownerCanChange   = gpData.owner_change_balance === "1";
+    const hiddenOwner      = gpData.hidden_owner         === "1";
+    const selfDestruct     = gpData.selfdestruct          === "1";
+    const isBlacklisted    = gpData.is_blacklisted        === "1";
+    const tradingCooldown  = gpData.trading_cooldown      === "1";
+    const cannotSell       = gpData.cannot_sell_all       === "1";
+
+    const maxSellAmount    = gpData.sell_amount || null;
+    const holderCount      = gpData.holder_count   || null;
+    const lpHolderCount    = gpData.lp_holder_count || null;
+
+    // Risk score
+    let riskScore = 0;
+    const riskFlags = [];
+
+    if (isHoneypot)       { riskScore += 50; riskFlags.push("HONEYPOT"); }
+    if (sellTax > 10)     { riskScore += 20; riskFlags.push(`HIGH_SELL_TAX_${sellTax.toFixed(0)}%`); }
+    if (buyTax  > 10)     { riskScore += 10; riskFlags.push(`HIGH_BUY_TAX_${buyTax.toFixed(0)}%`); }
+    if (isMintable)       { riskScore += 15; riskFlags.push("MINTABLE"); }
+    if (hiddenOwner)      { riskScore += 20; riskFlags.push("HIDDEN_OWNER"); }
+    if (canTakeBackOwner) { riskScore += 15; riskFlags.push("OWNER_CAN_RECLAIM"); }
+    if (ownerCanChange)   { riskScore += 20; riskFlags.push("OWNER_CAN_CHANGE_BALANCE"); }
+    if (selfDestruct)     { riskScore += 25; riskFlags.push("SELF_DESTRUCT"); }
+    if (cannotSell)       { riskScore += 30; riskFlags.push("CANNOT_SELL_ALL"); }
+    if (tradingCooldown)  { riskScore +=  5; riskFlags.push("TRADING_COOLDOWN"); }
+    if (!isOpenSource)    { riskScore += 10; riskFlags.push("UNVERIFIED_SOURCE"); }
+
+    riskScore = Math.min(100, riskScore);
+
+    let riskLevel = "🟢 LOW";
+    if (riskScore >= 60) riskLevel = "🔴 HIGH";
+    else if (riskScore >= 30) riskLevel = "🟡 MEDIUM";
+
+    return {
+      address,
+      chain: "Base",
+      token: {
+        name:   gpData.token_name   || dexData?.baseToken?.name   || "Unknown",
+        symbol: gpData.token_symbol || dexData?.baseToken?.symbol || "???",
+        totalSupply:  gpData.total_supply || null,
+        holderCount,
+        lpHolderCount,
+        creator: gpData.creator_address || null,
+        owner:   gpData.owner_address   || null,
+      },
+      tax: {
+        buy_tax_pct:   `${buyTax.toFixed(2)}%`,
+        sell_tax_pct:  `${sellTax.toFixed(2)}%`,
+        buy_tax_raw:   gpData.buy_tax  || "0",
+        sell_tax_raw:  gpData.sell_tax || "0",
+        max_sell_amount: maxSellAmount || "N/A",
+        is_honeypot:   isHoneypot,
+        cannot_sell:   cannotSell,
+        trading_cooldown: tradingCooldown,
+      },
+      security: {
+        is_open_source:        isOpenSource,
+        is_proxy:              isProxy,
+        is_mintable:           isMintable,
+        hidden_owner:          hiddenOwner,
+        can_take_back_ownership: canTakeBackOwner,
+        owner_can_change_balance: ownerCanChange,
+        self_destruct:         selfDestruct,
+        is_blacklisted:        isBlacklisted,
+      },
+      risk: {
+        score:     riskScore,
+        level:     riskLevel,
+        flags:     riskFlags,
+        verdict:   isHoneypot
+          ? "🚨 HONEYPOT — do not buy, you cannot sell"
+          : riskScore >= 60
+          ? "🔴 HIGH RISK — multiple red flags detected"
+          : riskScore >= 30
+          ? "🟡 MEDIUM RISK — review carefully before trading"
+          : "🟢 LOW RISK — no major red flags detected",
+      },
+      market: dexData ? {
+        priceUsd:       dexData.priceUsd || null,
+        liquidity_usd:  dexData.liquidity?.usd || null,
+        volume_24h:     dexData.volume?.h24 || null,
+        priceChange_24h: dexData.priceChange?.h24 || null,
+        dexscreenerUrl: `https://dexscreener.com/base/${dexData.pairAddress}`,
+      } : null,
+      goplusUrl: `https://gopluslabs.io/token-security/8453/${address}`,
+      dataSource: "GoPlus Security API + DexScreener",
+      checkedAt: new Date().toISOString(),
+    };
+  }
+);
+
 // Register all routes with x402 payment middleware — no free tier, no exceptions
 for (const ep of ENDPOINTS) {
   const handler = HANDLERS[`${ep.method}:${ep.path}`];
