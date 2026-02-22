@@ -5941,6 +5941,20 @@ app.get('/openapi.yaml', (req, res) => {
   res.status(404).send('Not found');
 });
 
+app.get('/agent-quickstart.json', (req, res) => {
+  res.type('application/json');
+  const p = path.join(__dirname, '..', 'public', 'agent-quickstart.json');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.get('/.well-known/agent-capabilities.json', (req, res) => {
+  res.type('application/json');
+  const p = path.join(__dirname, '..', 'public', '.well-known', 'agent-capabilities.json');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).json({ error: 'Not found' });
+});
+
 app.get('/', (req, res) => {
   const p = path.join(__dirname, '..', 'public', 'index.html');
   if (fs.existsSync(p)) return res.sendFile(p);
