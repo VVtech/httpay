@@ -2,7 +2,7 @@
   "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   "agentId": 18032,
   "name": "httpay.xyz",
-  "description": "Pay-per-call API marketplace for AI agents. 170+ endpoints for token intel, MEV risk, yield analysis, smart-money profiling, and onchain analytics. Pay with USDC on Base via x402 — no API keys, no signup.",
+  "description": "Pay-per-call API marketplace for AI agents. 235+ endpoints for token intel, MEV risk, yield intelligence, smart-money profiling, copy trading, liquidation scanning, and onchain analytics. Pay with USDC on Base via x402 — no API keys, no signup.",
   "image": "https://httpay.xyz/og-image.png",
   "services": [
     {
@@ -37,64 +37,109 @@
   "capabilities": [
     {
       "id": "token-intelligence",
-      "description": "Live token prices, metadata, safety scanning, honeypot detection, DEX prices on Base",
+      "description": "Aggregated token intelligence, safety scanning, honeypot detection, DEX prices, holder distribution, rug pull checks, stablecoin monitoring on Base",
       "endpoints": [
+        "/api/token-intel/:address",
         "/api/token-price/:symbol",
         "/api/token-scanner/:address",
         "/api/dex-price/:token",
         "/api/trending-tokens",
-        "/api/trending-tokens-base"
+        "/api/trending-tokens-base",
+        "/api/rugcheck/:address",
+        "/api/token-holders/:address",
+        "/api/token-compare",
+        "/api/dex-volume",
+        "/api/stablecoin-monitor",
+        "/api/fresh-markets-watch",
+        "/api/dex-volume-tracker"
       ],
-      "priceRange": "$0.005–$0.020",
-      "dataSource": "CoinGecko, GeckoTerminal, Base RPC"
+      "priceRange": "$0.005–$0.040",
+      "dataSource": "CoinGecko, GeckoTerminal, BaseScan, GoPlus, DexScreener"
     },
     {
       "id": "mev-risk-scoring",
-      "description": "MEV exposure scoring, wallet risk, transaction decode, contract audit",
+      "description": "Pre-swap MEV risk, wallet risk scoring, contract audit, portfolio risk, mempool scanning, approval risk auditing",
       "endpoints": [
+        "/api/mev-risk",
         "/api/wallet-risk/:address",
         "/api/contract-audit/:address",
+        "/api/contract-audit-scanner",
+        "/api/smart-contract-risk-scorer",
+        "/api/approval-risk-auditor",
+        "/api/mev-scanner",
+        "/api/mempool-scanner",
+        "/api/portfolio-risk/:address",
         "/api/tx-decode/:hash",
         "/api/wallet-profiler/:address"
       ],
-      "priceRange": "$0.008–$0.030",
-      "dataSource": "Base RPC, BaseScan"
+      "priceRange": "$0.005–$0.050",
+      "dataSource": "Base RPC, BaseScan, GoPlus"
     },
     {
       "id": "yield-analysis",
-      "description": "DeFi yield discovery, TVL metrics, protocol health, bridge rate comparison",
+      "description": "Gas-adjusted yield intelligence, DeFi yield discovery, liquidation scanning, bridge comparison, perps funding, LP IL estimation",
       "endpoints": [
+        "/api/yield-intel",
         "/api/defi-yields",
         "/api/protocol-tvl/:protocol",
+        "/api/bridge-intel",
         "/api/bridge-rates",
         "/api/defi-positions/:address",
-        "/api/yield-finder"
+        "/api/liquidation-scanner",
+        "/api/lending-liquidation-sentinel",
+        "/api/perps-funding-pulse",
+        "/api/lp-il-estimator",
+        "/api/fee-tracker",
+        "/api/protocol-tvl-monitor",
+        "/api/stablecoin-flow-monitor"
       ],
-      "priceRange": "$0.010–$0.020",
-      "dataSource": "DeFiLlama, LI.FI, Stargate"
+      "priceRange": "$0.005–$0.030",
+      "dataSource": "DeFiLlama, LI.FI, Stargate, Across, Aave, Moonwell"
     },
     {
       "id": "smart-money-profiling",
-      "description": "Wallet profiling, whale alerts, airdrop eligibility, on-chain PnL estimation",
+      "description": "Copy trade intelligence, on-chain PnL, wallet profiling, whale alerts, token holder monitoring, smart money tracking",
       "endpoints": [
+        "/api/copy-trade/:address",
+        "/api/profit-loss/:address",
         "/api/wallet-profiler/:address",
         "/api/whale-alert-base",
+        "/api/whale-tracker",
         "/api/airdrop-checker/:address",
-        "/api/defi-positions/:address"
+        "/api/defi-positions/:address",
+        "/api/token-holder-monitor",
+        "/api/stablecoin-flow-monitor"
       ],
-      "priceRange": "$0.010–$0.020",
-      "dataSource": "Base RPC, Basescan, Reservoir"
+      "priceRange": "$0.005–$0.030",
+      "dataSource": "Base RPC, BaseScan, DexScreener, CoinGecko"
+    },
+    {
+      "id": "gas-network-tools",
+      "description": "Gas optimization, cross-chain gas comparison, Base network stats, bridge route pinging, advanced gas analytics",
+      "endpoints": [
+        "/api/gas-optimizer",
+        "/api/gas-tracker-advanced",
+        "/api/gas-compare",
+        "/api/cheapest-chain/:operation",
+        "/api/bridge-route-pinger",
+        "/api/base-stats",
+        "/api/l2-costs",
+        "/api/fee-tracker"
+      ],
+      "priceRange": "$0.005–$0.050",
+      "dataSource": "Base RPC, L2Beat, bridge APIs"
     },
     {
       "id": "agent-directory",
-      "description": "Discover x402-enabled agents and services by capability",
+      "description": "Discover x402-enabled agents and services by capability, agent profiles",
       "endpoints": [
         "/api/agent-directory",
+        "/api/agent-profile/:agentId",
         "/api/x402-services",
         "/api/x402-index",
         "/api/erc8004-lookup/:agentId"
       ],
-      "priceRange": "$0.010–$0.030",
+      "priceRange": "$0.005–$0.030",
       "dataSource": "httpay.xyz curated, Base registry"
     },
     {
@@ -191,5 +236,5 @@
   "x402Support": true,
   "active": true,
   "supportedTrust": ["reputation", "x402-payment"],
-  "lastUpdated": "2026-02-22"
+  "lastUpdated": "2026-02-23"
 }

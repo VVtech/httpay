@@ -9,7 +9,11 @@
     "mev-risk",
     "bridge",
     "risk-scoring",
-    "onchain-analytics"
+    "onchain-analytics",
+    "copy-trade",
+    "liquidation",
+    "pnl",
+    "stablecoin"
   ],
   "rankingLogic": {
     "positiveSignals": [
@@ -24,6 +28,18 @@
     ]
   },
   "top": [
+    {
+      "method": "GET",
+      "path": "/api/token-intel/:address",
+      "category": "🧠 Agent Decision Data",
+      "agentPriorityScore": 260,
+      "agentTags": [
+        "token-intel",
+        "risk-scoring",
+        "onchain-analytics"
+      ],
+      "description": "Aggregated token intelligence — DexScreener + BaseScan + GoPlus + GeckoTerminal composite risk scoring. Most comprehensive single-call token analysis. ($0.040)"
+    },
     {
       "method": "GET",
       "path": "/api/token-scanner/:address",
@@ -229,6 +245,134 @@
       "agentPriorityScore": 80,
       "agentTags": [],
       "description": "Validate an email address: format check, MX record lookup, disposable domain detection. Pass ?email= query param."
+    },
+    {
+      "method": "GET",
+      "path": "/api/mev-risk",
+      "category": "🔒 Security Tools",
+      "agentPriorityScore": 200,
+      "agentTags": ["mev-risk", "risk-scoring"],
+      "description": "Pre-swap MEV sandwich risk scoring — riskScore 0-100, verdict LOW/MEDIUM/HIGH, mitigation factors. Run before every significant swap. ($0.010)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/yield-intel",
+      "category": "📈 Yield Intelligence",
+      "agentPriorityScore": 195,
+      "agentTags": ["yield", "onchain-analytics"],
+      "description": "Real DeFi yield intelligence via DeFiLlama — gas-adjusted net APY, protocol risk tier A-D, IL estimates. Best yield discovery endpoint. ($0.020)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/copy-trade/:address",
+      "category": "🔁 Copy Trade Intelligence",
+      "agentPriorityScore": 190,
+      "agentTags": ["token-intel", "onchain-analytics"],
+      "description": "Copy-trade viability analysis — win rate, average return, position sizing, favourite tokens, suitability score. ($0.030)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/portfolio-risk/:address",
+      "category": "🔒 Security Tools",
+      "agentPriorityScore": 185,
+      "agentTags": ["risk-scoring", "onchain-analytics"],
+      "description": "Full DeFi portfolio risk — concentration, Aave liquidation proximity, LP IL exposure, diversification score, recommendations. ($0.030)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/liquidation-scanner",
+      "category": "💰 DeFi Intelligence",
+      "agentPriorityScore": 180,
+      "agentTags": ["yield", "onchain-analytics", "risk-scoring"],
+      "description": "Scan Aave V3 + Moonwell for positions with health factor < 1.5 — liquidation bot essential tool. ($0.020)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rugcheck/:address",
+      "category": "🛡️ Security Intelligence",
+      "agentPriorityScore": 175,
+      "agentTags": ["token-intel", "risk-scoring"],
+      "description": "Comprehensive rug pull risk analysis — 20+ risk factors including liquidity lock, mint authority, ownership concentration. ($0.020)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profit-loss/:address",
+      "category": "💰 PnL Intelligence",
+      "agentPriorityScore": 170,
+      "agentTags": ["onchain-analytics"],
+      "description": "On-chain profit/loss analysis — realized PnL by token, unrealized gains, win rate, best/worst trades. ($0.030)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/stablecoin-monitor",
+      "category": "💰 DeFi Intelligence",
+      "agentPriorityScore": 165,
+      "agentTags": ["token-intel", "risk-scoring"],
+      "description": "Monitor USDC/USDT/DAI/EURC/USDbC peg status, 24h flows, and depeg alerts. Critical risk management. ($0.010)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dex-volume",
+      "category": "💰 DeFi Intelligence",
+      "agentPriorityScore": 155,
+      "agentTags": ["token-intel", "onchain-analytics"],
+      "description": "Real-time DEX volume comparison on Base — UniswapV3, Aerodrome, BaseSwap, SushiSwap with top pairs and trends. ($0.010)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/bridge-intel",
+      "category": "🌉 Bridge Tools",
+      "agentPriorityScore": 150,
+      "agentTags": ["bridge"],
+      "description": "Live bridge route comparison — Across, Stargate, official Base Bridge sorted by cost/speed. ($0.020)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mempool-scanner",
+      "category": "🔬 MEV & Sequencer",
+      "agentPriorityScore": 145,
+      "agentTags": ["mev-risk", "onchain-analytics"],
+      "description": "Base mempool scanner — pending large txs, sandwich opportunities, front-run candidates. ($0.010)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/contract-audit-scanner",
+      "category": "🔒 Security Tools",
+      "agentPriorityScore": 140,
+      "agentTags": ["risk-scoring", "onchain-analytics"],
+      "description": "Deep contract security scan — GoPlus + static analysis + bytecode inspection, CVSS-style severity ranking. ($0.050)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fresh-markets-watch",
+      "category": "📊 DeFi Analysis",
+      "agentPriorityScore": 135,
+      "agentTags": ["token-intel"],
+      "description": "Newly launched tokens and pools on Base in last 24h — sorted by volume momentum. Early alpha detection. ($0.005)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/perps-funding-pulse",
+      "category": "📊 DeFi Analytics",
+      "agentPriorityScore": 130,
+      "agentTags": ["yield"],
+      "description": "Real-time perps funding rates across Hyperliquid, dYdX, GMX, Synthetix — funding arbitrage opportunities. ($0.005)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/token-holders/:address",
+      "category": "🔍 Token Intelligence",
+      "agentPriorityScore": 125,
+      "agentTags": ["token-intel", "onchain-analytics"],
+      "description": "Token holder distribution — top holders, whale %, Gini coefficient, concentration risk score. ($0.020)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/base-stats",
+      "category": "🌐 Network Health",
+      "agentPriorityScore": 115,
+      "agentTags": ["onchain-analytics"],
+      "description": "Real-time Base network health — TPS, gas price, block time, sequencer status, TVL, daily active users. ($0.005)"
     }
   ]
 }

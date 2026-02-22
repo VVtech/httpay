@@ -4,7 +4,7 @@
   "purpose": "One-file bootstrap for any AI agent. Read this file and you have everything needed to pay and call httpay.xyz APIs.",
   "agentId": 18032,
   "standard": "ERC-8004",
-  "generatedAt": "2026-02-22T00:00:00Z",
+  "generatedAt": "2026-02-23T00:00:00Z",
 
   "payment": {
     "protocol": "x402",
@@ -63,9 +63,22 @@
     ]
   },
 
-  "top10Endpoints": [
+  "top15Endpoints": [
     {
       "rank": 1,
+      "name": "Token Intelligence (Aggregated)",
+      "category": "token-intelligence",
+      "method": "GET",
+      "path": "/api/token-intel/:address",
+      "url": "https://httpay.xyz/api/token-intel/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "price": "$0.040",
+      "priceUSDC": "40000",
+      "description": "Aggregated token intelligence across DexScreener, BaseScan, GoPlus, GeckoTerminal. Composite risk + confidence scoring. One call to rule them all.",
+      "whyAgentsShouldUse": "Single call combining safety scan, price, liquidity, holder distribution, and MEV risk. Best ROI for token due diligence.",
+      "exampleRequest": "GET https://httpay.xyz/api/token-intel/0x4ed4e862860bed51a9570b96d89af5e1b0efefed"
+    },
+    {
+      "rank": 2,
       "name": "Token Safety Scanner",
       "category": "token-intelligence",
       "method": "GET",
@@ -78,17 +91,27 @@
       "exampleRequest": "GET https://httpay.xyz/api/token-scanner/0x4ed4e862860bed51a9570b96d89af5e1b0efefed",
       "exampleResponse": {
         "address": "0x4ed4e862860bed51a9570b96d89af5e1b0efefed",
-        "name": "Degen",
-        "symbol": "DEGEN",
         "safetyScore": 78,
         "isHoneypot": false,
         "liquidityLocked": true,
-        "warnings": ["High volatility detected"],
         "verdict": "MODERATE_RISK"
       }
     },
     {
-      "rank": 2,
+      "rank": 3,
+      "name": "Yield Intelligence",
+      "category": "yield-analysis",
+      "method": "GET",
+      "path": "/api/yield-intel",
+      "url": "https://httpay.xyz/api/yield-intel?chain=base&minApy=5",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Real DeFi yield intelligence via DeFiLlama with gas-adjusted net APY, protocol risk tier (A-D), and IL estimates. No hallucinations.",
+      "whyAgentsShouldUse": "Best yield discovery tool — gas-adjusted APY means no false high-yield traps. Risk tiers prevent agents from aping into dangerous pools.",
+      "exampleRequest": "GET https://httpay.xyz/api/yield-intel?chain=base&minApy=5&stableOnly=true"
+    },
+    {
+      "rank": 4,
       "name": "Wallet Profiler",
       "category": "smart-money-profiling",
       "method": "GET",
@@ -104,77 +127,128 @@
         "totalValueUSD": 1842.5,
         "riskScore": 15,
         "riskLevel": "LOW",
-        "txCount": 347,
-        "topHoldings": [
-          { "symbol": "USDC", "valueUSD": 1400 },
-          { "symbol": "ETH", "valueUSD": 442.5 }
-        ]
-      }
-    },
-    {
-      "rank": 3,
-      "name": "DeFi Yields",
-      "category": "yield-analysis",
-      "method": "GET",
-      "path": "/api/defi-yields",
-      "url": "https://httpay.xyz/api/defi-yields",
-      "price": "$0.010",
-      "priceUSDC": "10000",
-      "description": "Top yield opportunities on Base from DeFiLlama. APY, TVL, protocol, IL risk.",
-      "whyAgentsShouldUse": "Autonomous yield routing. Agents can poll this to rebalance into highest-yielding positions.",
-      "exampleRequest": "GET https://httpay.xyz/api/defi-yields",
-      "exampleResponse": {
-        "network": "base",
-        "yields": [
-          { "protocol": "Aerodrome", "pool": "USDC/ETH", "apy": 24.7, "tvlUSD": 28000000 },
-          { "protocol": "Morpho", "pool": "USDC", "apy": 8.2, "tvlUSD": 85000000 }
-        ]
-      }
-    },
-    {
-      "rank": 4,
-      "name": "Token Price",
-      "category": "token-intelligence",
-      "method": "GET",
-      "path": "/api/token-price/:symbol",
-      "url": "https://httpay.xyz/api/token-price/ETH",
-      "price": "$0.005",
-      "priceUSDC": "5000",
-      "description": "Live token price, 24h change, market cap from CoinGecko.",
-      "whyAgentsShouldUse": "Cheapest way to get live price data. No CoinGecko API key needed.",
-      "exampleRequest": "GET https://httpay.xyz/api/token-price/BTC",
-      "exampleResponse": {
-        "symbol": "BTC",
-        "price": 92450.23,
-        "change24h": 1.8,
-        "marketCap": 1824000000000
+        "txCount": 347
       }
     },
     {
       "rank": 5,
-      "name": "Bridge Rate Comparison",
-      "category": "yield-analysis",
+      "name": "Copy Trade Intelligence",
+      "category": "smart-money-profiling",
       "method": "GET",
-      "path": "/api/bridge-rates",
-      "url": "https://httpay.xyz/api/bridge-rates?from=ethereum&to=base&amount=1000",
-      "price": "$0.010",
-      "priceUSDC": "10000",
-      "description": "Compare bridge routes by fee and speed. Covers Across, Stargate, Hop, and more.",
-      "whyAgentsShouldUse": "Agents moving funds cross-chain should always find cheapest route first. Saves >> $0.01 per bridge.",
-      "exampleRequest": "GET https://httpay.xyz/api/bridge-rates?from=ethereum&to=base&amount=5000",
-      "exampleResponse": {
-        "from": "ethereum",
-        "to": "base",
-        "amountUSD": 5000,
-        "recommended": "Across",
-        "routes": [
-          { "bridge": "Across", "feeUSD": 0.42, "timeSeconds": 20 },
-          { "bridge": "Stargate", "feeUSD": 0.89, "timeSeconds": 60 }
-        ]
-      }
+      "path": "/api/copy-trade/:address",
+      "url": "https://httpay.xyz/api/copy-trade/0x...",
+      "price": "$0.030",
+      "priceUSDC": "30000",
+      "description": "Analyze a wallet for copy-trading viability: win rate, average return, position patterns, favourite tokens, and suitability score.",
+      "whyAgentsShouldUse": "Identify alpha wallets to mirror. Key input for autonomous copy-trading strategies.",
+      "exampleRequest": "GET https://httpay.xyz/api/copy-trade/0x5f5d6FcB315871c26F720dc6fEf17052dD984359"
     },
     {
       "rank": 6,
+      "name": "Portfolio Risk Assessment",
+      "category": "mev-risk-scoring",
+      "method": "GET",
+      "path": "/api/portfolio-risk/:address",
+      "url": "https://httpay.xyz/api/portfolio-risk/0x...",
+      "price": "$0.030",
+      "priceUSDC": "30000",
+      "description": "Full DeFi portfolio risk: token concentration, Aave liquidation proximity, Aerodrome LP IL exposure, diversification score, and recommendations.",
+      "whyAgentsShouldUse": "Know your risk before any rebalance. Catch liquidation proximity before it's too late.",
+      "exampleRequest": "GET https://httpay.xyz/api/portfolio-risk/0x5f5d6FcB315871c26F720dc6fEf17052dD984359"
+    },
+    {
+      "rank": 7,
+      "name": "MEV Sandwich Risk",
+      "category": "mev-risk-scoring",
+      "method": "GET",
+      "path": "/api/mev-risk",
+      "url": "https://httpay.xyz/api/mev-risk?tokenIn=0x...&tokenOut=0x...&amountUsd=1000",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Pre-swap MEV sandwich risk scoring. Returns riskScore 0-100, verdict LOW/MEDIUM/HIGH, and mitigation factors.",
+      "whyAgentsShouldUse": "Run before every swap to decide whether to use private mempool / flashbots or split the order.",
+      "exampleRequest": "GET https://httpay.xyz/api/mev-risk?amountUsd=5000&dex=uniswap"
+    },
+    {
+      "rank": 8,
+      "name": "Rug Pull Checker",
+      "category": "token-intelligence",
+      "method": "GET",
+      "path": "/api/rugcheck/:address",
+      "url": "https://httpay.xyz/api/rugcheck/0x...",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Comprehensive rug pull risk analysis: liquidity lock, mint authority, ownership concentration, trading restrictions, 20+ risk factors.",
+      "whyAgentsShouldUse": "Deeper than token-scanner for new/suspicious tokens. Essential for any DeFi sniper or new token buyer.",
+      "exampleRequest": "GET https://httpay.xyz/api/rugcheck/0x4ed4e862860bed51a9570b96d89af5e1b0efefed"
+    },
+    {
+      "rank": 9,
+      "name": "Liquidation Scanner",
+      "category": "yield-analysis",
+      "method": "GET",
+      "path": "/api/liquidation-scanner",
+      "url": "https://httpay.xyz/api/liquidation-scanner?maxHf=1.2",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Scan Aave V3 + Moonwell on Base for positions with health factor < 1.5. Returns accounts, collateral/debt, estimated liquidation bonus.",
+      "whyAgentsShouldUse": "Essential for liquidation bots. Find profitable liquidation opportunities before other bots do.",
+      "exampleRequest": "GET https://httpay.xyz/api/liquidation-scanner?maxHf=1.2&limit=20"
+    },
+    {
+      "rank": 10,
+      "name": "Profit & Loss Analysis",
+      "category": "smart-money-profiling",
+      "method": "GET",
+      "path": "/api/profit-loss/:address",
+      "url": "https://httpay.xyz/api/profit-loss/0x...",
+      "price": "$0.030",
+      "priceUSDC": "30000",
+      "description": "Detailed on-chain PnL for a Base wallet: realized PnL by token, unrealized gains, best/worst trades, win rate, total performance summary.",
+      "whyAgentsShouldUse": "Verify the performance of wallets you're considering copying. Filter noise from genuine alpha.",
+      "exampleRequest": "GET https://httpay.xyz/api/profit-loss/0x5f5d6FcB315871c26F720dc6fEf17052dD984359"
+    },
+    {
+      "rank": 11,
+      "name": "Stablecoin Monitor",
+      "category": "token-intelligence",
+      "method": "GET",
+      "path": "/api/stablecoin-monitor",
+      "url": "https://httpay.xyz/api/stablecoin-monitor",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Monitor USDC, USDT, DAI, EURC, USDbC peg status and 24h supply flows. Real-time depeg alerts.",
+      "whyAgentsShouldUse": "Critical risk management — depeg events during automated DeFi operations can cause severe losses.",
+      "exampleRequest": "GET https://httpay.xyz/api/stablecoin-monitor"
+    },
+    {
+      "rank": 12,
+      "name": "DEX Volume",
+      "category": "token-intelligence",
+      "method": "GET",
+      "path": "/api/dex-volume",
+      "url": "https://httpay.xyz/api/dex-volume",
+      "price": "$0.010",
+      "priceUSDC": "10000",
+      "description": "Real-time DEX volume comparison on Base: UniswapV3, Aerodrome, BaseSwap, SushiSwap. Top pairs and trends.",
+      "whyAgentsShouldUse": "Route swaps to highest-volume DEXes for minimal slippage. Volume spikes signal trading opportunities.",
+      "exampleRequest": "GET https://httpay.xyz/api/dex-volume"
+    },
+    {
+      "rank": 13,
+      "name": "Bridge Intelligence",
+      "category": "yield-analysis",
+      "method": "GET",
+      "path": "/api/bridge-intel",
+      "url": "https://httpay.xyz/api/bridge-intel?from=ethereum&to=base&amount=1000",
+      "price": "$0.020",
+      "priceUSDC": "20000",
+      "description": "Compare live bridge routes: Across, Stargate, official Base Bridge. Routes sorted by cost and speed.",
+      "whyAgentsShouldUse": "Cross-chain fund movement requires live bridge comparison. Saves real money vs hardcoded routes.",
+      "exampleRequest": "GET https://httpay.xyz/api/bridge-intel?from=ethereum&to=base&token=USDC&amount=1000"
+    },
+    {
+      "rank": 14,
       "name": "Whale Alert (Base)",
       "category": "smart-money-profiling",
       "method": "GET",
@@ -184,74 +258,10 @@
       "priceUSDC": "10000",
       "description": "Large transactions on Base (>$10K) in the last hour. Tracks smart-money flows.",
       "whyAgentsShouldUse": "Signal detection for market-moving activity. Agents can trigger strategies based on whale movements.",
-      "exampleRequest": "GET https://httpay.xyz/api/whale-alert-base",
-      "exampleResponse": {
-        "windowMinutes": 60,
-        "transactions": [
-          { "from": "0x111...", "to": "Aerodrome", "valueUSD": 250000, "token": "USDC" }
-        ]
-      }
+      "exampleRequest": "GET https://httpay.xyz/api/whale-alert-base"
     },
     {
-      "rank": 7,
-      "name": "Wallet Risk Score",
-      "category": "mev-risk-scoring",
-      "method": "GET",
-      "path": "/api/wallet-risk/:address",
-      "url": "https://httpay.xyz/api/wallet-risk/0x...",
-      "price": "$0.008",
-      "priceUSDC": "8000",
-      "description": "Fast risk score (0-100) based on Base RPC data. Cheaper than full profiler.",
-      "whyAgentsShouldUse": "Quick counterparty risk check before sending funds or accepting payments.",
-      "exampleRequest": "GET https://httpay.xyz/api/wallet-risk/0x1234567890123456789012345678901234567890",
-      "exampleResponse": {
-        "riskScore": 22,
-        "riskLevel": "LOW",
-        "isContract": false,
-        "flags": []
-      }
-    },
-    {
-      "rank": 8,
-      "name": "Agent Directory",
-      "category": "agent-directory",
-      "method": "GET",
-      "path": "/api/agent-directory",
-      "url": "https://httpay.xyz/api/agent-directory?q=yield",
-      "price": "$0.030",
-      "priceUSDC": "30000",
-      "description": "Discover x402-enabled AI agents and services by capability. Agent-to-agent discovery.",
-      "whyAgentsShouldUse": "Find specialized agents to delegate sub-tasks to. Core primitive for multi-agent systems.",
-      "exampleRequest": "GET https://httpay.xyz/api/agent-directory?q=yield+analysis",
-      "exampleResponse": {
-        "query": "yield analysis",
-        "agents": [
-          { "name": "httpay.xyz", "capabilities": ["yield-analysis", "token-intelligence"], "priceRange": "$0.005–$0.050" }
-        ]
-      }
-    },
-    {
-      "rank": 9,
-      "name": "DeFi Positions",
-      "category": "yield-analysis",
-      "method": "GET",
-      "path": "/api/defi-positions/:address",
-      "url": "https://httpay.xyz/api/defi-positions/0x...",
-      "price": "$0.020",
-      "priceUSDC": "20000",
-      "description": "All open DeFi positions on Base: Aave, Morpho, Aerodrome LP.",
-      "whyAgentsShouldUse": "Agents managing portfolios need to know current exposure before rebalancing.",
-      "exampleRequest": "GET https://httpay.xyz/api/defi-positions/0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
-      "exampleResponse": {
-        "totalValueUSD": 5420,
-        "positions": [
-          { "protocol": "Aave v3", "type": "supply", "asset": "USDC", "valueUSD": 3000, "apy": 4.2 },
-          { "protocol": "Morpho", "type": "supply", "asset": "WETH", "valueUSD": 2420, "apy": 3.8 }
-        ]
-      }
-    },
-    {
-      "rank": 10,
+      "rank": 15,
       "name": "Market Sentiment",
       "category": "analysis",
       "method": "GET",
@@ -370,6 +380,36 @@
       "endpoints": ["/api/agent-jobs/open", "/api/agent-jobs/contract", "/api/agent-jobs/post"],
       "estimatedCostPerCycle": "$0.010",
       "note": "Contract: 0xf19D23d9030Ad85bC7e125FE5BA641b660526bEf on Base"
+    },
+    {
+      "useCase": "Pre-Swap Safety Pipeline",
+      "description": "Full safety check before any token swap: MEV risk, rug check, stablecoin peg, then execute",
+      "endpoints": ["/api/mev-risk", "/api/rugcheck/:address", "/api/stablecoin-monitor", "/api/token-intel/:address"],
+      "estimatedCostPerCycle": "$0.075"
+    },
+    {
+      "useCase": "Copy Trading Bot",
+      "description": "Find alpha wallets, analyze their performance, and mirror their positions",
+      "endpoints": ["/api/copy-trade/:address", "/api/profit-loss/:address", "/api/wallet-profiler/:address", "/api/whale-tracker"],
+      "estimatedCostPerCycle": "$0.090"
+    },
+    {
+      "useCase": "Liquidation Bot",
+      "description": "Monitor at-risk positions and execute liquidations for profit",
+      "endpoints": ["/api/liquidation-scanner", "/api/lending-liquidation-sentinel", "/api/portfolio-risk/:address"],
+      "estimatedCostPerCycle": "$0.050"
+    },
+    {
+      "useCase": "Token Launch Sniper",
+      "description": "Detect new token launches, check safety, and evaluate entry timing",
+      "endpoints": ["/api/fresh-markets-watch", "/api/rugcheck/:address", "/api/token-intel/:address", "/api/mev-risk"],
+      "estimatedCostPerCycle": "$0.075"
+    },
+    {
+      "useCase": "Stablecoin Risk Management",
+      "description": "Monitor stablecoin health across the portfolio and react to depeg events",
+      "endpoints": ["/api/stablecoin-monitor", "/api/stablecoin-flow-monitor", "/api/bridge-intel"],
+      "estimatedCostPerCycle": "$0.030"
     }
   ]
 }
