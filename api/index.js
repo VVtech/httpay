@@ -2136,32 +2136,170 @@ reg("get", "/api/wallet-risk/:address", "$0.008", "Tools", "Wallet risk score �
   };
 });
 
-reg("get", "/api/ens-lookup/:name", "$0.008", "Tools", "Resolve ENS name to Ethereum address with profile records (live)", async (req) => {
-  let name = req.params.name;
+reg("get", "/api/ens-lookup/:name", "$0.005", "🏷️ Identity", "Resolve ENS name to Ethereum address (and reverse). Works with .eth names and Basenames (.base.eth / .base on Base L2). Returns address, avatar, text records (email, url, twitter, github, description), expiry.", async (req) => {
+  let name = req.params.name.toLowerCase().trim();
+  // Add .eth suffix if no TLD given
   if (!name.includes(".")) name += ".eth";
+
+  const isBasename = name.endsWith(".base") || name.endsWith(".base.eth");
+
+  // ── ensdata.net for mainnet ENS ──────────────────────────────
+  if (!isBasename || name.endsWith(".base.eth")) {
+    const lookupName = name.endsWith(".base") ? name + ".eth" : name;
+    try {
+      const r = await fetch(`https://ensdata.net/${lookupName}`, { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const data = await r.json();
+        if (data && (data.address || data.owner)) {
+          return {
+            name: lookupName,
+            type: name.endsWith(".base.eth") || name.endsWith(".base") ? "basename" : "ens",
+            resolved: true,
+            address: data.address || data.owner || null,
+            avatar: data.avatar || null,
+            contentHash: data.content_hash || null,
+            registrant: data.registrant || null,
+            expiry: data.expiry || null,
+            records: {
+              url: data.url || null,
+              twitter: data.twitter || null,
+              github: data.github || null,
+              email: data.email || null,
+              description: data.description || null,
+            },
+            reverse: { name: lookupName },
+            chain: "Ethereum",
+            explorerUrl: data.address ? `https://etherscan.io/address/${data.address}` : null,
+            source: "ensdata.net",
+            resolvedAt: new Date().toISOString(),
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  // ── Basename on Base L2 (name.base) ─────────────────────────
+  // Basename L2 Resolver on Base
+  const BASE_L2_RESOLVER = "0xC6d566A56A1aFf6508b41f6c90ff131615583BCD";
+  const BASE_REGISTRY    = "0x000000000000aaeb6d7670e522a718067333cd4e";
+
+  // keccak256-based ENS namehash using @noble/hashes
+  function ensNamehash(inputName) {
+    const { keccak_256 } = require("@noble/hashes/sha3");
+    let node = new Uint8Array(32);
+    if (!inputName) return Buffer.from(node).toString("hex");
+    const labels = inputName.split(".").reverse();
+    for (const label of labels) {
+      const combined = new Uint8Array(64);
+      combined.set(node, 0);
+      combined.set(keccak_256(Buffer.from(label, "utf8")), 32);
+      node = keccak_256(combined);
+    }
+    return Buffer.from(node).toString("hex");
+  }
+
+  function decodeAddress(hex) {
+    if (!hex || hex === "0x" || hex.length < 66) return null;
+    const a = "0x" + hex.slice(-40);
+    return a === "0x0000000000000000000000000000000000000000" ? null : a;
+  }
+
+  function decodeString(hex) {
+    if (!hex || hex === "0x" || hex.length < 130) return null;
+    try {
+      const data = hex.replace("0x", "");
+      const len = parseInt(data.slice(64, 128), 16);
+      if (!len || len > 4096) return null;
+      return Buffer.from(data.slice(128, 128 + len * 2), "hex").toString("utf8");
+    } catch { return null; }
+  }
+
+  function encodeBytes32Call(selector, hashHex) {
+    return "0x" + selector + hashHex;
+  }
+
+  function encodeBytes32StringCall(selector, hashHex, str) {
+    const strBytes = Buffer.from(str, "utf8");
+    const lenHex = strBytes.length.toString(16).padStart(64, "0");
+    const padded = Math.ceil(strBytes.length / 32) * 32;
+    const dataHex = strBytes.toString("hex").padEnd(padded * 2, "0");
+    const offset = "0000000000000000000000000000000000000000000000000000000000000040";
+    return "0x" + selector + hashHex + offset + lenHex + dataHex;
+  }
+
   try {
-    const r = await fetch(`https://ensdata.net/${name}`);
-    if (!r.ok) return { name, resolved: false, error: "ENS name not found" };
-    const data = await r.json();
+    // Determine the actual name to hash
+    const hashName = isBasename && name.endsWith(".base") ? name : name;
+    const nodeHex = ensNamehash(hashName);
+    const rpc = isBasename ? BASE_RPC_URL : ETH_RPC_URL;
+    const registry = isBasename ? BASE_REGISTRY : "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e";
+
+    // Get resolver
+    let resolver = null;
+    try {
+      const rRes = await rpcCall(rpc, "eth_call", [{ to: registry, data: encodeBytes32Call("0178b8bf", nodeHex) }, "latest"]);
+      resolver = decodeAddress(rRes);
+    } catch (_) {}
+    if (!resolver && isBasename) resolver = BASE_L2_RESOLVER;
+
+    let address = null;
+    if (resolver) {
+      try {
+        const aRes = await rpcCall(rpc, "eth_call", [{ to: resolver, data: encodeBytes32Call("3b3b57de", nodeHex) }, "latest"]);
+        address = decodeAddress(aRes);
+      } catch (_) {}
+    }
+
+    // Text records
+    const textKeys = ["avatar", "url", "email", "description", "com.twitter", "com.github", "com.discord"];
+    const records = {};
+    if (resolver && address) {
+      await Promise.all(textKeys.map(async (key) => {
+        try {
+          const tRes = await rpcCall(rpc, "eth_call", [{ to: resolver, data: encodeBytes32StringCall("59d1d43c", nodeHex, key) }, "latest"]);
+          const val = decodeString(tRes);
+          if (val) records[key] = val;
+        } catch (_) {}
+      }));
+    }
+
+    // Reverse lookup
+    let reverseName = null;
+    if (address && !isBasename) {
+      try {
+        const { keccak_256 } = require("@noble/hashes/sha3");
+        const revNode = ensNamehash(address.toLowerCase().slice(2) + ".addr.reverse");
+        const rrRes = await rpcCall(rpc, "eth_call", [{ to: registry, data: encodeBytes32Call("0178b8bf", revNode) }, "latest"]);
+        const revResolver = decodeAddress(rrRes);
+        if (revResolver) {
+          const nRes = await rpcCall(rpc, "eth_call", [{ to: revResolver, data: encodeBytes32Call("691f3431", revNode) }, "latest"]);
+          reverseName = decodeString(nRes);
+        }
+      } catch (_) {}
+    }
+
     return {
       name,
-      resolved: true,
-      address: data.address || null,
-      avatar: data.avatar || null,
-      contentHash: data.content_hash || null,
-      registrant: data.registrant || null,
-      expiry: data.expiry || null,
-      records: {
-        url: data.url || null,
-        twitter: data.twitter || null,
-        github: data.github || null,
-        email: data.email || null,
-        description: data.description || null,
-      },
-      source: "ensdata.net",
+      type: isBasename ? "basename" : "ens",
+      resolved: !!address,
+      address,
+      avatar: records["avatar"] || null,
+      records: Object.keys(records).length > 0 ? {
+        url: records["url"] || null,
+        email: records["email"] || null,
+        twitter: records["com.twitter"] || null,
+        github: records["com.github"] || null,
+        discord: records["com.discord"] || null,
+        description: records["description"] || null,
+      } : null,
+      reverse: { name: reverseName },
+      chain: isBasename ? "Base" : "Ethereum",
+      explorerUrl: address ? `https://${isBasename ? "basescan.org" : "etherscan.io"}/address/${address}` : null,
+      source: isBasename ? "Base L2 resolver" : "ENS registry (eth_call)",
+      resolvedAt: new Date().toISOString(),
     };
   } catch (e) {
-    return { name, resolved: false, error: e.message };
+    return { name, resolved: false, error: e.message, resolvedAt: new Date().toISOString() };
   }
 });
 
@@ -3655,16 +3793,18 @@ const DISCOVERY_SCHEMAS = {
   "/api/ens-lookup/:name": declareDiscoveryExtension({
     method: "GET",
     input: {
-      name: { type: "string", description: "ENS name to resolve (e.g. vitalik.eth)" },
+      name: { type: "string", description: "ENS name (e.g. vitalik.eth) or Basename (e.g. jesse.base)" },
     },
     output: {
       example: {
         name: "vitalik.eth",
+        type: "ens",
         resolved: true,
         address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
         avatar: "https://...",
         records: { twitter: "VitalikButerin", github: "vbuterin", url: "https://vitalik.eth.limo" },
-        source: "ensdata.net",
+        chain: "Ethereum",
+        source: "ENS registry (eth_call)",
       },
     },
   }),
@@ -17542,6 +17682,569 @@ reg(
       ],
       dataSource:  "DexScreener (live pool data)",
       estimatedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🔄 REVERSE ENS — Address → ENS name + Basename
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/reverse-ens/:address",
+  "$0.003",
+  "🏷️ Identity",
+  "Reverse ENS lookup: given an Ethereum address, resolve its primary ENS name (mainnet) and Basename (Base L2). Returns both names, avatar, and profile records if set.",
+  async (req) => {
+    const { address } = req.params;
+    const addr = address.toLowerCase();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid Ethereum address format" };
+    }
+
+    // ── ensdata.net reverse lookup ────────────────────────────
+    let ensName = null, ensAvatar = null, ensRecords = null;
+    try {
+      const r = await fetch(`https://ensdata.net/${addr}`, { signal: AbortSignal.timeout(7000) });
+      if (r.ok) {
+        const d = await r.json();
+        if (d && d.ens) {
+          ensName = d.ens;
+          ensAvatar = d.avatar || null;
+          ensRecords = {
+            url: d.url || null,
+            twitter: d.twitter || null,
+            github: d.github || null,
+            email: d.email || null,
+            description: d.description || null,
+          };
+        }
+      }
+    } catch (_) {}
+
+    // ── Basename reverse lookup (Base L2) ─────────────────────
+    const BASE_REGISTRY = "0x000000000000aaeb6d7670e522a718067333cd4e";
+    let baseName = null;
+
+    function ensNamehashForReverse(inputName) {
+      const { keccak_256 } = require("@noble/hashes/sha3");
+      let node = new Uint8Array(32);
+      const labels = inputName.split(".").reverse();
+      for (const label of labels) {
+        const combined = new Uint8Array(64);
+        combined.set(node, 0);
+        combined.set(keccak_256(Buffer.from(label, "utf8")), 32);
+        node = keccak_256(combined);
+      }
+      return Buffer.from(node).toString("hex");
+    }
+    function decodeAddress(hex) {
+      if (!hex || hex === "0x" || hex.length < 66) return null;
+      const a = "0x" + hex.slice(-40);
+      return a === "0x0000000000000000000000000000000000000000" ? null : a;
+    }
+    function decodeString(hex) {
+      if (!hex || hex === "0x" || hex.length < 130) return null;
+      try {
+        const data = hex.replace("0x", "");
+        const len = parseInt(data.slice(64, 128), 16);
+        if (!len || len > 2048) return null;
+        return Buffer.from(data.slice(128, 128 + len * 2), "hex").toString("utf8");
+      } catch { return null; }
+    }
+
+    try {
+      const reverseNode = ensNamehashForReverse(addr.slice(2) + ".addr.reverse");
+      const rrRes = await rpcCall(BASE_RPC_URL, "eth_call", [{
+        to: BASE_REGISTRY,
+        data: "0x0178b8bf" + reverseNode
+      }, "latest"]);
+      const revResolver = decodeAddress(rrRes);
+      if (revResolver) {
+        const nRes = await rpcCall(BASE_RPC_URL, "eth_call", [{
+          to: revResolver,
+          data: "0x691f3431" + reverseNode // name(bytes32)
+        }, "latest"]);
+        baseName = decodeString(nRes);
+      }
+    } catch (_) {}
+
+    // Fetch avatar for basename if no ENS avatar
+    let baseAvatar = null;
+    if (baseName && !ensAvatar) {
+      try {
+        const r = await fetch(`https://ensdata.net/${baseName}`, { signal: AbortSignal.timeout(5000) });
+        if (r.ok) {
+          const d = await r.json();
+          baseAvatar = d?.avatar || null;
+        }
+      } catch (_) {}
+    }
+
+    return {
+      address: addr,
+      ensName,
+      baseName,
+      primaryName: ensName || baseName || null,
+      avatar: ensAvatar || baseAvatar || null,
+      records: ensRecords,
+      resolved: !!(ensName || baseName),
+      explorerUrl: `https://etherscan.io/address/${addr}`,
+      basescanUrl: `https://basescan.org/address/${addr}`,
+      dataSource: "ensdata.net + Base L2 registry",
+      resolvedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🔒 TOKEN UNLOCK SCHEDULE — Vesting/unlock analysis for tokens
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/token-unlock-schedule/:address",
+  "$0.02",
+  "🔒 Token Intelligence",
+  "Check token unlock/vesting schedule. Returns circulating vs total supply, % locked, on-chain vesting contract detection (cliff, start, duration, released), and unlock risk analysis.",
+  async (req) => {
+    const { address } = req.params;
+    const addr = address.toLowerCase();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      return { error: "Invalid address format. Provide a valid 0x ERC-20 token address." };
+    }
+
+    // ── Common vesting ABI selectors ──────────────────────────
+    const selectors = {
+      cliff:       { sel: "026d6b7f", label: "cliff() → timestamp" },
+      start:       { sel: "be9a6555", label: "start() → timestamp" },
+      duration:    { sel: "0fb5a6b4", label: "duration() → seconds" },
+      released:    { sel: "1a79fffb", label: "released() → amount" },
+      beneficiary: { sel: "38af3eed", label: "beneficiary() → address" },
+      vestingEnd:  { sel: "fb4f3238", label: "vestingEnd() → timestamp" },
+      totalVested: { sel: "9c7b5a03", label: "totalVested() → amount" },
+    };
+
+    function decodeUint(hex) {
+      if (!hex || hex === "0x" || hex.length < 3) return null;
+      try { return BigInt(hex); } catch { return null; }
+    }
+    function decodeAddr(hex) {
+      if (!hex || hex === "0x" || hex.length < 66) return null;
+      const a = "0x" + hex.slice(-40);
+      return a === "0x0000000000000000000000000000000000000000" ? null : a;
+    }
+
+    // Try calling on the token address itself (rare but some tokens embed vesting)
+    const vestingData = {};
+    await Promise.all(Object.entries(selectors).map(async ([name, { sel }]) => {
+      try {
+        const result = await rpcCall(BASE_RPC_URL, "eth_call", [{ to: addr, data: "0x" + sel }, "latest"]);
+        if (!result || result === "0x") return;
+        if (name === "beneficiary") {
+          const a = decodeAddr(result);
+          if (a) vestingData[name] = a;
+        } else {
+          const v = decodeUint(result);
+          if (v !== null && v > 0n) vestingData[name] = String(v);
+        }
+      } catch (_) {}
+    }));
+
+    // Also try ETH mainnet in case this is an Ethereum token
+    const vestingDataEth = {};
+    await Promise.all(Object.entries(selectors).map(async ([name, { sel }]) => {
+      try {
+        const result = await rpcCall(ETH_RPC_URL, "eth_call", [{ to: addr, data: "0x" + sel }, "latest"]);
+        if (!result || result === "0x") return;
+        if (name === "beneficiary") {
+          const a = decodeAddr(result);
+          if (a) vestingDataEth[name] = a;
+        } else {
+          const v = decodeUint(result);
+          if (v !== null && v > 0n) vestingDataEth[name] = String(v);
+        }
+      } catch (_) {}
+    }));
+
+    // Token info from CoinGecko
+    const [cgBase, cgEth] = await Promise.all([
+      fetchJsonWithTimeout(`https://api.coingecko.com/api/v3/coins/base/contract/${addr}`, { timeoutMs: 6000 }).catch(() => null),
+      fetchJsonWithTimeout(`https://api.coingecko.com/api/v3/coins/ethereum/contract/${addr}`, { timeoutMs: 6000 }).catch(() => null),
+    ]);
+    const coin = cgBase || cgEth;
+
+    const circulatingSupply = coin?.market_data?.circulating_supply || null;
+    const totalSupply = coin?.market_data?.total_supply || null;
+    const maxSupply = coin?.market_data?.max_supply || null;
+    const circulatingPct = (circulatingSupply && totalSupply)
+      ? Math.round((circulatingSupply / totalSupply) * 100)
+      : null;
+
+    // Price from DeFiLlama
+    const llamaRes = await fetchJsonWithTimeout(
+      `https://coins.llama.fi/prices/current/base:${addr},ethereum:${addr}`,
+      { timeoutMs: 5000 }
+    ).catch(() => null);
+    const llamaPrices = llamaRes?.coins || {};
+    const price = llamaPrices[`base:${addr}`]?.price || llamaPrices[`ethereum:${addr}`]?.price || null;
+
+    // Parse vesting timestamps
+    const vd = Object.keys(vestingData).length > 0 ? vestingData : Object.keys(vestingDataEth).length > 0 ? vestingDataEth : null;
+    const vestingChain = Object.keys(vestingData).length > 0 ? "Base" : Object.keys(vestingDataEth).length > 0 ? "Ethereum" : null;
+
+    let cliffDate = null, vestingStart = null, vestingEnd = null;
+    const now = Math.floor(Date.now() / 1000);
+    if (vd) {
+      if (vd.cliff) {
+        const ts = Number(vd.cliff);
+        if (ts > 1e9 && ts < 9e9) cliffDate = new Date(ts * 1000).toISOString();
+      }
+      if (vd.start) {
+        const ts = Number(vd.start);
+        if (ts > 1e9 && ts < 9e9) {
+          vestingStart = new Date(ts * 1000).toISOString();
+          if (vd.duration) {
+            const end = ts + Number(vd.duration);
+            vestingEnd = new Date(end * 1000).toISOString();
+          }
+        }
+      }
+      if (vd.vestingEnd) {
+        const ts = Number(vd.vestingEnd);
+        if (ts > 1e9 && ts < 9e9) vestingEnd = new Date(ts * 1000).toISOString();
+      }
+    }
+
+    const hasVesting = vd !== null;
+
+    // Unlock status
+    let unlockStatus = "unknown";
+    if (circulatingPct !== null) {
+      if (circulatingPct >= 97) unlockStatus = "fully_unlocked";
+      else if (circulatingPct >= 80) unlockStatus = "mostly_unlocked";
+      else if (circulatingPct >= 50) unlockStatus = "half_unlocked";
+      else unlockStatus = "early_stage";
+    }
+
+    return {
+      tokenAddress: addr,
+      symbol: coin?.symbol?.toUpperCase() || null,
+      name: coin?.name || null,
+      price: price ? `$${Number(price).toFixed(price < 0.001 ? 8 : 4)}` : null,
+      supply: {
+        circulating: circulatingSupply ? circulatingSupply.toLocaleString() : null,
+        total: totalSupply ? totalSupply.toLocaleString() : null,
+        max: maxSupply ? maxSupply.toLocaleString() : null,
+        circulatingPercent: circulatingPct !== null ? `${circulatingPct}%` : null,
+        lockedPercent: circulatingPct !== null ? `${100 - circulatingPct}%` : null,
+      },
+      vestingContractDetected: hasVesting,
+      vestingChain,
+      vesting: hasVesting ? {
+        cliffDate,
+        vestingStart,
+        vestingEnd,
+        released: vd.released || null,
+        beneficiary: vd.beneficiary || null,
+        cliffPassed: cliffDate ? new Date(cliffDate).getTime() < Date.now() : null,
+        vestingComplete: vestingEnd ? new Date(vestingEnd).getTime() < Date.now() : null,
+        note: "Detected via standard LinearVesting ABI (cliff/start/duration/released selectors)",
+      } : {
+        note: "No standard vesting contract ABI detected on this address. The token may use a custom vesting contract — check the project's documentation.",
+      },
+      unlockAnalysis: {
+        status: unlockStatus,
+        risk: unlockStatus === "early_stage" ? "🔴 High — large portion of supply still locked" :
+              unlockStatus === "half_unlocked" ? "🟡 Moderate — significant supply still to unlock" :
+              unlockStatus === "mostly_unlocked" ? "🟢 Low — most supply is circulating" :
+              unlockStatus === "fully_unlocked" ? "✅ Minimal — nearly fully unlocked" : "❓ Unknown",
+        recommendation: circulatingPct !== null && circulatingPct < 50
+          ? "⚠️ Large unlock events could pressure price — monitor team/investor vesting schedules"
+          : circulatingPct !== null && circulatingPct < 80
+          ? "🟡 Watch for upcoming unlock cliffs — check tokenomics documentation"
+          : "✅ Supply distribution appears stable",
+      },
+      dataSource: "CoinGecko (supply), DeFiLlama (price), on-chain ABI detection",
+      checkedAt: new Date().toISOString(),
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// ⚡ FLASH LOAN RATES — Compare flash loan availability on Base
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/flash-loan-rates",
+  "$0.01",
+  "⚡ DeFi Tools",
+  "Compare flash loan availability across Base protocols: Aave V3, Balancer V2, Morpho Blue. Returns max borrowable per token, fee %, and gas estimates. Live on-chain data.",
+  async (req) => {
+    const AAVE_V3_POOL    = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5";
+    const BALANCER_VAULT  = "0xBA12222222228d8Ba445958a75a0704d566BF2C8";
+    const MORPHO_BLUE     = "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb";
+
+    // Key tokens on Base with decimals
+    const TOKENS = [
+      { symbol: "USDC",   address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", decimals: 6  },
+      { symbol: "WETH",   address: "0x4200000000000000000000000000000000000006", decimals: 18 },
+      { symbol: "cbBTC",  address: "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf", decimals: 8  },
+      { symbol: "wstETH", address: "0xc1cba3fcea344f92d9239c08c0568f6f2f0ee452", decimals: 18 },
+      { symbol: "USDbC",  address: "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca", decimals: 6  },
+      { symbol: "AERO",   address: "0x940181a94a35a4569e4529a3cdfb74e38fd98631", decimals: 18 },
+    ];
+
+    function decodeUint(hex) {
+      if (!hex || hex === "0x") return 0n;
+      try { return BigInt(hex); } catch { return 0n; }
+    }
+    function encodeBalanceOf(holderAddr) {
+      return "0x70a08231" + holderAddr.toLowerCase().replace("0x", "").padStart(64, "0");
+    }
+    function fmtAmt(n, decimals) {
+      const v = Number(n) / Math.pow(10, decimals);
+      if (v === 0) return "0";
+      if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+      if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+      if (v >= 1e3) return `${(v / 1e3).toFixed(2)}K`;
+      return v.toFixed(4);
+    }
+
+    // Aave V3 flash loan premium (in bps, e.g. 9 = 0.09%)
+    // getFlashLoanPremiumTotal() selector: 0x074b2e43
+    // getFlashLoanPremiumToProtocol() selector: 0x6a99c036
+    let aaveFeeBps = 9; // Aave V3 default: 9 bps = 0.09%
+    let aaveProtocolFeeBps = 0;
+    try {
+      const [feeRes, protoRes] = await Promise.all([
+        rpcCall(BASE_RPC_URL, "eth_call", [{ to: AAVE_V3_POOL, data: "0x074b2e43" }, "latest"]),
+        rpcCall(BASE_RPC_URL, "eth_call", [{ to: AAVE_V3_POOL, data: "0x6a99c036" }, "latest"]),
+      ]);
+      if (feeRes && feeRes !== "0x") aaveFeeBps = Number(decodeUint(feeRes));
+      if (protoRes && protoRes !== "0x") aaveProtocolFeeBps = Number(decodeUint(protoRes));
+    } catch (_) {}
+
+    // Per-token liquidity: balanceOf(vault) on each token contract
+    const tokenLiquidity = await Promise.all(TOKENS.map(async (token) => {
+      const [aaveBal, balancerBal, morphoBal] = await Promise.all([
+        rpcCall(BASE_RPC_URL, "eth_call", [{ to: token.address, data: encodeBalanceOf(AAVE_V3_POOL) }, "latest"]).catch(() => "0x"),
+        rpcCall(BASE_RPC_URL, "eth_call", [{ to: token.address, data: encodeBalanceOf(BALANCER_VAULT) }, "latest"]).catch(() => "0x"),
+        rpcCall(BASE_RPC_URL, "eth_call", [{ to: token.address, data: encodeBalanceOf(MORPHO_BLUE) }, "latest"]).catch(() => "0x"),
+      ]);
+
+      const aaveRaw = decodeUint(aaveBal);
+      const balancerRaw = decodeUint(balancerBal);
+      const morphoRaw = decodeUint(morphoBal);
+
+      return {
+        symbol: token.symbol,
+        address: token.address,
+        aave:    { rawWei: String(aaveRaw),    formatted: fmtAmt(aaveRaw, token.decimals) },
+        balancer:{ rawWei: String(balancerRaw), formatted: fmtAmt(balancerRaw, token.decimals) },
+        morpho:  { rawWei: String(morphoRaw),   formatted: fmtAmt(morphoRaw, token.decimals) },
+        best: aaveRaw >= balancerRaw && aaveRaw >= morphoRaw ? "aave"
+            : balancerRaw >= morphoRaw ? "balancer" : "morpho",
+      };
+    }));
+
+    return {
+      chain: "Base",
+      fetchedAt: new Date().toISOString(),
+      protocols: {
+        aaveV3: {
+          name: "Aave V3",
+          contract: AAVE_V3_POOL,
+          flashLoanFee: {
+            bps: aaveFeeBps,
+            percent: `${(aaveFeeBps / 100).toFixed(2)}%`,
+            onBorrowOf1M: `$${((aaveFeeBps / 10000) * 1_000_000).toFixed(0)} USDC`,
+          },
+          protocolFee: { bps: aaveProtocolFeeBps },
+          gasEstimate: "~220,000 gas",
+          interface: "flashLoan(receiverAddress, assets[], amounts[], interestRateModes[], onBehalfOf, params, referralCode)",
+          docs: "https://docs.aave.com/developers/guides/flash-loans",
+        },
+        balancerV2: {
+          name: "Balancer V2",
+          contract: BALANCER_VAULT,
+          flashLoanFee: {
+            bps: 0,
+            percent: "0.00%",
+            note: "Balancer flash loans are free — repay principal within the same transaction",
+          },
+          gasEstimate: "~160,000 gas",
+          interface: "flashLoan(IFlashLoanRecipient recipient, IERC20[] tokens, uint256[] amounts, bytes userData)",
+          docs: "https://docs.balancer.fi/concepts/advanced/flash-loans",
+        },
+        morphoBlue: {
+          name: "Morpho Blue",
+          contract: MORPHO_BLUE,
+          flashLoanFee: {
+            bps: 0,
+            percent: "0.00%",
+            note: "Morpho Blue flash loans are free. Ideal for capital-efficient arbitrage.",
+          },
+          gasEstimate: "~140,000 gas",
+          interface: "flashLoan(address token, uint256 assets, bytes calldata data)",
+          docs: "https://docs.morpho.org/morpho/tutorials/flash-loans",
+        },
+      },
+      liquidity: tokenLiquidity,
+      summary: {
+        lowestFee: "Balancer V2 & Morpho Blue (both 0%)",
+        lowestGas: "Morpho Blue (~140K gas)",
+        recommendation: "For 0% fee: use Balancer V2 or Morpho. For largest USDC/WETH liquidity: check Aave V3. Always verify available balance before executing.",
+      },
+    };
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 🏛️ GOVERNANCE TRACKER — Active proposals on Base-ecosystem protocols
+// ═══════════════════════════════════════════════════════════════
+reg(
+  "get",
+  "/api/governance-tracker",
+  "$0.01",
+  "🏛️ Governance",
+  "Active governance proposals on Base-ecosystem protocols: Aave, Compound, Aerodrome. Returns proposal title, voting status, deadline, vote counts, quorum progress, and voting links.",
+  async (req) => {
+    // Snapshot.org GraphQL API — free, no key required
+    const SNAPSHOT_URL = "https://hub.snapshot.org/graphql";
+
+    // Governance spaces covering Base ecosystem
+    const SPACES = ["aave.eth", "comp-vote.eth", "aerodrome-finance.eth", "uniswap", "compound-finance.eth"];
+
+    const gqlQuery = JSON.stringify({
+      query: `{
+        proposals(
+          first: 30,
+          where: { space_in: ${JSON.stringify(SPACES)}, state: "active" },
+          orderBy: "end",
+          orderDirection: asc
+        ) {
+          id title state space { id name }
+          author start end scores scores_total quorum votes choices
+        }
+      }`
+    });
+
+    let proposals = [];
+    try {
+      const snapshotRes = await fetch(SNAPSHOT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: gqlQuery,
+        signal: AbortSignal.timeout(9000),
+      });
+      if (snapshotRes.ok) {
+        const snapshotData = await snapshotRes.json();
+        proposals = snapshotData?.data?.proposals || [];
+      }
+    } catch (_) {}
+
+    // Also fetch recently closed proposals as context
+    let closedProposals = [];
+    try {
+      const closedQuery = JSON.stringify({
+        query: `{
+          proposals(
+            first: 10,
+            where: { space_in: ${JSON.stringify(SPACES)}, state: "closed" },
+            orderBy: "end",
+            orderDirection: desc
+          ) {
+            id title state space { id name }
+            end scores scores_total quorum votes choices
+          }
+        }`
+      });
+      const closedRes = await fetch(SNAPSHOT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: closedQuery,
+        signal: AbortSignal.timeout(7000),
+      });
+      if (closedRes.ok) {
+        const closedData = await closedRes.json();
+        closedProposals = closedData?.data?.proposals?.slice(0, 5) || [];
+      }
+    } catch (_) {}
+
+    function formatProposal(p) {
+      const now = Date.now() / 1000;
+      const endTs = p.end || 0;
+      const hoursLeft = Math.max(0, ((endTs - now) / 3600));
+      const daysLeft = (hoursLeft / 24).toFixed(1);
+
+      // Compute top vote choice
+      const scores = p.scores || [];
+      const choices = p.choices || [];
+      const maxIdx = scores.indexOf(Math.max(...scores));
+      const leading = maxIdx >= 0 ? choices[maxIdx] : null;
+
+      // Quorum progress
+      const quorumPct = p.quorum > 0
+        ? Math.min(100, Math.round((p.scores_total / p.quorum) * 100))
+        : null;
+
+      return {
+        id: p.id,
+        title: p.title,
+        protocol: p.space?.name || p.space?.id,
+        spaceId: p.space?.id,
+        state: p.state,
+        deadline: endTs ? new Date(endTs * 1000).toISOString() : null,
+        timeLeft: p.state === "active" ? (hoursLeft < 24 ? `${Math.round(hoursLeft)}h` : `${daysLeft}d`) : null,
+        votingUrgency: p.state === "active"
+          ? (hoursLeft < 24 ? "🔴 Ending soon" : hoursLeft < 72 ? "🟡 Ending this week" : "🟢 Time remaining")
+          : "✅ Closed",
+        votes: {
+          total: p.votes || 0,
+          scoresTotal: p.scores_total ? p.scores_total.toFixed(2) : "0",
+          leading: leading,
+          breakdown: (p.choices || []).map((c, i) => ({
+            choice: c,
+            score: scores[i] ? scores[i].toFixed(2) : "0",
+            pct: p.scores_total > 0 ? `${((scores[i] || 0) / p.scores_total * 100).toFixed(1)}%` : "0%",
+          })),
+        },
+        quorum: {
+          required: p.quorum || null,
+          reached: p.quorum > 0 ? p.scores_total >= p.quorum : null,
+          progressPct: quorumPct,
+          display: quorumPct !== null ? `${quorumPct}%` : "N/A",
+        },
+        voteUrl: `https://snapshot.org/#/${p.space?.id}/proposal/${p.id}`,
+        author: p.author,
+      };
+    }
+
+    const active = proposals.map(formatProposal);
+    const recentlyClosed = closedProposals.map(formatProposal);
+
+    // Protocol coverage summary
+    const protocolCoverage = {
+      aave:     { name: "Aave",      spaceId: "aave.eth",              governanceUrl: "https://governance.aave.com",   description: "Lending/borrowing protocol on Base" },
+      compound: { name: "Compound",  spaceId: "comp-vote.eth",         governanceUrl: "https://compound.finance/governance", description: "Lending protocol on Base" },
+      aerodrome:{ name: "Aerodrome", spaceId: "aerodrome-finance.eth", governanceUrl: "https://aerodrome.finance",     description: "ve(3,3) DEX on Base" },
+    };
+
+    return {
+      fetchedAt: new Date().toISOString(),
+      activeProposals: active,
+      activeCount: active.length,
+      recentlyClosed,
+      summary: {
+        totalActive: active.length,
+        endingSoon: active.filter(p => p.timeLeft && p.timeLeft.includes("h")).length,
+        protocols: [...new Set(active.map(p => p.protocol))],
+        note: active.length === 0
+          ? "No active proposals found in monitored spaces. Check back later or visit the governance portals directly."
+          : `${active.length} active proposal(s) across ${[...new Set(active.map(p => p.protocol))].join(", ")}`,
+      },
+      protocolCoverage,
+      dataSource: "Snapshot.org GraphQL API (off-chain governance)",
     };
   }
 );
