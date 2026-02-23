@@ -21557,6 +21557,42 @@ const GATEWAY_SERVICES = {
   "eth-optimism":   { host: "mainnet.optimism.io",       basePath: "",      auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Optimism RPC" },
   "eth-arbitrum":   { host: "arb1.arbitrum.io",          basePath: "/rpc",  auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Arbitrum RPC" },
   "eth-polygon":    { host: "polygon-rpc.com",           basePath: "",      auth: "none", price: "$0.001", category: "Blockchain", rpc: true, desc: "Polygon RPC" },
+
+  // More AI/ML
+  anthropic:    { host: "api.anthropic.com",             basePath: "/v1",           auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "Anthropic Claude API" },
+  gemini:       { host: "generativelanguage.googleapis.com", basePath: "/v1",       auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "Google Gemini API" },
+  replicate:    { host: "api.replicate.com",             basePath: "/v1",           auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "Replicate AI API" },
+  togetherai:   { host: "api.together.xyz",              basePath: "/v1",           auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "Together AI API" },
+  groq:         { host: "api.groq.com",                  basePath: "/openai/v1",    auth: "bearer",  price: "$0.003", category: "AI/ML",           endpoints: 0,    desc: "Groq LLM API" },
+  perplexity:   { host: "api.perplexity.ai",             basePath: "/",             auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "Perplexity AI API" },
+  mistral:      { host: "api.mistral.ai",                basePath: "/v1",           auth: "bearer",  price: "$0.005", category: "AI/ML",           endpoints: 0,    desc: "Mistral AI API" },
+
+  // Crypto Data
+  coingecko:    { host: "api.coingecko.com",             basePath: "/api/v3",       auth: "none",    price: "$0.001", category: "Crypto Data",     endpoints: 0,    desc: "CoinGecko crypto data API" },
+  coinmarketcap:{ host: "pro-api.coinmarketcap.com",     basePath: "/v2",           auth: "apikey",  price: "$0.002", category: "Crypto Data",     endpoints: 0,    desc: "CoinMarketCap API" },
+
+  // Blockchain Explorers & Data
+  etherscan:    { host: "api.etherscan.io",              basePath: "/api",          auth: "apikey",  price: "$0.001", category: "Blockchain",      endpoints: 0,    desc: "Etherscan blockchain explorer API" },
+  basescan:     { host: "api.basescan.org",              basePath: "/api",          auth: "apikey",  price: "$0.001", category: "Blockchain",      endpoints: 0,    desc: "BaseScan Base chain explorer API" },
+  dune:         { host: "api.dune.com",                  basePath: "/api/v1",       auth: "apikey",  price: "$0.005", category: "Analytics",       endpoints: 0,    desc: "Dune Analytics API" },
+  thegraph:     { host: "gateway.thegraph.com",          basePath: "/",             auth: "bearer",  price: "$0.002", category: "Blockchain",      endpoints: 0,    desc: "The Graph decentralized indexing" },
+  alchemy:      { host: "eth-mainnet.g.alchemy.com",     basePath: "/v2",           auth: "none",    price: "$0.002", category: "Blockchain",      endpoints: 0,    desc: "Alchemy blockchain API (key in path)" },
+  infura:       { host: "mainnet.infura.io",             basePath: "/v3",           auth: "none",    price: "$0.002", category: "Blockchain",      endpoints: 0,    desc: "Infura Ethereum API (key in path)" },
+
+  // DeFi Data
+  defillama:    { host: "api.llama.fi",                  basePath: "/",             auth: "none",    price: "$0.001", category: "DeFi Data",       endpoints: 0,    desc: "DefiLlama DeFi analytics API" },
+
+  // Storage
+  pinata:       { host: "api.pinata.cloud",              basePath: "/v3",           auth: "bearer",  price: "$0.001", category: "Storage",         endpoints: 0,    desc: "Pinata IPFS pinning service API" },
+
+  // Geospatial
+  mapbox:       { host: "api.mapbox.com",                basePath: "/",             auth: "none",    price: "$0.001", category: "Geospatial",      endpoints: 0,    desc: "Mapbox maps & location API (key in query)" },
+
+  // Data / News
+  newsapi:      { host: "newsapi.org",                   basePath: "/v2",           auth: "apikey",  price: "$0.001", category: "Data",            endpoints: 0,    desc: "NewsAPI news aggregator" },
+
+  // Email
+  sendgrid:     { host: "api.sendgrid.com",              basePath: "/v3",           auth: "bearer",  price: "$0.001", category: "Email",           endpoints: 0,    desc: "SendGrid email delivery API" },
 };
 
 // Total gateway endpoints estimate
@@ -21579,7 +21615,7 @@ app.get("/api/gateway", (req, res) => {
   }
   res.json({
     gateway: "httpay.xyz Universal API Gateway",
-    description: "Pay USDC per request via x402 — access 40+ APIs instantly. No accounts, no API key management, no signup.",
+    description: "Pay USDC per request via x402 — access 57+ APIs instantly. No accounts, no API key management, no signup.",
     totalServices: Object.keys(GATEWAY_SERVICES).length,
     totalEndpoints: `~${GATEWAY_TOTAL_ENDPOINTS}+`,
     usage: {
