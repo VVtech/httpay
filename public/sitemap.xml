@@ -8,6 +8,12 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://httpay.xyz/gateway</loc>
+    <lastmod>2026-02-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
     <loc>https://httpay.xyz/_stats</loc>
     <lastmod>2026-02-20</lastmod>
     <changefreq>daily</changefreq>

@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>x402 API Gateway — Pay-Per-Call API Access for AI Agents | httpay.xyz</title>
+<meta name="description" content="The x402 API Gateway on Base: access 37 major APIs (GitHub, OpenAI, Stripe, Discord, weather data & more) with a single USDC micropayment. No API keys to manage. Permissionless API access for AI agents.">
+<meta name="keywords" content="x402 API gateway, pay per call API for AI agents, USDC API payments, permissionless API access, agent API marketplace, x402 services Base, AI agent data API, x402 USDC Base, micropayment API, AI agent API, web3 API gateway, Base network API, crypto API gateway, autonomous agent API">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="x402 API Gateway — Pay-Per-Call Access to 37 APIs | httpay.xyz">
+<meta property="og:description" content="One USDC micropayment unlocks any of 37 major APIs. No API keys. No signups. Permissionless API access for AI agents on Base.">
+<meta property="og:url" content="https://httpay.xyz/gateway">
+<meta property="og:image" content="https://httpay.xyz/og-image.png">
+<meta property="og:site_name" content="httpay.xyz">
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="x402 API Gateway — Pay Per Call with USDC | httpay.xyz">
+<meta name="twitter:description" content="37 APIs. No keys. Pay with USDC on Base via x402. Built for AI agents.">
+<meta name="twitter:image" content="https://httpay.xyz/og-image.png">
+
+<!-- Canonical -->
+<link rel="canonical" href="https://httpay.xyz/gateway">
+
+<!-- JSON-LD Structured Data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebAPI",
+  "name": "httpay.xyz x402 API Gateway",
+  "description": "Universal API Gateway for AI agents. Pay per call with USDC on Base via the x402 protocol. Access 37 major APIs — GitHub, OpenAI, Slack, Discord, Stripe, weather data, blockchain RPCs, and more. No API keys required.",
+  "url": "https://httpay.xyz/gateway",
+  "provider": {
+    "@type": "Organization",
+    "name": "httpay.xyz",
+    "url": "https://httpay.xyz"
+  },
+  "documentation": "https://httpay.xyz/api/gateway",
+  "offers": {
+    "@type": "Offer",
+    "price": "0.001",
+    "priceCurrency": "USDC",
+    "description": "Pay-per-call pricing from $0.001 USDC per API request"
+  },
+  "keywords": "x402, USDC, Base, API gateway, AI agents, micropayments, permissionless API"
+}
+</script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0a;color:#e0e0e0;line-height:1.6}
+a{color:#58a6ff;text-decoration:none}
+a:hover{text-decoration:underline}
+.container{max-width:1000px;margin:0 auto;padding:48px 24px}
+
+/* Nav */
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:48px;padding-bottom:24px;border-bottom:1px solid #21262d}
+.nav-logo{font-size:18px;font-weight:800;color:#e0e0e0}
+.nav-links{display:flex;gap:20px;font-size:14px}
+
+/* Hero */
+.hero{text-align:center;margin-bottom:64px}
+.badge{display:inline-block;padding:4px 14px;border-radius:20px;font-size:12px;font-weight:700;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px}
+.badge-gateway{background:rgba(88,166,255,0.15);color:#58a6ff}
+.badge-new{background:rgba(63,185,80,0.15);color:#3fb950;margin-left:8px}
+h1{font-size:48px;font-weight:800;background:linear-gradient(135deg,#58a6ff,#bc8cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-2px;margin-bottom:12px;line-height:1.1}
+.subtitle{font-size:18px;color:#8b949e;max-width:640px;margin:0 auto 32px}
+
+/* Stats bar */
+.stats{display:flex;justify-content:center;gap:40px;margin:32px 0 48px;flex-wrap:wrap}
+.stat{text-align:center}
+.stat .num{font-size:32px;font-weight:800;color:#58a6ff}
+.stat .label{font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+
+/* CTA buttons */
+.cta-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.btn{display:inline-block;padding:10px 24px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;border:none;transition:opacity .2s}
+.btn-primary{background:#58a6ff;color:#0a0a0a}
+.btn-secondary{background:rgba(255,255,255,0.05);color:#e0e0e0;border:1px solid #30363d}
+.btn:hover{opacity:.85}
+.free-note{font-size:12px;color:#8b949e;text-align:center}
+
+/* How it works */
+.section{margin-bottom:64px}
+.section-title{font-size:22px;font-weight:700;margin-bottom:8px}
+.section-subtitle{font-size:14px;color:#8b949e;margin-bottom:28px}
+
+.flow-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.flow-step{padding:20px;border-radius:10px;border:1px solid #21262d;background:rgba(255,255,255,0.02);text-align:center}
+.flow-step .step-n{width:28px;height:28px;border-radius:50%;background:#58a6ff;color:#0a0a0a;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+.flow-step h3{font-size:14px;font-weight:700;margin-bottom:6px}
+.flow-step p{font-size:12px;color:#8b949e}
+
+/* Code blocks */
+pre{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px;overflow-x:auto;font-size:13px;line-height:1.6;color:#c9d1d9;margin-bottom:16px}
+pre .comment{color:#6e7681}
+pre .key{color:#79c0ff}
+pre .val{color:#a5d6ff}
+pre .str{color:#a8d8a8}
+pre .kw{color:#ff7b72}
+
+/* Services table */
+.services-grid{display:grid;gap:8px}
+.service-row{display:grid;grid-template-columns:140px 1fr 120px 80px 60px;align-items:center;gap:12px;padding:12px 16px;border-radius:8px;border:1px solid #21262d;background:rgba(255,255,255,0.02);font-size:13px;transition:background .15s}
+.service-row:hover{background:rgba(88,166,255,0.04)}
+.service-row.header{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#8b949e;background:transparent;border-color:transparent;padding-bottom:6px}
+.svc-key{font-family:monospace;font-weight:700;color:#79c0ff;font-size:12px}
+.svc-desc{color:#c9d1d9}
+.svc-cat{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.cat-dev{background:rgba(88,166,255,0.1);color:#58a6ff}
+.cat-cloud{background:rgba(63,185,80,0.1);color:#3fb950}
+.cat-comm{background:rgba(188,140,255,0.1);color:#bc8cff}
+.cat-ai{background:rgba(255,171,0,0.1);color:#ffab00}
+.cat-data{background:rgba(86,211,209,0.1);color:#56d3d1}
+.cat-chain{background:rgba(248,110,62,0.1);color:#f86e3e}
+.cat-prod{background:rgba(255,166,87,0.1);color:#ffa657}
+.cat-pay{background:rgba(97,175,239,0.1);color:#61afef}
+.cat-db{background:rgba(152,195,121,0.1);color:#98c379}
+.cat-demo{background:rgba(200,200,200,0.1);color:#a0a0a0}
+.svc-price{font-weight:700;color:#58a6ff;font-size:12px;text-align:right}
+.svc-auth{font-size:11px;color:#8b949e;text-align:right}
+.auth-none{color:#3fb950}
+
+/* Category filter */
+.filter-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.filter-btn{padding:4px 12px;border-radius:16px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid #30363d;background:rgba(255,255,255,0.03);color:#8b949e;transition:all .15s}
+.filter-btn:hover,.filter-btn.active{background:rgba(88,166,255,0.1);color:#58a6ff;border-color:rgba(88,166,255,0.3)}
+
+/* Code examples tabbed */
+.tabs{display:flex;gap:2px;margin-bottom:-1px;position:relative;z-index:1}
+.tab{padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0;border:1px solid #30363d;border-bottom:none;color:#8b949e;background:#0d1117;transition:all .15s}
+.tab.active{color:#e0e0e0;background:#161b22;border-color:#58a6ff #30363d #161b22}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.code-wrap{border:1px solid #30363d;border-radius:0 8px 8px 8px;overflow:hidden}
+
+/* Info boxes */
+.info-box{padding:16px 20px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:14px}
+.info-box.blue{border-color:rgba(88,166,255,0.3);background:rgba(88,166,255,0.06);color:#a5cfff}
+.info-box.green{border-color:rgba(63,185,80,0.3);background:rgba(63,185,80,0.06);color:#7ee07e}
+.info-box.purple{border-color:rgba(188,140,255,0.3);background:rgba(188,140,255,0.06);color:#d0b4ff}
+
+/* Discovery links */
+.disc-links{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:48px}
+.disc-card{padding:16px;border-radius:10px;border:1px solid #30363d;background:rgba(255,255,255,0.02);text-align:center}
+.disc-card .disc-icon{font-size:24px;margin-bottom:8px}
+.disc-card h3{font-size:14px;font-weight:700;margin-bottom:4px}
+.disc-card p{font-size:12px;color:#8b949e;margin-bottom:10px}
+.disc-card a{font-size:12px;font-family:monospace;color:#58a6ff}
+
+/* Footer */
+.footer{text-align:center;padding:32px 0;border-top:1px solid #21262d;font-size:13px;color:#6e7681;margin-top:64px}
+.footer a{color:#8b949e}
+
+/* Keyword section (SEO) */
+.keyword-section{padding:32px;border-radius:12px;border:1px solid #21262d;background:rgba(255,255,255,0.01);margin-bottom:48px}
+.keyword-section h2{font-size:18px;font-weight:700;margin-bottom:12px}
+.keyword-section p{font-size:14px;color:#8b949e;line-height:1.7}
+
+@media(max-width:768px){
+  h1{font-size:32px}
+  .flow-steps{grid-template-columns:repeat(2,1fr)}
+  .service-row{grid-template-columns:110px 1fr 90px;font-size:12px}
+  .svc-auth,.svc-price{display:none}
+  .disc-links{grid-template-columns:1fr}
+  .stats{gap:24px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Nav -->
+  <nav class="nav">
+    <a href="/" class="nav-logo">⚡ httpay.xyz</a>
+    <div class="nav-links">
+      <a href="/">Home</a>
+      <a href="/api/gateway">JSON Discovery</a>
+      <a href="/llms.txt">llms.txt</a>
+      <a href="/agent.md">agent.md</a>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div>
+      <span class="badge badge-gateway">x402 API Gateway</span>
+      <span class="badge badge-new">Base Network</span>
+    </div>
+    <h1>Pay-Per-Call API Access<br>for AI Agents</h1>
+    <p class="subtitle">
+      One USDC micropayment unlocks any of <strong>37 major APIs</strong> — GitHub, OpenAI, Stripe, Slack, Discord, blockchain RPCs, weather data, and more. No API keys to manage. No subscriptions. Fully permissionless.
+    </p>
+    <div class="cta-row">
+      <a href="/api/gateway" class="btn btn-primary">View JSON Discovery →</a>
+      <a href="#services" class="btn btn-secondary">Browse 37 Services ↓</a>
+      <a href="#quickstart" class="btn btn-secondary">Quick Start</a>
+    </div>
+    <p class="free-note">Demo mode free: append <code>?demo=true</code> to any request</p>
+  </section>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat"><div class="num">37</div><div class="label">API Services</div></div>
+    <div class="stat"><div class="num">~9,700</div><div class="label">Upstream Endpoints</div></div>
+    <div class="stat"><div class="num">$0.001</div><div class="label">Starting Price (USDC)</div></div>
+    <div class="stat"><div class="num">0</div><div class="label">API Keys Needed</div></div>
+    <div class="stat"><div class="num">Base</div><div class="label">Network (eip155:8453)</div></div>
+  </div>
+
+  <!-- Discovery links -->
+  <div class="disc-links">
+    <div class="disc-card">
+      <div class="disc-icon">🔍</div>
+      <h3>Machine-Readable Discovery</h3>
+      <p>Full JSON catalog of all gateway services with pricing, auth types, and endpoint counts.</p>
+      <a href="/api/gateway">GET /api/gateway</a>
+    </div>
+    <div class="disc-card">
+      <div class="disc-icon">🤖</div>
+      <h3>Agent Quick Start</h3>
+      <p>LLM-optimized instructions for integrating x402 payments into any AI agent workflow.</p>
+      <a href="/agent.md">GET /agent.md</a>
+    </div>
+    <div class="disc-card">
+      <div class="disc-icon">📋</div>
+      <h3>LLMs.txt Standard</h3>
+      <p>Structured plain-text index following the llms.txt convention for model context.</p>
+      <a href="/llms.txt">GET /llms.txt</a>
+    </div>
+  </div>
+
+  <!-- What is the x402 Gateway -->
+  <section class="keyword-section">
+    <h2>What is the httpay.xyz x402 API Gateway?</h2>
+    <p>
+      The <strong>httpay.xyz x402 API Gateway</strong> is a <strong>permissionless API access</strong> layer built on the 
+      <a href="https://x402.org" target="_blank" rel="noopener">x402 payment protocol</a> and 
+      deployed on the <strong>Base network (eip155:8453)</strong>. It allows AI agents, 
+      autonomous bots, and developer tools to access 37 major third-party APIs using 
+      <strong>USDC micropayments</strong> — without requiring API keys, OAuth flows, or monthly subscriptions.
+    </p>
+    <br>
+    <p>
+      Each request costs between <strong>$0.001–$0.005 USDC</strong>. The x402 protocol handles the 
+      payment handshake automatically: your agent receives a <code>402 Payment Required</code> response, 
+      signs a USDC <code>transferWithAuthorization</code> (EIP-3009), and re-sends the request with 
+      an <code>X-PAYMENT</code> header. The gateway verifies the payment on-chain via the 
+      <strong>CDP Facilitator on Base</strong> and proxies your request to the upstream API.
+    </p>
+    <br>
+    <p>
+      This is an <strong>agent API marketplace</strong> — designed specifically for <strong>AI agents that need data APIs</strong>, 
+      automated pipelines that can't manage API keys, and developers who want instant API access 
+      without sign-up friction. It's part of the broader <strong>x402 services ecosystem on Base</strong>.
+    </p>
+  </section>
+
+  <!-- How it works -->
+  <section class="section">
+    <div class="section-title">How x402 Payment Works</div>
+    <div class="section-subtitle">Four steps, fully automated with an x402-compatible client</div>
+
+    <div class="flow-steps">
+      <div class="flow-step">
+        <div class="step-n">1</div>
+        <h3>Request</h3>
+        <p>Agent sends <code>GET /api/gateway/{service}/{path}</code></p>
+      </div>
+      <div class="flow-step">
+        <div class="step-n">2</div>
+        <h3>402 Response</h3>
+        <p>Gateway returns payment requirements: USDC amount, address, network</p>
+      </div>
+      <div class="flow-step">
+        <div class="step-n">3</div>
+        <h3>Pay with USDC</h3>
+        <p>Agent signs EIP-3009 <code>transferWithAuthorization</code> — no gas needed</p>
+      </div>
+      <div class="flow-step">
+        <div class="step-n">4</div>
+        <h3>Data Delivered</h3>
+        <p>Gateway verifies on Base, proxies upstream, returns response</p>
+      </div>
+    </div>
+
+    <div class="info-box blue">
+      <strong>🏦 Payment Address:</strong> <code>0x5f5d6FcB315871c26F720dc6fEf17052dD984359</code> on Base &nbsp;|&nbsp;
+      <strong>Asset:</strong> USDC (<code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code>) &nbsp;|&nbsp;
+      <strong>Facilitator:</strong> CDP (Coinbase Developer Platform)
+    </div>
+  </section>
+
+  <!-- Quick Start -->
+  <section class="section" id="quickstart">
+    <div class="section-title">Quick Start for AI Agents</div>
+    <div class="section-subtitle">Multiple integration options — choose what works for your agent</div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab(this,'mcp')">MCP Server</div>
+      <div class="tab" onclick="switchTab(this,'x402fetch')">x402-fetch (JS)</div>
+      <div class="tab" onclick="switchTab(this,'curl')">cURL (demo)</div>
+      <div class="tab" onclick="switchTab(this,'python')">Python</div>
+    </div>
+
+    <div class="code-wrap">
+      <div class="tab-content active" id="tab-mcp">
+<pre><span class="comment"># Option A — MCP (recommended for Claude, GPT, any LLM agent)</span>
+<span class="comment"># Add to your MCP config — no x402 code required</span>
+{
+  <span class="key">"mcpServers"</span>: {
+    <span class="key">"httpay"</span>: {
+      <span class="key">"command"</span>: <span class="str">"npx"</span>,
+      <span class="key">"args"</span>: [<span class="str">"@httpay/mcp"</span>]
+    }
+  }
+}
+
+<span class="comment"># The MCP server exposes all 37 gateway services as tools.</span>
+<span class="comment"># Your agent can call: use_tool("github_repos", {user: "octocat"})</span>
+<span class="comment"># Payment handled automatically from your configured USDC wallet.</span></pre>
+      </div>
+
+      <div class="tab-content" id="tab-x402fetch">
+<pre><span class="comment">// Option B — x402-fetch for Node.js / TypeScript agents</span>
+<span class="kw">import</span> { createWalletClient, http } <span class="kw">from</span> <span class="str">'viem'</span>
+<span class="kw">import</span> { base } <span class="kw">from</span> <span class="str">'viem/chains'</span>
+<span class="kw">import</span> { wrapFetchWithPayment } <span class="kw">from</span> <span class="str">'x402-fetch'</span>
+
+<span class="kw">const</span> wallet = createWalletClient({
+  account: privateKeyToAccount(process.env.PRIVATE_KEY),
+  chain: base,
+  transport: http()
+})
+
+<span class="kw">const</span> fetch402 = wrapFetchWithPayment(fetch, wallet)
+
+<span class="comment">// US Weather — no auth needed</span>
+<span class="kw">const</span> weather = <span class="kw">await</span> fetch402(
+  <span class="str">'https://httpay.xyz/api/gateway/weather/points/39.7456,-104.9994'</span>
+)
+
+<span class="comment">// GitHub repos — pass your token via X-Upstream-Token</span>
+<span class="kw">const</span> repos = <span class="kw">await</span> fetch402(
+  <span class="str">'https://httpay.xyz/api/gateway/github/users/octocat/repos'</span>, {
+  headers: { <span class="str">'X-Upstream-Token'</span>: <span class="str">'ghp_yourtoken'</span> }
+})
+
+<span class="comment">// Base RPC via JSON-RPC</span>
+<span class="kw">const</span> block = <span class="kw">await</span> fetch402(
+  <span class="str">'https://httpay.xyz/api/gateway/eth-base/'</span>, {
+  method: <span class="str">'POST'</span>,
+  headers: { <span class="str">'Content-Type'</span>: <span class="str">'application/json'</span> },
+  body: JSON.stringify({ jsonrpc: <span class="str">'2.0'</span>, method: <span class="str">'eth_blockNumber'</span>, params: [], id: 1 })
+})</pre>
+      </div>
+
+      <div class="tab-content" id="tab-curl">
+<pre><span class="comment"># Free demo mode — no payment required (rate-limited per IP)</span>
+<span class="comment"># Append ?demo=true to any gateway endpoint</span>
+
+<span class="comment"># Weather data (public API, no auth)</span>
+curl "https://httpay.xyz/api/gateway/weather/points/39.7456,-104.9994?demo=true"
+
+<span class="comment"># Wikipedia article summary</span>
+curl "https://httpay.xyz/api/gateway/wikipedia/page/summary/Bitcoin?demo=true"
+
+<span class="comment"># List all 37 gateway services (always free)</span>
+curl "https://httpay.xyz/api/gateway"
+
+<span class="comment"># With real x402 payment (requires X-PAYMENT header)</span>
+curl -H "X-PAYMENT: &lt;base64-encoded-payment-payload&gt;" \
+  -H "X-Upstream-Token: ghp_yourtoken" \
+  "https://httpay.xyz/api/gateway/github/users/octocat/repos"</pre>
+      </div>
+
+      <div class="tab-content" id="tab-python">
+<pre><span class="comment"># Python — using x402-python client</span>
+<span class="kw">from</span> x402 <span class="kw">import</span> create_payment_client
+<span class="kw">from</span> eth_account <span class="kw">import</span> Account
+
+account = Account.from_key(os.environ[<span class="str">"PRIVATE_KEY"</span>])
+client = create_payment_client(account, chain=<span class="str">"base"</span>)
+
+<span class="comment"># Weather data (no upstream auth needed)</span>
+resp = client.get(
+  <span class="str">"https://httpay.xyz/api/gateway/weather/points/39.7456,-104.9994"</span>
+)
+
+<span class="comment"># GitHub with token</span>
+resp = client.get(
+  <span class="str">"https://httpay.xyz/api/gateway/github/users/octocat"</span>,
+  headers={<span class="str">"X-Upstream-Token"</span>: <span class="str">"ghp_yourtoken"</span>}
+)
+
+<span class="comment"># OpenAI via gateway (bring your own OpenAI key)</span>
+resp = client.post(
+  <span class="str">"https://httpay.xyz/api/gateway/openai/chat/completions"</span>,
+  headers={<span class="str">"X-Upstream-Token"</span>: <span class="str">"sk-yourkey"</span>},
+  json={<span class="str">"model"</span>: <span class="str">"gpt-4o-mini"</span>, <span class="str">"messages"</span>: [{<span class="str">"role"</span>: <span class="str">"user"</span>, <span class="str">"content"</span>: <span class="str">"Hello"</span>}]}
+)</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Auth explanation -->
+  <section class="section">
+    <div class="section-title">Authentication Model</div>
+    <div class="section-subtitle">Gateway auth vs. upstream auth — two separate concerns</div>
+
+    <div class="info-box purple">
+      <strong>🔐 Gateway auth (x402):</strong> You pay USDC on Base for each request. This is handled by your x402 client automatically. No account needed with httpay.xyz.
+    </div>
+    <div class="info-box green">
+      <strong>🗝️ Upstream auth (your keys):</strong> For APIs that require authentication (GitHub, OpenAI, Stripe, etc.), pass your own API key via the <code>X-Upstream-Token</code> header. The gateway forwards it to the upstream API. <strong>We never store your keys.</strong>
+    </div>
+    <div class="info-box blue">
+      <strong>🌐 Public APIs (no key needed):</strong> Weather (NWS), Wikipedia, blockchain RPCs, and demo petstore require no upstream token — just the x402 payment.
+    </div>
+  </section>
+
+  <!-- Services List -->
+  <section class="section" id="services">
+    <div class="section-title">All 37 Gateway Services</div>
+    <div class="section-subtitle">Access pattern: <code>GET|POST https://httpay.xyz/api/gateway/{key}/{upstream-path}</code></div>
+
+    <div class="filter-row" id="filter-row">
+      <button class="filter-btn active" onclick="filterServices('all',this)">All (37)</button>
+      <button class="filter-btn" onclick="filterServices('Developer Tools',this)">Developer Tools</button>
+      <button class="filter-btn" onclick="filterServices('Cloud',this)">Cloud</button>
+      <button class="filter-btn" onclick="filterServices('Communication',this)">Communication</button>
+      <button class="filter-btn" onclick="filterServices('AI/ML',this)">AI/ML</button>
+      <button class="filter-btn" onclick="filterServices('Data',this)">Data</button>
+      <button class="filter-btn" onclick="filterServices('Blockchain',this)">Blockchain RPCs</button>
+      <button class="filter-btn" onclick="filterServices('Productivity',this)">Productivity</button>
+      <button class="filter-btn" onclick="filterServices('Payments',this)">Payments</button>
+      <button class="filter-btn" onclick="filterServices('Database',this)">Database</button>
+    </div>
+
+    <div class="services-grid">
+      <div class="service-row header">
+        <div>Key</div>
+        <div>Description &amp; Host</div>
+        <div>Category</div>
+        <div>Price</div>
+        <div>Auth</div>
+      </div>
+
+      <!-- Developer Tools -->
+      <div class="service-row" data-cat="Developer Tools">
+        <div class="svc-key">github</div>
+        <div class="svc-desc"><strong>GitHub REST API v3</strong><br><small style="color:#6e7681">api.github.com — repos, issues, PRs, users, gists (~1,080 endpoints)</small></div>
+        <div><span class="svc-cat cat-dev">Developer Tools</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">token</div>
+      </div>
+
+      <div class="service-row" data-cat="Developer Tools">
+        <div class="svc-key">gitlab</div>
+        <div class="svc-desc"><strong>GitLab API v4</strong><br><small style="color:#6e7681">gitlab.com/api/v4 — projects, merge requests, CI/CD (~72 endpoints)</small></div>
+        <div><span class="svc-cat cat-dev">Developer Tools</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Developer Tools">
+        <div class="svc-key">vercel</div>
+        <div class="svc-desc"><strong>Vercel API</strong><br><small style="color:#6e7681">api.vercel.com — deployments, projects, domains, teams (~231 endpoints)</small></div>
+        <div><span class="svc-cat cat-dev">Developer Tools</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Developer Tools">
+        <div class="svc-key">postman</div>
+        <div class="svc-desc"><strong>Postman API</strong><br><small style="color:#6e7681">api.getpostman.com — collections, environments, workspaces</small></div>
+        <div><span class="svc-cat cat-dev">Developer Tools</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">apikey</div>
+      </div>
+
+      <!-- Cloud -->
+      <div class="service-row" data-cat="Cloud">
+        <div class="svc-key">cloudflare</div>
+        <div class="svc-desc"><strong>Cloudflare API</strong><br><small style="color:#6e7681">api.cloudflare.com/client/v4 — DNS, Workers, KV, Pages, R2 (~2,591 endpoints)</small></div>
+        <div><span class="svc-cat cat-cloud">Cloud</span></div>
+        <div class="svc-price">$0.002</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Cloud">
+        <div class="svc-key">digitalocean</div>
+        <div class="svc-desc"><strong>DigitalOcean API</strong><br><small style="color:#6e7681">api.digitalocean.com/v2 — droplets, Kubernetes, databases, spaces (~545 endpoints)</small></div>
+        <div><span class="svc-cat cat-cloud">Cloud</span></div>
+        <div class="svc-price">$0.002</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Cloud">
+        <div class="svc-key">flyio</div>
+        <div class="svc-desc"><strong>Fly.io Machines API</strong><br><small style="color:#6e7681">api.machines.dev/v1 — app VMs, deploys, secrets</small></div>
+        <div><span class="svc-cat cat-cloud">Cloud</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Cloud">
+        <div class="svc-key">render</div>
+        <div class="svc-desc"><strong>Render API</strong><br><small style="color:#6e7681">api.render.com/v1 — web services, cron jobs, databases</small></div>
+        <div><span class="svc-cat cat-cloud">Cloud</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <!-- Communication -->
+      <div class="service-row" data-cat="Communication">
+        <div class="svc-key">discord</div>
+        <div class="svc-desc"><strong>Discord HTTP API v10</strong><br><small style="color:#6e7681">discord.com/api/v10 — channels, messages, guilds, bots (~227 endpoints)</small></div>
+        <div><span class="svc-cat cat-comm">Communication</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bot token</div>
+      </div>
+
+      <div class="service-row" data-cat="Communication">
+        <div class="svc-key">slack</div>
+        <div class="svc-desc"><strong>Slack Web API</strong><br><small style="color:#6e7681">slack.com/api — messages, channels, users, files (~174 endpoints)</small></div>
+        <div><span class="svc-cat cat-comm">Communication</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Communication">
+        <div class="svc-key">twilio</div>
+        <div class="svc-desc"><strong>Twilio REST API</strong><br><small style="color:#6e7681">api.twilio.com — SMS, voice calls, messaging services</small></div>
+        <div><span class="svc-cat cat-comm">Communication</span></div>
+        <div class="svc-price">$0.002</div>
+        <div class="svc-auth">basic</div>
+      </div>
+
+      <div class="service-row" data-cat="Communication">
+        <div class="svc-key">resend</div>
+        <div class="svc-desc"><strong>Resend Email API</strong><br><small style="color:#6e7681">api.resend.com — transactional emails, domains, templates</small></div>
+        <div><span class="svc-cat cat-comm">Communication</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <!-- Monitoring / DevOps -->
+      <div class="service-row" data-cat="DevOps">
+        <div class="svc-key">pagerduty</div>
+        <div class="svc-desc"><strong>PagerDuty API</strong><br><small style="color:#6e7681">api.pagerduty.com — incidents, schedules, services, escalations (~390 endpoints)</small></div>
+        <div><span class="svc-cat cat-dev">DevOps</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">token</div>
+      </div>
+
+      <div class="service-row" data-cat="DevOps">
+        <div class="svc-key">sentry</div>
+        <div class="svc-desc"><strong>Sentry API</strong><br><small style="color:#6e7681">sentry.io/api/0 — issues, events, projects, releases (~212 endpoints)</small></div>
+        <div><span class="svc-cat cat-dev">DevOps</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="DevOps">
+        <div class="svc-key">datadog</div>
+        <div class="svc-desc"><strong>Datadog API v2</strong><br><small style="color:#6e7681">api.datadoghq.com/api/v2 — metrics, logs, dashboards, monitors</small></div>
+        <div><span class="svc-cat cat-dev">DevOps</span></div>
+        <div class="svc-price">$0.002</div>
+        <div class="svc-auth">apikey</div>
+      </div>
+
+      <div class="service-row" data-cat="DevOps">
+        <div class="svc-key">circleci</div>
+        <div class="svc-desc"><strong>CircleCI API v2</strong><br><small style="color:#6e7681">circleci.com/api/v2 — pipelines, workflows, jobs, artifacts</small></div>
+        <div><span class="svc-cat cat-dev">DevOps</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">token</div>
+      </div>
+
+      <!-- AI/ML -->
+      <div class="service-row" data-cat="AI/ML">
+        <div class="svc-key">openai</div>
+        <div class="svc-desc"><strong>OpenAI API</strong><br><small style="color:#6e7681">api.openai.com/v1 — chat, completions, embeddings, images, assistants</small></div>
+        <div><span class="svc-cat cat-ai">AI/ML</span></div>
+        <div class="svc-price">$0.005</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="AI/ML">
+        <div class="svc-key">openrouter</div>
+        <div class="svc-desc"><strong>OpenRouter API</strong><br><small style="color:#6e7681">openrouter.ai/api/v1 — 200+ LLMs via unified OpenAI-compatible API</small></div>
+        <div><span class="svc-cat cat-ai">AI/ML</span></div>
+        <div class="svc-price">$0.003</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="AI/ML">
+        <div class="svc-key">huggingface</div>
+        <div class="svc-desc"><strong>Hugging Face Hub API</strong><br><small style="color:#6e7681">huggingface.co/api — models, datasets, spaces, inference (~203 endpoints)</small></div>
+        <div><span class="svc-cat cat-ai">AI/ML</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <!-- Productivity -->
+      <div class="service-row" data-cat="Productivity">
+        <div class="svc-key">notion</div>
+        <div class="svc-desc"><strong>Notion API</strong><br><small style="color:#6e7681">api.notion.com/v1 — pages, databases, blocks, users, search</small></div>
+        <div><span class="svc-cat cat-prod">Productivity</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Productivity">
+        <div class="svc-key">asana</div>
+        <div class="svc-desc"><strong>Asana API 1.0</strong><br><small style="color:#6e7681">app.asana.com/api/1.0 — tasks, projects, workspaces, users</small></div>
+        <div><span class="svc-cat cat-prod">Productivity</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Productivity">
+        <div class="svc-key">jira</div>
+        <div class="svc-desc"><strong>Jira Cloud API v3</strong><br><small style="color:#6e7681">jira.atlassian.com/rest/api/3 — issues, projects, sprints, boards</small></div>
+        <div><span class="svc-cat cat-prod">Productivity</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">basic</div>
+      </div>
+
+      <!-- Payments -->
+      <div class="service-row" data-cat="Payments">
+        <div class="svc-key">stripe</div>
+        <div class="svc-desc"><strong>Stripe API</strong><br><small style="color:#6e7681">api.stripe.com/v1 — charges, customers, subscriptions, invoices, payouts</small></div>
+        <div><span class="svc-cat cat-pay">Payments</span></div>
+        <div class="svc-price">$0.002</div>
+        <div class="svc-auth">basic</div>
+      </div>
+
+      <!-- Media -->
+      <div class="service-row" data-cat="Media">
+        <div class="svc-key">spotify</div>
+        <div class="svc-desc"><strong>Spotify Web API</strong><br><small style="color:#6e7681">api.spotify.com/v1 — tracks, playlists, artists, albums, search</small></div>
+        <div><span class="svc-cat cat-comm">Media</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <!-- Database -->
+      <div class="service-row" data-cat="Database">
+        <div class="svc-key">supabase</div>
+        <div class="svc-desc"><strong>Supabase Management API</strong><br><small style="color:#6e7681">api.supabase.com/v1 — projects, databases, functions, storage</small></div>
+        <div><span class="svc-cat cat-db">Database</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Database">
+        <div class="svc-key">turso</div>
+        <div class="svc-desc"><strong>Turso Platform API</strong><br><small style="color:#6e7681">api.turso.tech/v1 — databases, groups, tokens, organizations</small></div>
+        <div><span class="svc-cat cat-db">Database</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <div class="service-row" data-cat="Database">
+        <div class="svc-key">neon</div>
+        <div class="svc-desc"><strong>Neon API</strong><br><small style="color:#6e7681">console.neon.tech/api/v2 — serverless Postgres projects, branches, endpoints</small></div>
+        <div><span class="svc-cat cat-db">Database</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth">bearer</div>
+      </div>
+
+      <!-- Public Data -->
+      <div class="service-row" data-cat="Data">
+        <div class="svc-key">weather</div>
+        <div class="svc-desc"><strong>US Weather (NWS) API</strong><br><small style="color:#6e7681">api.weather.gov — forecasts, alerts, stations, observations. No upstream auth needed (~60 endpoints)</small></div>
+        <div><span class="svc-cat cat-data">Data</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Data">
+        <div class="svc-key">wikipedia</div>
+        <div class="svc-desc"><strong>Wikimedia REST API</strong><br><small style="color:#6e7681">en.wikipedia.org/api/rest_v1 — page summaries, search, related articles, media</small></div>
+        <div><span class="svc-cat cat-data">Data</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Data">
+        <div class="svc-key">petstore</div>
+        <div class="svc-desc"><strong>Swagger Petstore Demo</strong><br><small style="color:#6e7681">petstore3.swagger.io/api/v3 — sample REST API for testing (~19 endpoints)</small></div>
+        <div><span class="svc-cat cat-demo">Demo</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <!-- Blockchain RPCs -->
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-ankr</div>
+        <div class="svc-desc"><strong>Ethereum RPC (Ankr)</strong><br><small style="color:#6e7681">rpc.ankr.com/eth — JSON-RPC 2.0: eth_*, net_*, debug_*, trace_*</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-cloudflare</div>
+        <div class="svc-desc"><strong>Ethereum RPC (Cloudflare)</strong><br><small style="color:#6e7681">cloudflare-eth.com — Cloudflare-hosted Ethereum JSON-RPC endpoint</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-publicnode</div>
+        <div class="svc-desc"><strong>Ethereum RPC (PublicNode)</strong><br><small style="color:#6e7681">ethereum-rpc.publicnode.com — high-availability Ethereum RPC</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-base</div>
+        <div class="svc-desc"><strong>Base RPC (mainnet)</strong><br><small style="color:#6e7681">mainnet.base.org — official Base L2 JSON-RPC endpoint (eip155:8453)</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-optimism</div>
+        <div class="svc-desc"><strong>Optimism RPC (mainnet)</strong><br><small style="color:#6e7681">mainnet.optimism.io — OP Mainnet JSON-RPC endpoint (eip155:10)</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-arbitrum</div>
+        <div class="svc-desc"><strong>Arbitrum One RPC</strong><br><small style="color:#6e7681">arb1.arbitrum.io/rpc — Arbitrum One JSON-RPC endpoint (eip155:42161)</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+      <div class="service-row" data-cat="Blockchain">
+        <div class="svc-key">eth-polygon</div>
+        <div class="svc-desc"><strong>Polygon RPC (mainnet)</strong><br><small style="color:#6e7681">polygon-rpc.com — Polygon PoS JSON-RPC endpoint (eip155:137)</small></div>
+        <div><span class="svc-cat cat-chain">Blockchain RPC</span></div>
+        <div class="svc-price">$0.001</div>
+        <div class="svc-auth auth-none">none</div>
+      </div>
+
+    </div><!-- end services-grid -->
+  </section>
+
+  <!-- Why agents need this -->
+  <section class="keyword-section">
+    <h2>Why AI Agents Need a Pay-Per-Call API Gateway</h2>
+    <p>
+      Traditional APIs require <strong>OAuth flows, API key management, monthly subscriptions</strong>, and human-in-the-loop account creation. This fundamentally breaks autonomous AI agents — a Claude agent can't fill out a signup form, and a GPT function-calling workflow can't manage rotating API keys across 37 services.
+    </p>
+    <br>
+    <p>
+      The <strong>x402 protocol</strong> solves this with <strong>USDC micropayments on Base</strong>. An AI agent with a funded wallet can make <strong>pay-per-call API requests</strong> to any service without pre-registration. The gateway acts as a <strong>credentialed proxy</strong>: the agent pays x402, and the gateway handles the upstream auth (using the agent's own token via <code>X-Upstream-Token</code>).
+    </p>
+    <br>
+    <p>
+      This is what a native <strong>agent API marketplace</strong> looks like in practice: 
+      <strong>permissionless API access</strong> where money replaces identity verification. 
+      If you can pay USDC, you can call any API. No accounts. No rate-limit tiers. No billing portals.
+      Just <strong>x402 services on Base</strong>, one micropayment at a time.
+    </p>
+  </section>
+
+  <!-- Technical Details -->
+  <section class="section">
+    <div class="section-title">Technical Specifications</div>
+    <div class="section-subtitle">For developers integrating the x402 API gateway</div>
+
+    <pre><span class="comment">// Gateway endpoint pattern</span>
+<span class="key">Base URL:</span>     <span class="str">https://httpay.xyz</span>
+<span class="key">Pattern:</span>      <span class="str">ANY /api/gateway/{service}/{upstream-path}</span>
+<span class="key">Methods:</span>      <span class="str">GET, POST, PUT, PATCH, DELETE</span>
+
+<span class="comment">// Payment (x402 protocol)</span>
+<span class="key">Protocol:</span>     <span class="str">x402 v1</span>
+<span class="key">Network:</span>      <span class="str">Base (eip155:8453)</span>
+<span class="key">Asset:</span>        <span class="str">USDC 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</span>
+<span class="key">PayTo:</span>        <span class="str">0x5f5d6FcB315871c26F720dc6fEf17052dD984359</span>
+<span class="key">Facilitator:</span>  <span class="str">https://api.cdp.coinbase.com/platform/v2/x402</span>
+<span class="key">Price range:</span>  <span class="str">$0.001 – $0.005 USDC per request</span>
+
+<span class="comment">// Headers</span>
+<span class="key">X-PAYMENT:</span>       <span class="str">&lt;base64 x402 payment payload&gt;</span>
+<span class="key">X-Upstream-Token:</span> <span class="str">&lt;your upstream API key&gt;</span>  <span class="comment">// required for auth services</span>
+
+<span class="comment">// Discovery</span>
+<span class="key">Machine-readable:</span> <span class="str">GET https://httpay.xyz/api/gateway</span>
+<span class="key">Bazaar discovery:</span> <span class="str">GET https://httpay.xyz/.well-known/x402-bazaar.json</span>
+<span class="key">x402scan:</span>         <span class="str">GET https://httpay.xyz/.well-known/x402</span>
+<span class="key">Agent context:</span>    <span class="str">GET https://httpay.xyz/agent.md</span>
+<span class="key">LLM index:</span>       <span class="str">GET https://httpay.xyz/llms.txt</span></pre>
+  </section>
+
+  <!-- FAQs (SEO) -->
+  <section class="section">
+    <div class="section-title">Frequently Asked Questions</div>
+
+    <details style="margin-bottom:12px;border:1px solid #21262d;border-radius:8px;padding:16px;background:rgba(255,255,255,0.01)">
+      <summary style="cursor:pointer;font-weight:600;font-size:15px">What is the x402 protocol?</summary>
+      <p style="margin-top:12px;font-size:14px;color:#8b949e">x402 is an open payment protocol for the HTTP layer. It revives the dormant <code>402 Payment Required</code> HTTP status code with a standardized micropayment flow using USDC on EVM chains. When an agent hits an x402 endpoint, it receives payment requirements, signs an EIP-3009 USDC authorization, and re-sends the request with an <code>X-PAYMENT</code> header. The server verifies and settles the payment on-chain.</p>
+    </details>
+
+    <details style="margin-bottom:12px;border:1px solid #21262d;border-radius:8px;padding:16px;background:rgba(255,255,255,0.01)">
+      <summary style="cursor:pointer;font-weight:600;font-size:15px">Do I need to sign up or create an account?</summary>
+      <p style="margin-top:12px;font-size:14px;color:#8b949e">No. The gateway is fully permissionless. You only need a Base wallet with some USDC. The x402 payment acts as your authentication. No registration, no API keys from us, no email address required.</p>
+    </details>
+
+    <details style="margin-bottom:12px;border:1px solid #21262d;border-radius:8px;padding:16px;background:rgba(255,255,255,0.01)">
+      <summary style="cursor:pointer;font-weight:600;font-size:15px">How does authentication work for services like GitHub or OpenAI?</summary>
+      <p style="margin-top:12px;font-size:14px;color:#8b949e">Two layers: (1) You pay USDC to httpay.xyz via x402. (2) For APIs that require upstream auth, you pass your own API key in the <code>X-Upstream-Token</code> header. The gateway appends it to the upstream request in the correct format (Bearer, token, basic, etc). We never store or log your upstream tokens.</p>
+    </details>
+
+    <details style="margin-bottom:12px;border:1px solid #21262d;border-radius:8px;padding:16px;background:rgba(255,255,255,0.01)">
+      <summary style="cursor:pointer;font-weight:600;font-size:15px">What's the demo mode?</summary>
+      <p style="margin-top:12px;font-size:14px;color:#8b949e">Append <code>?demo=true</code> to any gateway URL to make a free test request (rate-limited per IP). Demo mode works for public APIs (weather, Wikipedia) without any payment or upstream token. Great for testing your integration before going live.</p>
+    </details>
+
+    <details style="margin-bottom:12px;border:1px solid #21262d;border-radius:8px;padding:16px;background:rgba(255,255,255,0.01)">
+      <summary style="cursor:pointer;font-weight:600;font-size:15px">Which blockchain RPCs are available?</summary>
+      <p style="margin-top:12px;font-size:14px;color:#8b949e">Seven public EVM RPCs: Ethereum (Ankr, Cloudflare, PublicNode), Base mainnet, Optimism, Arbitrum One, and Polygon PoS. All use JSON-RPC 2.0. No upstream auth required — just the x402 USDC payment. Perfect for agents that need on-chain data without managing RPC provider accounts.</p>
+    </details>
+
+    <details style="margin-bottom:12px;border:1px solid #21262d;border-radius:8px;padding:16px;background:rgba(255,255,255,0.01)">
+      <summary style="cursor:pointer;font-weight:600;font-size:15px">Is this the same as the httpay.xyz native API endpoints?</summary>
+      <p style="margin-top:12px;font-size:14px;color:#8b949e">The gateway is one part of httpay.xyz. The platform also has 280+ native endpoints for crypto data (live token prices, DeFi yields, wallet analysis, ENS lookup, web scraping, AI-powered analysis, and more). The gateway proxies external APIs; the native endpoints are built by httpay.xyz directly. See the <a href="/">main page</a> for the full catalog.</p>
+    </details>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p style="margin-bottom:12px">
+      <a href="/">httpay.xyz</a> &nbsp;·&nbsp;
+      <a href="/api/gateway">JSON Discovery</a> &nbsp;·&nbsp;
+      <a href="/llms.txt">llms.txt</a> &nbsp;·&nbsp;
+      <a href="/agent.md">agent.md</a> &nbsp;·&nbsp;
+      <a href="/.well-known/x402-bazaar.json">x402 Bazaar</a> &nbsp;·&nbsp;
+      <a href="/openapi.yaml">OpenAPI</a>
+    </p>
+    <p style="font-size:12px">
+      Built on <strong>Base (eip155:8453)</strong> · Payments via <strong>x402 + USDC</strong> · ERC-8004 Agent #18032<br>
+      Keywords: x402 API gateway · pay per call API for AI agents · USDC API payments · permissionless API access · agent API marketplace · x402 services Base · AI agent data API
+    </p>
+  </footer>
+
+</div>
+
+<script>
+// Tab switching
+function switchTab(el, name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// Service filter
+function filterServices(cat, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  
+  document.querySelectorAll('.service-row:not(.header)').forEach(row => {
+    if (cat === 'all') {
+      row.style.display = '';
+    } else {
+      const rowCat = row.getAttribute('data-cat') || '';
+      row.style.display = rowCat.toLowerCase().includes(cat.toLowerCase()) ? '' : 'none';
+    }
+  });
+}
+</script>
+</body>
+</html>

@@ -6116,6 +6116,10 @@ app.get('/', (req, res) => {
   res.send('httpay.xyz');
 });
 
+app.get('/gateway', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'gateway.html'));
+});
+
 
 // Inline x402 payment middleware — replaces x402-express (which pulled in 75MB+ of deps)
 // For each paid endpoint: check X-PAYMENT header, verify with CDP facilitator, settle after response
