@@ -2,20 +2,35 @@ openapi: 3.0.3
 info:
   title: httpay.xyz API
   description: |
-    httpay.xyz is a pay-per-call API marketplace with 170+ endpoints.
+    httpay.xyz is a pay-per-call API marketplace with 307+ endpoints — 287 native AI-powered
+    micro-APIs plus a Universal API Gateway proxying 57 external services (~9,700+ upstream endpoints).
     Built on the x402 HTTP payment protocol — pay with USDC on Base, no signup or API keys required.
-    
+
     ## Payment
     Every paid endpoint returns HTTP 402 with payment details. Use an x402-compatible client
     (x402-fetch, x402-axios, or the MCP server) to handle payment automatically.
-    
+
     **Free demo endpoints:** `/api/fortune` and `/api/gm` require no payment.
-    
+
     ## Network
     - Chain: Base (8453)
     - Asset: USDC (0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)
     - Pay-to: 0x5f5d6FcB315871c26F720dc6fEf17052dD984359
-    
+
+    ## Universal API Gateway
+    Access 57 external APIs through a single x402-paid proxy:
+    ```
+    GET /api/gateway                          — service discovery
+    ANY /api/gateway/{service}/{path}         — proxy to upstream API
+    ```
+    - Pass `X-Upstream-Token: <your-token>` for authenticated services
+    - Add `?demo=true` to test any gateway endpoint for free
+    - Pay with USDC via `X-PAYMENT` header (x402 protocol)
+
+    Supported services: github, cloudflare, gitlab, vercel, discord, slack, openai, anthropic,
+    gemini, groq, perplexity, mistral, replicate, togetherai, openrouter, stripe, coingecko,
+    etherscan, basescan, defillama, dune, thegraph, alchemy, infura, weather, wikipedia, and more.
+
     ## MCP Integration
     ```
     npx @alfredz0x/httpay-mcp
@@ -74,6 +89,8 @@ tags:
     description: Wallet, protocol, token, and contract risk assessment endpoints
   - name: onchain-analytics
     description: Live onchain telemetry, wallet behavior, and transaction analytics
+  - name: gateway
+    description: Universal API Gateway — proxy 57 external services through a single x402-paid endpoint
 
 components:
   schemas:
@@ -1257,3 +1274,313 @@ paths:
           $ref: '#/components/responses/OK'
         '402':
           $ref: '#/components/responses/PaymentRequired'
+
+  # ── GATEWAY ──────────────────────────────────────────────────
+
+  /api/gateway:
+    get:
+      summary: Universal API Gateway — service discovery
+      description: |
+        Returns the full list of all 57 proxied services available through the gateway,
+        including their upstream hosts, pricing, categories, endpoint counts, and auth requirements.
+        Free to call — no x402 payment needed for discovery.
+      tags: [gateway]
+      responses:
+        '200':
+          description: Gateway service directory
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  gateway:
+                    type: string
+                    example: "httpay.xyz Universal API Gateway"
+                  totalServices:
+                    type: integer
+                    example: 57
+                  usage:
+                    type: object
+                    properties:
+                      pattern:
+                        type: string
+                        example: "ANY /api/gateway/{service}/{path}"
+                      example:
+                        type: string
+                        example: "GET /api/gateway/weather/points/39.7456,-104.9994"
+                      auth:
+                        type: string
+                        example: "Pass X-Upstream-Token header for authenticated services"
+                      demo:
+                        type: string
+                        example: "Add ?demo=true for free testing"
+                  services:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        host:
+                          type: string
+                        category:
+                          type: string
+                        price:
+                          type: string
+                        endpoints:
+                          type: integer
+                        desc:
+                          type: string
+                        auth:
+                          type: string
+
+  /api/gateway/{service}/{path}:
+    parameters:
+      - name: service
+        in: path
+        required: true
+        description: |
+          The target upstream service to proxy to. Each service maps to a well-known API host.
+          Pass `X-Upstream-Token` header to authenticate with services that require it.
+        schema:
+          type: string
+          enum:
+            - github
+            - cloudflare
+            - gitlab
+            - vercel
+            - postman
+            - discord
+            - slack
+            - twilio
+            - resend
+            - digitalocean
+            - flyio
+            - render
+            - pagerduty
+            - sentry
+            - datadog
+            - circleci
+            - huggingface
+            - openai
+            - openrouter
+            - notion
+            - asana
+            - jira
+            - stripe
+            - spotify
+            - supabase
+            - turso
+            - neon
+            - weather
+            - wikipedia
+            - petstore
+            - eth-ankr
+            - eth-cloudflare
+            - eth-publicnode
+            - eth-base
+            - eth-optimism
+            - eth-arbitrum
+            - eth-polygon
+            - anthropic
+            - gemini
+            - replicate
+            - togetherai
+            - groq
+            - perplexity
+            - mistral
+            - coingecko
+            - coinmarketcap
+            - etherscan
+            - basescan
+            - dune
+            - thegraph
+            - alchemy
+            - infura
+            - defillama
+            - pinata
+            - mapbox
+            - newsapi
+            - sendgrid
+      - name: path
+        in: path
+        required: true
+        description: |
+          The upstream API path to proxy to (everything after the service's base path).
+          Example: for `weather`, use `points/39.7456,-104.9994` to call the NWS points endpoint.
+        schema:
+          type: string
+          example: "points/39.7456,-104.9994"
+      - name: demo
+        in: query
+        required: false
+        description: Set to `true` to test the gateway endpoint for free (returns mock/limited data).
+        schema:
+          type: boolean
+          example: true
+      - name: X-Upstream-Token
+        in: header
+        required: false
+        description: |
+          Authentication token to forward to the upstream API. Required for services with
+          auth type `bearer`, `token`, `apikey`, or `basic`. The gateway passes this as the
+          appropriate Authorization header to the upstream.
+        schema:
+          type: string
+          example: "ghp_xxxxxxxxxxxxxxxxxxxx"
+      - name: X-PAYMENT
+        in: header
+        required: false
+        description: |
+          x402 payment authorization header. Contains a signed EIP-3009 USDC transfer
+          authorization on Base. Required when the endpoint returns HTTP 402.
+          Use an x402-compatible client (x402-fetch, x402-axios) to generate this automatically.
+        schema:
+          type: string
+    get:
+      summary: "Gateway proxy — GET upstream API"
+      description: |
+        Proxy a GET request to any of the 57 supported upstream services via x402 payment.
+        The gateway forwards your request to `{upstream_host}/{upstream_base_path}/{path}`,
+        including any query parameters and the X-Upstream-Token as Authorization header.
+
+        **Pricing:** $0.001–$0.005 per request (varies by service).
+        **Demo:** Add `?demo=true` to test for free.
+      tags: [gateway]
+      x-price: "$0.001–$0.005"
+      responses:
+        '200':
+          description: Upstream API response (proxied as-is)
+          content:
+            application/json:
+              schema:
+                type: object
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '400':
+          description: Unknown service or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream API error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  upstream:
+                    type: integer
+                  body:
+                    type: string
+    post:
+      summary: "Gateway proxy — POST upstream API"
+      description: |
+        Proxy a POST request to any of the 57 supported upstream services via x402 payment.
+        Request body is forwarded as-is to the upstream API.
+
+        **Pricing:** $0.001–$0.005 per request (varies by service).
+        **Demo:** Add `?demo=true` to test for free.
+      tags: [gateway]
+      x-price: "$0.001–$0.005"
+      requestBody:
+        description: Request body forwarded to upstream API
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Upstream API response (proxied as-is)
+          content:
+            application/json:
+              schema:
+                type: object
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '400':
+          description: Unknown service or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream API error
+          content:
+            application/json:
+              schema:
+                type: object
+    put:
+      summary: "Gateway proxy — PUT upstream API"
+      description: |
+        Proxy a PUT request to any of the 57 supported upstream services via x402 payment.
+      tags: [gateway]
+      x-price: "$0.001–$0.005"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Upstream API response (proxied as-is)
+          content:
+            application/json:
+              schema:
+                type: object
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '400':
+          description: Unknown service or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      summary: "Gateway proxy — PATCH upstream API"
+      description: |
+        Proxy a PATCH request to any of the 57 supported upstream services via x402 payment.
+      tags: [gateway]
+      x-price: "$0.001–$0.005"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Upstream API response (proxied as-is)
+          content:
+            application/json:
+              schema:
+                type: object
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '400':
+          description: Unknown service or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: "Gateway proxy — DELETE upstream API"
+      description: |
+        Proxy a DELETE request to any of the 57 supported upstream services via x402 payment.
+      tags: [gateway]
+      x-price: "$0.001–$0.005"
+      responses:
+        '200':
+          description: Upstream API response (proxied as-is)
+          content:
+            application/json:
+              schema:
+                type: object
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '400':
+          description: Unknown service or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
