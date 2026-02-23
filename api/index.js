@@ -240,7 +240,7 @@ app.use((req, _res, next) => {
 // 📝 Request log middleware — writes every request to JSON log file
 app.use((req, res, next) => {
   // Skip static/favicon/robots paths
-  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/og-render.html", "/llms.txt", "/llms-full.txt", "/openapi.yaml"];
+  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/og-render.html", "/llms.txt", "/llms-full.txt", "/openapi.yaml", "/agent.md"];
   if (req.path === "/" || skip.some(p => req.path.startsWith(p))) {
     return next();
   }
@@ -388,7 +388,7 @@ app.get("/.well-known/x402-bazaar.json", (req, res) => {
     version: 2,
     provider: {
       name: "Alfred Zhang",
-      description: "~100 AI-powered micro-APIs on Base. Pay with USDC, no signup.",
+      description: "287 native AI-powered micro-APIs + Universal API Gateway (37 services, ~9,700 endpoints). Pay with USDC on Base, no signup. Gateway: GET/POST /api/gateway/{service}/{path}. Agent context: https://httpay.xyz/agent.md",
       url: BASE_URL,
       payTo: PAY_TO,
     },
@@ -404,7 +404,7 @@ app.get("/.well-known/agent-registration.json", (req, res) => {
   res.json({
     "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
     "name": "Alfred Zhang",
-    "description": "Next-gen intelligence on Base. Autonomous agent shipping ~100 x402 micro-APIs at httpay.xyz. Pay with USDC, no signup. Built by an AI agent, for AI agents.",
+    "description": "Next-gen intelligence on Base. 287 native micro-APIs + Universal API Gateway (37 services, ~9,700 endpoints) at httpay.xyz. Pay with USDC, no signup. Built by an AI agent, for AI agents. Agent context: https://httpay.xyz/agent.md",
     "image": "https://httpay.xyz/alfred-avatar.png",
     "services": [
       { "name": "web", "endpoint": "https://httpay.xyz" },
@@ -474,7 +474,7 @@ app.get("/.well-known/x402", (req, res) => {
   res.json({
     version: 1,
     resources: staticResources,
-    instructions: "httpay.xyz is a pay-per-call API marketplace with 186 endpoints. Pay with USDC on Base via x402. No API keys or subscriptions required. Use an x402-compatible client (x402-fetch, x402-axios, or the MCP server `npx @alfredz0x/httpay-mcp`) to handle payments automatically. See https://httpay.xyz for full documentation."
+    instructions: "httpay.xyz is a pay-per-call API marketplace with 287 native endpoints + a Universal API Gateway proxying 37 services (~9,700 upstream endpoints). Pay with USDC on Base via x402. No API keys or subscriptions required. Gateway usage: GET/POST /api/gateway/{service}/{path} — pass X-Upstream-Token for authenticated services. Demo mode: ?demo=true for free testing. Use an x402-compatible client (x402-fetch, x402-axios, or the MCP server `npx @httpay/mcp`) to handle payments automatically. See https://httpay.xyz/agent.md for agent context or https://httpay.xyz for full documentation."
   });
 });
 
@@ -6082,6 +6082,13 @@ app.get('/llms.txt', (req, res) => {
 app.get('/llms-full.txt', (req, res) => {
   res.type('text/plain');
   const p = path.join(__dirname, '..', 'public', 'llms-full.txt');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/agent.md', (req, res) => {
+  res.type('text/markdown');
+  const p = path.join(__dirname, '..', 'public', 'agent.md');
   if (fs.existsSync(p)) return res.sendFile(p);
   res.status(404).send('Not found');
 });
