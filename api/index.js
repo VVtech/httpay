@@ -6062,6 +6062,35 @@ reg("get", "/api/x402-recent-txns", "$0.05", "Analysis", "Real-time x402 transac
 
 // Landing page (free — registered before middleware)
 // Serve landing page and static files
+// Serve favicon and OG image
+app.get('/favicon.png', (req, res) => {
+  res.type('image/png');
+  const p = path.join(__dirname, '..', 'public', 'favicon.png');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/favicon.ico', (req, res) => {
+  res.type('image/x-icon');
+  const p = path.join(__dirname, '..', 'public', 'favicon.ico');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/apple-touch-icon.png', (req, res) => {
+  res.type('image/png');
+  const p = path.join(__dirname, '..', 'public', 'apple-touch-icon.png');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
+app.get('/og-image.png', (req, res) => {
+  res.type('image/png');
+  const p = path.join(__dirname, '..', 'public', 'og-image.png');
+  if (fs.existsSync(p)) return res.sendFile(p);
+  res.status(404).send('Not found');
+});
+
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
   const p = path.join(__dirname, '..', 'public', 'robots.txt');
