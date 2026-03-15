@@ -1,6 +1,6 @@
 # httpay.xyz — Agent-Native API Marketplace
 
-> httpay.xyz is a pay-per-call API marketplace for AI agents. 287 native endpoints + a Universal API Gateway proxying 37 services (~9,700 upstream endpoints). Pay with USDC on Base via x402 — no API keys, no signup. ERC-8004 registered agent #18032.
+> httpay.xyz is a pay-per-call API marketplace for AI agents. 287 native endpoints + a Universal API Gateway proxying 37 services (~9,700 upstream endpoints) = 307 total pay-per-call entry points. Pay with USDC on Base via x402 — no API keys, no signup. ERC-8004 registered agent #18032.
 
 ## ⭐ NEW: Universal API Gateway — 37 Services, ~9,700 Endpoints
 
@@ -183,6 +183,7 @@ GET https://httpay.xyz/api/<endpoint>
 
 ## Discovery Resources
 
+- [Full endpoint catalog](https://httpay.xyz/endpoints): Human-readable HTML page listing all 307 endpoints by category
 - [agent.md](https://httpay.xyz/agent.md): Machine-readable context file — paste into your agent's context to learn httpay
 - [Agent quickstart](https://httpay.xyz/agent-quickstart.json): One-file bootstrap for any agent
 - [Agent capabilities](https://httpay.xyz/.well-known/agent-capabilities.json): Machine-readable capability manifest with schemas

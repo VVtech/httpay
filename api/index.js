@@ -240,7 +240,7 @@ app.use((req, _res, next) => {
 // 📝 Request log middleware — writes every request to JSON log file
 app.use((req, res, next) => {
   // Skip static/favicon/robots paths
-  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/og-render.html", "/llms.txt", "/llms-full.txt", "/openapi.yaml", "/agent.md"];
+  const skip = ["/.well-known", "/robots.txt", "/sitemap.xml", "/og-image.png", "/infographic.html", "/infographic", "/og-render.html", "/llms.txt", "/llms-full.txt", "/openapi.yaml", "/agent.md", "/endpoints", "/compare", "/gateway"];
   if (req.path === "/" || skip.some(p => req.path.startsWith(p))) {
     return next();
   }
@@ -6122,6 +6122,14 @@ app.get('/gateway', (req, res) => {
 
 app.get('/compare', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'compare.html'));
+});
+
+app.get('/endpoints', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'endpoints.html'));
+});
+
+app.get('/infographic', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'infographic.html'));
 });
 
 

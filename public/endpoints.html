@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>307 Pay-Per-Call API Endpoints — Full Catalog | httpay.xyz</title>
+<meta name="description" content="Browse all 307 pay-per-call API endpoints on httpay.xyz. Token intelligence, MEV risk, DeFi yields, AI tools, web scraping, crypto data, and more. Priced $0.001–$0.05 USDC per call. No API keys.">
+<meta name="keywords" content="pay per call API, USDC micropayment API, x402 endpoints, crypto API, DeFi API, token intelligence API, MEV risk API, AI agent API, web scraping API, no signup API, Base blockchain API">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://httpay.xyz/endpoints">
+<link rel="sitemap" type="application/xml" href="https://httpay.xyz/sitemap.xml">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="307 Pay-Per-Call API Endpoints | httpay.xyz">
+<meta property="og:description" content="Full catalog of 307 pay-per-call APIs. Token intelligence, DeFi yields, MEV risk, web scraping, AI tools & more. Pay $0.001–$0.05 USDC per call via x402.">
+<meta property="og:url" content="https://httpay.xyz/endpoints">
+<meta property="og:image" content="https://httpay.xyz/og-image.png">
+<meta property="og:site_name" content="httpay.xyz">
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="307 Pay-Per-Call API Endpoints | httpay.xyz">
+<meta name="twitter:description" content="Full catalog of 307 APIs. No keys, no subscriptions — pay USDC per call via x402 on Base.">
+<meta name="twitter:image" content="https://httpay.xyz/og-image.png">
+
+<!-- JSON-LD Structured Data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  "name": "httpay.xyz API Endpoint Catalog",
+  "description": "Complete list of 307 pay-per-call API endpoints available on httpay.xyz. Powered by x402 protocol and USDC on Base.",
+  "url": "https://httpay.xyz/endpoints",
+  "numberOfItems": 307,
+  "itemListOrder": "https://schema.org/ItemListOrderAscending",
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "httpay.xyz", "item": "https://httpay.xyz" },
+      { "@type": "ListItem", "position": 2, "name": "API Endpoints", "item": "https://httpay.xyz/endpoints" }
+    ]
+  }
+}
+</script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0a;color:#e0e0e0;line-height:1.6}
+a{color:#58a6ff;text-decoration:none}
+a:hover{text-decoration:underline}
+.container{max-width:1100px;margin:0 auto;padding:48px 24px}
+
+/* Nav */
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:48px;padding-bottom:16px;border-bottom:1px solid #21262d}
+.nav-logo{font-size:18px;font-weight:800;color:#e0e0e0}
+.nav-links{display:flex;gap:24px;font-size:14px}
+
+/* Breadcrumb */
+.breadcrumb{font-size:13px;color:#8b949e;margin-bottom:32px}
+.breadcrumb a{color:#58a6ff}
+.breadcrumb span{margin:0 6px;color:#484f58}
+
+/* Hero */
+.hero{text-align:center;margin-bottom:48px}
+h1{font-size:40px;font-weight:800;background:linear-gradient(135deg,#58a6ff,#bc8cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-1px;margin-bottom:12px}
+.subtitle{font-size:18px;color:#8b949e;max-width:600px;margin:0 auto 24px}
+
+/* Stats */
+.stats-row{display:flex;justify-content:center;gap:40px;margin-bottom:48px;flex-wrap:wrap}
+.stat{text-align:center}
+.stat .num{font-size:32px;font-weight:800;color:#58a6ff}
+.stat .label{font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:1px}
+
+/* Filter bar */
+.filter-bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:32px;align-items:center}
+.filter-btn{padding:6px 16px;border-radius:20px;border:1px solid #30363d;background:transparent;color:#8b949e;font-size:13px;cursor:pointer;transition:all .2s}
+.filter-btn:hover,.filter-btn.active{background:rgba(88,166,255,0.15);color:#58a6ff;border-color:rgba(88,166,255,0.4)}
+.search-box{margin-left:auto;padding:6px 14px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#e0e0e0;font-size:14px;width:220px}
+.search-box::placeholder{color:#484f58}
+
+/* Category sections */
+.category-section{margin-bottom:48px}
+.cat-header{font-size:20px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid #21262d}
+.cat-count{font-size:13px;color:#8b949e;font-weight:400;margin-left:auto}
+
+/* Endpoint grid */
+.endpoints-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.endpoint-card{padding:16px;border-radius:10px;border:1px solid #21262d;background:rgba(255,255,255,0.02);transition:border-color .2s}
+.endpoint-card:hover{border-color:rgba(88,166,255,0.3)}
+.ep-header{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}
+.ep-path{font-family:monospace;font-size:13px;color:#bc8cff;font-weight:600;word-break:break-all;flex:1}
+.ep-price{font-size:12px;font-weight:700;color:#58a6ff;background:rgba(88,166,255,0.1);padding:2px 8px;border-radius:8px;white-space:nowrap;flex-shrink:0}
+.ep-desc{font-size:13px;color:#8b949e;line-height:1.4}
+.ep-free{border-color:rgba(88,200,120,0.25)}
+.ep-free .ep-price{color:#58c878;background:rgba(88,200,120,0.1)}
+
+/* Gateway section */
+.gateway-card{padding:24px;border-radius:12px;border:1px solid rgba(88,166,255,0.3);background:rgba(88,166,255,0.04);margin-bottom:24px}
+.gateway-card h3{font-size:18px;font-weight:700;margin-bottom:8px}
+.gateway-card p{font-size:14px;color:#8b949e;margin-bottom:12px}
+.gateway-pattern{font-family:monospace;font-size:13px;color:#bc8cff;background:rgba(188,140,255,0.08);padding:8px 14px;border-radius:6px;display:block;margin-bottom:10px}
+.service-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.service-chip{padding:6px 12px;border-radius:6px;border:1px solid #30363d;font-size:12px;font-weight:500;color:#c9d1d9;display:flex;align-items:center;gap:6px}
+.service-chip .auth-badge{font-size:10px;color:#8b949e}
+
+/* CTA */
+.cta-box{margin:48px 0;padding:28px 32px;border-radius:16px;border:2px solid rgba(88,166,255,0.4);background:linear-gradient(135deg,rgba(88,166,255,0.07),rgba(188,140,255,0.07));text-align:center}
+.cta-box h2{font-size:24px;font-weight:800;margin-bottom:8px;background:linear-gradient(135deg,#58a6ff,#bc8cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.cta-box p{font-size:15px;color:#8b949e;margin-bottom:16px}
+.code-block{display:inline-block;font-family:monospace;font-size:14px;color:#bc8cff;background:rgba(188,140,255,0.08);border:1px solid rgba(188,140,255,0.2);padding:12px 20px;border-radius:8px;text-align:left;white-space:pre}
+
+/* Footer */
+.footer{text-align:center;padding-top:32px;border-top:1px solid #21262d;color:#8b949e;font-size:14px}
+
+@media(max-width:768px){
+  .endpoints-grid{grid-template-columns:1fr}
+  .service-grid{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:28px}
+  .stats-row{gap:20px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Nav -->
+  <nav class="nav">
+    <a href="/" class="nav-logo">httpay.xyz</a>
+    <div class="nav-links">
+      <a href="/endpoints">All APIs</a>
+      <a href="/gateway">Gateway</a>
+      <a href="/compare">Compare</a>
+    </div>
+  </nav>
+
+  <!-- Breadcrumb -->
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="/">httpay.xyz</a>
+    <span>›</span>
+    API Endpoints
+  </nav>
+
+  <!-- Hero -->
+  <div class="hero">
+    <h1>307 Pay-Per-Call API Endpoints</h1>
+    <p class="subtitle">Every endpoint pays its own way. No API keys, no subscriptions — send USDC on Base and get results instantly.</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat"><div class="num">287</div><div class="label">Native Endpoints</div></div>
+    <div class="stat"><div class="num">37</div><div class="label">Gateway Services</div></div>
+    <div class="stat"><div class="num">9,700+</div><div class="label">Total Endpoints</div></div>
+    <div class="stat"><div class="num">$0.001</div><div class="label">Starting Price</div></div>
+    <div class="stat"><div class="num">Base</div><div class="label">Network</div></div>
+  </div>
+
+  <!-- Quick Start CTA -->
+  <div class="cta-box">
+    <h2>Start Calling in 60 Seconds</h2>
+    <p>Use the MCP server — no x402 code needed. Works with Claude, Cursor, and any MCP-compatible agent.</p>
+    <div class="code-block">npx @httpay/mcp</div>
+  </div>
+
+  <!-- Gateway Section -->
+  <div class="category-section" id="gateway">
+    <div class="cat-header">
+      <span>🌐</span> Universal API Gateway
+      <span class="cat-count">37 services · ~9,700 upstream endpoints</span>
+    </div>
+    <div class="gateway-card">
+      <h3>Proxy any of 37 major APIs with a single USDC micropayment</h3>
+      <p>The Gateway lets AI agents access GitHub, OpenAI, Slack, Discord, Stripe, weather, and blockchain RPCs without managing API keys. Pay $0.001–$0.005 USDC per call, pass your own token for authenticated services.</p>
+      <code class="gateway-pattern">GET/POST https://httpay.xyz/api/gateway/{service}/{path}</code>
+      <p style="font-size:13px;color:#8b949e">Test for free: append <code style="color:#bc8cff">?demo=true</code> to any gateway request</p>
+      <div class="service-grid">
+        <div class="service-chip">github <span class="auth-badge">token</span></div>
+        <div class="service-chip">openai <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">cloudflare <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">discord <span class="auth-badge">bot</span></div>
+        <div class="service-chip">slack <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">stripe <span class="auth-badge">basic</span></div>
+        <div class="service-chip">github <span class="auth-badge">token</span></div>
+        <div class="service-chip">vercel <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">notion <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">huggingface <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">sentry <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">weather <span class="auth-badge">none</span></div>
+        <div class="service-chip">wikipedia <span class="auth-badge">none</span></div>
+        <div class="service-chip">eth-base <span class="auth-badge">rpc</span></div>
+        <div class="service-chip">eth-polygon <span class="auth-badge">rpc</span></div>
+        <div class="service-chip">digitalocean <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">supabase <span class="auth-badge">bearer</span></div>
+        <div class="service-chip">twilio <span class="auth-badge">basic</span></div>
+      </div>
+      <p style="font-size:13px;color:#8b949e;margin-top:12px">+ 19 more services including GitLab, PagerDuty, Datadog, CircleCI, Jira, Asana, Turso, Neon, Resend, Render, Fly.io, Spotify, and more. <a href="/gateway">View full gateway catalog →</a></p>
+    </div>
+  </div>
+
+  <!-- Token Intelligence -->
+  <div class="category-section" id="token-intelligence">
+    <div class="cat-header"><span>🪙</span> Token Intelligence <span class="cat-count">12 endpoints · $0.005–$0.040</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/token-intel/{address}</code><span class="ep-price">$0.040</span></div>
+        <div class="ep-desc">Aggregated DexScreener + GoPlus + BaseScan intelligence. Best single token endpoint. ⭐</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/token-scanner/{address}</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Honeypot detection, safety score 0-100. Essential pre-trade check.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/token-price/{symbol}</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Live token price in USD from CoinGecko. Fast, reliable.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/dex-price/{token}</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Multi-DEX price lookup on Base. Compare prices across exchanges.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/trending-tokens-base</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Top movers by volume on Base. Updated in real-time.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/rugcheck/{address}</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">20+ risk factors, rug pull detection. Protect your portfolio.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/token-holders/{address}</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Holder distribution, whale percentage, Gini coefficient.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/token-compare</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Side-by-side token comparison. Query: ?token1=USDC&amp;token2=DAI</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/dex-volume</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Real-time DEX volume per exchange on Base.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/stablecoin-monitor</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Depeg alerts for USDC, USDT, DAI. Real-time monitoring.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/fresh-markets-watch</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">New token launches in last 24 hours. Early alpha.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/dex-volume-tracker</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Volume trend analysis: 1h / 6h / 24h breakdown.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEV Risk & Security -->
+  <div class="category-section" id="mev-security">
+    <div class="cat-header"><span>🛡️</span> MEV Risk &amp; Security <span class="cat-count">9 endpoints · $0.005–$0.050</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/mev-risk</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Pre-swap MEV sandwich risk score 0-100. Query: ?amountUsd=1000 ⭐</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/wallet-risk/{address}</code><span class="ep-price">$0.008</span></div>
+        <div class="ep-desc">Wallet risk score via Base RPC. Checks tx count, balance, contract code.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/contract-audit/{address}</code><span class="ep-price">$0.030</span></div>
+        <div class="ep-desc">Proxy detection and vulnerability scan for any contract.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/contract-audit-scanner</code><span class="ep-price">$0.050</span></div>
+        <div class="ep-desc">Deep audit with CVSS scoring. Query: ?address=0x...</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/smart-contract-risk-scorer</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">GoPlus 15-dimension security scoring. Query: ?address=0x...</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/approval-risk-auditor</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Detect dangerous unlimited token approvals. Query: ?address=0x...</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/mev-scanner</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Detect sandwich attacks and front-running on Base.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/mempool-scanner</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Scan pending large txs and sandwich opportunities in mempool.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/portfolio-risk/{address}</code><span class="ep-price">$0.030</span></div>
+        <div class="ep-desc">Full DeFi portfolio risk assessment across all positions.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yield Analysis & DeFi -->
+  <div class="category-section" id="defi-yields">
+    <div class="cat-header"><span>💰</span> Yield Analysis &amp; DeFi Intelligence <span class="cat-count">14 endpoints · $0.005–$0.030</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/yield-intel</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Gas-adjusted APY with risk tiers A-D. Query: ?chain=base&amp;minApy=5</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/defi-yields</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Base yields via DeFiLlama. Live data from all major protocols.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/protocol-tvl/{protocol}</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">TVL and APY for any protocol. Example: /api/protocol-tvl/morpho</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/bridge-intel</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Live bridge cost comparison. Query: ?from=ethereum&amp;to=base&amp;amount=1000</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/bridge-rates</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Best bridge route finder across chains.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/defi-positions/{address}</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Aave, Morpho, and Aerodrome open positions for any wallet.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/liquidation-scanner</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Aave + Moonwell at-risk positions. Query: ?maxHf=1.2</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/lending-liquidation-sentinel</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Real-time liquidation risk alerts across lending protocols.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/perps-funding-pulse</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Funding rates: Hyperliquid, GMX, dYdX. Live arbitrage signals.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/lp-il-estimator</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Impermanent loss calculator. Query: ?priceChange=50</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/fee-tracker</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">24-hour protocol fee revenue on Base.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/protocol-tvl-monitor</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">TVL spike and drop detection across protocols.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/stablecoin-flow-monitor</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Track stablecoin inflows and outflows on Base.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/yield-pool-watcher</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Pool-level yield monitoring with alerts.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart Money & Copy Trading -->
+  <div class="category-section" id="smart-money">
+    <div class="cat-header"><span>🐋</span> Smart-Money Profiling &amp; Copy Trading <span class="cat-count">7 endpoints · $0.005–$0.030</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/copy-trade/{address}</code><span class="ep-price">$0.030</span></div>
+        <div class="ep-desc">Win rate, returns, and position patterns for any wallet. Copy trading intelligence.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/profit-loss/{address}</code><span class="ep-price">$0.030</span></div>
+        <div class="ep-desc">On-chain PnL, win rate, best and worst trades for any address.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/wallet-profiler/{address}</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Holdings, PnL, and risk score for any wallet.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/whale-alert-base</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Large transactions on Base above $10K. Real-time whale tracking.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/whale-tracker</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Advanced whale tracking with filters. Query: ?minUsd=100000</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/token-holder-monitor</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Whale entry/exit detection for any token. Query: ?address=0x...</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/airdrop-checker/{address}</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Airdrop eligibility for all known active airdrops.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gas & Network -->
+  <div class="category-section" id="gas-network">
+    <div class="cat-header"><span>⛽</span> Gas &amp; Network Tools <span class="cat-count">7 endpoints · $0.005–$0.050</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/gas-optimizer</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Optimal submission timing and cost estimates for your transactions.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/gas-tracker-advanced</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Gas history and optimal submission windows.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/gas-compare</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Cross-chain gas cost comparison across 10 networks in USD.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/cheapest-chain/{operation}</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Find the cheapest L2 for your operation type.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/bridge-route-pinger</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Live bridge availability check across major bridges.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/base-stats</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Base L2 TPS, sequencer status, and total TVL.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/l2-costs</code><span class="ep-price">$0.050</span></div>
+        <div class="ep-desc">Real-time gas costs across 7 L2 networks. Ultimate comparison tool.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Agent Essentials -->
+  <div class="category-section" id="agent-essentials">
+    <div class="cat-header"><span>🔥</span> Agent Essentials <span class="cat-count">6 endpoints · $0.005–$0.020</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/web-scrape</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Fetch readable content from any URL. Clean text for AI agents. Query: ?url=https://...</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/web-search</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Web search results for any query. AI-ready JSON format.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/screenshot</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Capture a full-page screenshot of any URL.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/pdf-extract</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Extract text and structure from any PDF URL.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/news/crypto</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Aggregated crypto headlines from CoinDesk, The Defiant, and more. Live RSS.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/scrape</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Advanced web scraping with structured data extraction.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Market Intelligence -->
+  <div class="category-section" id="market-intelligence">
+    <div class="cat-header"><span>📊</span> Market Intelligence <span class="cat-count">5 endpoints · $0.010–$0.050</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/market-mood</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Fear &amp; Greed index + dominant market narrative.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/alpha-report</code><span class="ep-price">$0.050</span></div>
+        <div class="ep-desc">Daily alpha and opportunity report curated by httpay.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/twitter-sentiment</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Approximate Twitter/X sentiment for any query. Market mood analysis.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/narrative-tracker</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Track hot crypto narratives in real-time.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/trending-tokens</code><span class="ep-price">$0.008</span></div>
+        <div class="ep-desc">Top trending tokens from CoinGecko right now.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Agent Ecosystem -->
+  <div class="category-section" id="agent-ecosystem">
+    <div class="cat-header"><span>🤖</span> Agent Directory &amp; Ecosystem <span class="cat-count">5 endpoints · $0.001–$0.050</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/agent-directory</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Discover x402 agents. Query: ?q=search</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/agent-profile/{id}</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Detailed agent profile lookup by ERC-8004 ID.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/x402-services</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Complete directory of all known x402-enabled services.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/erc8004-lookup/{id}</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">On-chain agent registry lookup. Resolve ERC-8004 agent IDs.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/x402-index</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Master discovery endpoint for the x402 ecosystem.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exclusive x402 Data -->
+  <div class="category-section" id="x402-data">
+    <div class="cat-header"><span>🏆</span> Exclusive x402 Data <span class="cat-count">2 endpoints · $0.050</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/x402-stats</code><span class="ep-price">$0.050</span></div>
+        <div class="ep-desc">Aggregated x402 ecosystem stats — volume, service count, growth metrics. EXCLUSIVE to httpay.xyz.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/x402-recent-txns</code><span class="ep-price">$0.050</span></div>
+        <div class="ep-desc">Real-time x402 transaction feed across all services.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Utilities -->
+  <div class="category-section" id="utilities">
+    <div class="cat-header"><span>🛠️</span> Utilities &amp; Tools <span class="cat-count">20+ endpoints · $0.001–$0.010</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/currency-convert</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Currency conversion with live exchange rates.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/weather</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Weather data for any location. Query: ?location=Sydney</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/translate</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Text translation between any language pair.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/ens-lookup/{name}</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Resolve ENS names and Basenames. Returns address, avatar, text records.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/email-validate</code><span class="ep-price">$0.005</span></div>
+        <div class="ep-desc">Email address validation with deliverability check.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/image-ocr</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Extract text from any image URL using OCR.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/summarize-url</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">AI-powered URL summarization. Returns key points.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/website-audit</code><span class="ep-price">$0.010</span></div>
+        <div class="ep-desc">Technical SEO and performance audit for any website.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/uuid</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Generate cryptographically secure UUIDs.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/password-generate</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Generate strong, customizable passwords.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/ip-my</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Get the caller's public IP address and geolocation.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/url-parse</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Parse and decompose any URL into its components.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fun / Entertainment -->
+  <div class="category-section" id="fun">
+    <div class="cat-header"><span>🎉</span> Fun &amp; Entertainment <span class="cat-count">60+ endpoints · $0.001–$0.005</span></div>
+    <div class="endpoints-grid">
+      <div class="endpoint-card ep-free">
+        <div class="ep-header"><code class="ep-path">/api/fortune</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Crypto fortune cookie. Classic. Free demo with ?demo=true ✓</div>
+      </div>
+      <div class="endpoint-card ep-free">
+        <div class="ep-header"><code class="ep-path">/api/gm</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Good Morning from the blockchain. Free demo with ?demo=true ✓</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/roast</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Get roasted by the blockchain. No wallet needed.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/crypto-haiku</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Crypto-themed haiku generation.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/horoscope/{sign}</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Daily crypto horoscope by zodiac sign.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/crypto-trivia</code><span class="ep-price">$0.001</span></div>
+        <div class="ep-desc">Random crypto trivia question. Learn while you earn.</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/market-mood</code><span class="ep-price">$0.020</span></div>
+        <div class="ep-desc">Current crypto vibes. Fear, greed, or pure copium?</div>
+      </div>
+      <div class="endpoint-card">
+        <div class="ep-header"><code class="ep-path">/api/memecoin-generator</code><span class="ep-price">$0.002</span></div>
+        <div class="ep-desc">Generate a complete memecoin concept. Name, ticker, lore, and all.</div>
+      </div>
+    </div>
+    <p style="font-size:13px;color:#8b949e;margin-top:12px">+ 50 more fun endpoints including roast-my-wallet, rap-battle, vc-pitch, conspiracy, crypto-dating-profile, blockchain-mad-libs, and more.</p>
+  </div>
+
+  <!-- Bottom CTA -->
+  <div class="cta-box" style="margin-bottom:0">
+    <h2>Ready to Build?</h2>
+    <p>Add httpay to your agent in seconds. All endpoints accessible via one MCP server, no x402 plumbing needed.</p>
+    <div class="code-block">// mcp.json
+{ "mcpServers": { "httpay": { "command": "npx", "args": ["@httpay/mcp"] } } }</div>
+    <p style="font-size:13px;color:#8b949e;margin-top:16px">Or use x402 directly: <a href="https://httpay.xyz/">learn more →</a> · <a href="https://httpay.xyz/gateway">Gateway docs →</a></p>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer" style="margin-top:48px">
+    <p>The API economy, without the friction.</p>
+    <p style="margin-top:8px">
+      <a href="/">Home</a> ·
+      <a href="/gateway">Gateway</a> ·
+      <a href="/compare">Compare</a> ·
+      <a href="/endpoints">All Endpoints</a> ·
+      <a href="https://github.com/pippinlovesyou/httpay" target="_blank">GitHub</a> ·
+      Built by <a href="https://twitter.com/pippinlovesyou" target="_blank">@pippinlovesyou</a>
+    </p>
+  </div>
+
+</div>
+</body>
+</html>
