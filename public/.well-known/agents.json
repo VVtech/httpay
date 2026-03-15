@@ -1,0 +1,134 @@
+{
+  "$schema": "https://agentprotocol.ai/agents-schema.json",
+  "version": "1.0",
+  "service": {
+    "name": "httpay.xyz",
+    "description": "Pay-per-call API marketplace for AI agents. 287 native endpoints + Universal API Gateway (37 services, ~9,700 upstream endpoints). Pay with USDC on Base via x402 — no API keys, no signup required.",
+    "url": "https://httpay.xyz",
+    "logo": "https://httpay.xyz/og-image.png",
+    "contact": "alfredzhang0201@gmail.com",
+    "erc8004_agent_id": 18032,
+    "erc8004_registry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432"
+  },
+  "authentication": {
+    "type": "x402",
+    "description": "HTTP 402 Payment Required. Pay with USDC on Base (chain ID 8453) via EIP-3009 transferWithAuthorization.",
+    "protocol_url": "https://x402.org",
+    "network": "Base",
+    "chain_id": 8453,
+    "asset": "USDC",
+    "asset_contract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "pay_to": "0x5f5d6FcB315871c26F720dc6fEf17052dD984359",
+    "facilitator": "https://api.cdp.coinbase.com/platform/v2/x402",
+    "price_range_usd": "$0.001–$0.05 per call",
+    "client_libraries": ["x402-fetch (npm)", "x402-axios (npm)"],
+    "demo_mode": "Append ?demo=true to any endpoint for a free test call"
+  },
+  "integration": {
+    "mcp": {
+      "description": "MCP server — recommended for Claude/Cursor/MCP-compatible agents. No x402 client setup needed.",
+      "install": "npx @httpay/mcp",
+      "config": {
+        "mcpServers": {
+          "httpay": {
+            "command": "npx",
+            "args": ["@httpay/mcp"]
+          }
+        }
+      }
+    },
+    "openapi": "https://httpay.xyz/openapi.yaml",
+    "quickstart": "https://httpay.xyz/agent-quickstart.json"
+  },
+  "capabilities": [
+    {
+      "id": "token-intelligence",
+      "name": "Token Intelligence",
+      "description": "Token safety scanning, honeypot detection, DEX prices, holder distribution, rug pull checks, stablecoin monitoring",
+      "price_range": "$0.005–$0.040",
+      "key_endpoints": [
+        "GET /api/token-intel/:address",
+        "GET /api/token-scanner/:address",
+        "GET /api/token-price/:symbol",
+        "GET /api/dex-price/:token",
+        "GET /api/trending-tokens-base",
+        "GET /api/rugcheck/:address"
+      ]
+    },
+    {
+      "id": "mev-risk-security",
+      "name": "MEV Risk & Security",
+      "description": "Pre-swap MEV risk, wallet risk scoring, contract audit, portfolio risk, mempool scanning",
+      "price_range": "$0.005–$0.050",
+      "key_endpoints": [
+        "GET /api/mev-risk",
+        "GET /api/wallet-risk/:address",
+        "GET /api/contract-audit/:address",
+        "GET /api/portfolio-risk/:address"
+      ]
+    },
+    {
+      "id": "yield-analysis",
+      "name": "Yield Analysis & DeFi",
+      "description": "Gas-adjusted yield intelligence, DeFi yields, liquidation scanning, bridge comparison",
+      "price_range": "$0.005–$0.030",
+      "key_endpoints": [
+        "GET /api/yield-intel",
+        "GET /api/defi-yields",
+        "GET /api/bridge-intel",
+        "GET /api/liquidation-scanner"
+      ]
+    },
+    {
+      "id": "smart-money-profiling",
+      "name": "Smart-Money Profiling",
+      "description": "Copy trade intelligence, on-chain PnL, wallet profiling, whale alerts",
+      "price_range": "$0.005–$0.030",
+      "key_endpoints": [
+        "GET /api/copy-trade/:address",
+        "GET /api/profit-loss/:address",
+        "GET /api/wallet-profiler/:address",
+        "GET /api/whale-alert-base"
+      ]
+    },
+    {
+      "id": "universal-gateway",
+      "name": "Universal API Gateway",
+      "description": "Proxy to 37 external services (~9,700 endpoints): GitHub, Cloudflare, Discord, Slack, OpenAI, Stripe, blockchain RPCs, and more.",
+      "price_range": "$0.001–$0.005",
+      "pattern": "GET/POST https://httpay.xyz/api/gateway/{service}/{path}",
+      "discovery": "GET https://httpay.xyz/api/gateway",
+      "services": ["github", "cloudflare", "discord", "slack", "openai", "stripe", "weather", "wikipedia", "eth-base", "eth-polygon", "eth-arbitrum"]
+    },
+    {
+      "id": "gas-network",
+      "name": "Gas & Network Tools",
+      "description": "Gas optimization, cross-chain gas comparison, Base network stats",
+      "price_range": "$0.005–$0.050",
+      "key_endpoints": [
+        "GET /api/gas-optimizer",
+        "GET /api/gas-compare",
+        "GET /api/cheapest-chain/:operation",
+        "GET /api/base-stats"
+      ]
+    }
+  ],
+  "discovery": {
+    "llms_txt": "https://httpay.xyz/llms.txt",
+    "llms_full_txt": "https://httpay.xyz/llms-full.txt",
+    "openapi": "https://httpay.xyz/openapi.yaml",
+    "ai_plugin": "https://httpay.xyz/.well-known/ai-plugin.json",
+    "agent_capabilities": "https://httpay.xyz/.well-known/agent-capabilities.json",
+    "agent_registration": "https://httpay.xyz/.well-known/agent-registration.json",
+    "agent_priority": "https://httpay.xyz/.well-known/agent-priority.json",
+    "agent_quickstart": "https://httpay.xyz/agent-quickstart.json",
+    "gateway_catalog": "https://httpay.xyz/api/gateway"
+  },
+  "free_endpoints": [
+    "GET /api/fortune — crypto fortune cookie (demo)",
+    "GET /api/gm — good morning message (demo)",
+    "GET /health — server health check",
+    "GET /_stats — usage analytics",
+    "Append ?demo=true to any endpoint for a free test call"
+  ]
+}

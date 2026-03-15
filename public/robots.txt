@@ -1,3 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Allow: /api/gateway
+Allow: /api/x402-services
+Allow: /api/x402-index
+
 Sitemap: https://httpay.xyz/sitemap.xml

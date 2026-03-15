@@ -2,8 +2,24 @@
   "schema_version": "v1",
   "name_for_human": "httpay.xyz",
   "name_for_model": "httpay",
-  "description_for_human": "170 pay-per-call APIs on Base with agent-priority discovery for serious crypto workflows (token intel, yield, bridge, risk scoring, onchain analytics). Pay with USDC via x402.",
-  "description_for_model": "Access 170 API endpoints for crypto prices, DeFi analytics, bridge routing, wallet and protocol risk scoring, token intelligence, and onchain analytics. Use /.well-known/agent-priority.json to discover high-value endpoints first. All endpoints accept x402 micropayments in USDC on Base. Price range $0.001-$0.05 per call.",
-  "auth": {"type": "none"},
-  "api": {"type": "openapi", "url": "https://httpay.xyz/openapi.json"}
+  "description_for_human": "287 pay-per-call APIs + Universal Gateway (37 services, ~9,700 endpoints) for AI agents. Token intel, DeFi yields, MEV risk, wallet profiling, onchain analytics. Pay with USDC on Base via x402 — no API keys, no signup.",
+  "description_for_model": "Access 287 native endpoints plus a Universal API Gateway proxying 37 external services (~9,700 upstream endpoints) for crypto analysis and agent workflows. Capabilities include: token safety scanning, DEX prices, DeFi yield intelligence, MEV risk scoring, wallet profiling, smart-money tracking, bridge routing, gas optimization, and x402 ecosystem data. Gateway pattern: GET/POST https://httpay.xyz/api/gateway/{service}/{path}. All endpoints use x402 micropayments (USDC on Base). Price range $0.001–$0.05 per call. Use /.well-known/agent-priority.json for high-value endpoints ranked by agent utility. MCP install: npx @httpay/mcp",
+  "auth": {
+    "type": "none"
+  },
+  "api": {
+    "type": "openapi",
+    "url": "https://httpay.xyz/openapi.yaml"
+  },
+  "logo_url": "https://httpay.xyz/og-image.png",
+  "contact_email": "alfredzhang0201@gmail.com",
+  "legal_info_url": "https://httpay.xyz",
+  "x_discovery": {
+    "llms_txt": "https://httpay.xyz/llms.txt",
+    "llms_full_txt": "https://httpay.xyz/llms-full.txt",
+    "agent_quickstart": "https://httpay.xyz/agent-quickstart.json",
+    "agent_capabilities": "https://httpay.xyz/.well-known/agent-capabilities.json",
+    "agent_registration": "https://httpay.xyz/.well-known/agent-registration.json",
+    "mcp": "npx @httpay/mcp"
+  }
 }

@@ -1,6 +1,17 @@
 # httpay.xyz — Complete Agent API Reference
 
-> httpay.xyz is a pay-per-call API marketplace for AI agents. 170+ endpoints covering token intelligence, MEV risk, yield analysis, smart-money profiling, onchain analytics, and x402 ecosystem data. Pay with USDC on Base via the x402 standard — no API keys, no signup, no rate plans.
+> httpay.xyz is a pay-per-call API marketplace for AI agents. 287 native endpoints + Universal API Gateway (37 services, ~9,700 upstream endpoints) covering token intelligence, MEV risk, yield analysis, smart-money profiling, onchain analytics, and x402 ecosystem data. Pay with USDC on Base via the x402 standard — no API keys, no signup, no rate plans.
+
+## Quick Discovery Links (for agents)
+
+- **Concise summary:** https://httpay.xyz/llms.txt (this file's shorter version)
+- **OpenAPI spec:** https://httpay.xyz/openapi.yaml
+- **Plugin manifest:** https://httpay.xyz/.well-known/ai-plugin.json
+- **Agent capabilities:** https://httpay.xyz/.well-known/agent-capabilities.json
+- **Priority endpoints:** https://httpay.xyz/.well-known/agent-priority.json
+- **Agents manifest:** https://httpay.xyz/agents.json
+- **MCP install:** `npx @httpay/mcp` (recommended — no x402 client setup needed)
+- **Gateway catalog:** https://httpay.xyz/api/gateway (live JSON, 37 services)
 
 ## Service Details
 
@@ -42,6 +53,61 @@ Install the MCP server — no x402 client implementation required:
 ```
 
 Package: `@httpay/mcp` on npm
+
+---
+
+## UNIVERSAL API GATEWAY (37 Services, ~9,700 Endpoints)
+
+The Gateway proxies 37 major APIs through a single x402-paid endpoint. Bring your own API key for authenticated services.
+
+**Pattern:** `GET or POST https://httpay.xyz/api/gateway/{service}/{path}`  
+**Auth:** Pass `X-Upstream-Token: <your-key>` for services requiring auth. Public APIs (weather, wikipedia, blockchain RPCs) need no token.  
+**Price:** $0.001–$0.005 per request  
+**Discovery:** `GET https://httpay.xyz/api/gateway` — live JSON catalog  
+**Demo:** Append `?demo=true` for a free test call on any gateway endpoint
+
+| Service | Category | Auth Required |
+|---|---|---|
+| github | Developer Tools | token |
+| cloudflare | Cloud | bearer |
+| gitlab | Developer Tools | bearer |
+| vercel | Developer Tools | bearer |
+| discord | Communication | bot token |
+| slack | Communication | bearer |
+| twilio | Communication | basic |
+| resend | Email | bearer |
+| digitalocean | Cloud | bearer |
+| huggingface | AI/ML | bearer |
+| openai | AI/ML | bearer |
+| openrouter | AI/ML | bearer |
+| notion | Productivity | bearer |
+| stripe | Payments | basic |
+| supabase | Database | bearer |
+| neon | Database | bearer |
+| weather | Data | none |
+| wikipedia | Data | none |
+| eth-base | Blockchain RPC | none |
+| eth-polygon | Blockchain RPC | none |
+| eth-arbitrum | Blockchain RPC | none |
+| eth-optimism | Blockchain RPC | none |
+| eth-ankr | Blockchain RPC | none |
+
+(Full list: `GET https://httpay.xyz/api/gateway`)
+
+**Examples:**
+```bash
+# Weather (free, no auth)
+curl "https://httpay.xyz/api/gateway/weather/points/39.7456,-104.9994?demo=true"
+
+# GitHub repos (bring your token)
+curl -H "X-PAYMENT: <x402>" -H "X-Upstream-Token: ghp_xxx" \
+  https://httpay.xyz/api/gateway/github/users/octocat/repos
+
+# Base RPC
+curl -X POST -H "X-PAYMENT: <x402>" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
+  https://httpay.xyz/api/gateway/eth-base/
+```
 
 ---
 
